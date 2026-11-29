@@ -204,7 +204,9 @@ task or a case is open.
 
 Next to the title the header has a toggle with three parts: `My tasks`, `All tasks` and `Cases`,
 using the word from `Q-WORDING`. Each part shows its count in brackets, for example `My tasks (4)`,
-see [Counts](#counts). The toggle opens the list without narrowing.
+see [Counts](#counts). The toggle opens the list without narrowing. Only the main window has the
+toggle. The task tab of `Q-OWN-WINDOW` shows one task and has none: the lists live in the main
+window, and "back to the list" brings it to the front.
 
 What else the header shows depends on the view:
 
@@ -960,7 +962,8 @@ of the header, visible at once, so the user reads and writes it without a click 
 "Mark as unread" is in the default, because an opened task counts as read. For an ended or a
 suspended task the header disables the same actions as its row, see
 [The actions on a user task](#the-actions-on-a-user-task). In the task tab, the red button "back to
-the list" stands in place of the burger menu, see
+the list" stands in place of the burger menu, and the toggle `My tasks` / `All tasks` / `Cases` is
+not there, see
 [The task in a tab of its own](#the-task-in-a-tab-of-its-own-q-own-window).
 
 The header stands in the same place for all kinds of tasks, so it is a visual anchor for the user.
@@ -1006,8 +1009,11 @@ sets a `Cross-Origin-Opener-Policy`, every page of the cockpit sets the same val
 #### Back to the list
 
 The button asks first in a dialog of the cockpit whether the input may be lost, and the user can
-stay. It asks only when the current user is the assignee of the task. For any other task the user
-could not change anything, so the button goes back at once.
+stay. It asks only while the task is active, that is not completed and not cancelled, and the
+current user is its assignee. For any other task the user could not change anything, so the button
+goes back at once. The cockpit checks this at the moment of the click, not when the tab opened: a
+task the user has just completed in this tab, or one which ended or was given to somebody else
+meanwhile, goes back without the question.
 
 The cockpit does not use `window.confirm` for the question. A browser lets a page bring another
 window to the front only for a few seconds after a click, and a user who reads a `window.confirm`
@@ -1115,8 +1121,9 @@ async function backToTheList() {
 
 The end-to-end tests prove what a browser test can see: the task opens in a new tab and the list
 stays, the task tab has the list as its `window.opener`, the list answers the question over the
-channel, no empty tab opens when no list answers, the dialog of the cockpit comes first for a task
-of the user and not for any other, and the task tab closes. A browser test cannot prove that a
+channel, no empty tab opens when no list answers, the dialog of the cockpit comes first for an
+active task of the user and not for any other, also not for one the user has just completed, and
+the task tab closes. A browser test cannot prove that a
 window really came to the front, because the window manager decides that. So the test checks the
 `visibilityState` the list reports, not the screen.
 
@@ -1127,7 +1134,9 @@ behind, the user still finds it in its tab.
 #### Closing the task tab
 
 Closing or reloading the task tab warns with `beforeunload`, and the user can stay. Like the
-question of the button, it warns only when the current user is the assignee of the task. A browser
+question of the button, it warns only while the task is active and the current user is its
+assignee. So the cockpit removes its `beforeunload` handler as soon as the task ends or leaves the
+user, for example right after the user completed it in this tab. A browser
 shows this question only after the user has interacted with the page, and some browsers (GNOME Web)
 never show it. So the dialog of the cockpit stays the real protection for "back to the list", and
 `beforeunload` only covers closing the tab.
