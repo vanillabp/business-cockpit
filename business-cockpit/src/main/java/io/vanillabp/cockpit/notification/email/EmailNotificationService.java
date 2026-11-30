@@ -186,7 +186,7 @@ public class EmailNotificationService extends AbstractTemplatingNotificationServ
 
     final var userDetails = toUserDetails(user);
     final var locale = resolveLocale(user);
-    final var contextOfTheRecipient = withThePathsOfTheLanguage(context, locale);
+    final var contextOfTheRecipient = withTheTextsOfTheLanguage(context, userTask, locale);
     // subject is always plain text; the body may be HTML when an .ftlh template is used
     final var subject = render(
         TEMPLATE_HEADER, contextOfTheRecipient, userDetails, notificationType, forced, locale);
@@ -228,14 +228,18 @@ public class EmailNotificationService extends AbstractTemplatingNotificationServ
   }
 
   /**
-   * The paths of the user interface differ per language, and so do the links of the mail. Each
-   * recipient reads the mail in their own language, so each gets the paths of it.
+   * Each recipient reads the mail in their own language. So each gets the titles in it, and the
+   * paths of the user interface, which differ per language as well.
    */
-  private Map<String, Object> withThePathsOfTheLanguage(
+  private Map<String, Object> withTheTextsOfTheLanguage(
       final Map<String, Object> context,
+      final UserTask userTask,
       final Locale locale) {
 
     final var result = new HashMap<>(context);
+    result.put("taskTitle", inTheLanguage(userTask.getTitle(), locale));
+    result.put("workflowTitle", inTheLanguage(userTask.getWorkflowTitle(), locale));
+    result.put("taskDefinitionTitle", inTheLanguage(userTask.getTaskDefinitionTitle(), locale));
     result.put("taskPath", notificationProperties.taskPathFor(locale.getLanguage()));
     result.put("taskListPath", notificationProperties.taskListPathFor(locale.getLanguage()));
     return result;
@@ -288,12 +292,10 @@ public class EmailNotificationService extends AbstractTemplatingNotificationServ
 
     final var context = new HashMap<String, Object>();
     context.put("userTask", userTask);
-    context.put("taskTitle", pickLanguage(userTask.getTitle()));
-    context.put("workflowTitle", pickLanguage(userTask.getWorkflowTitle()));
-    context.put("taskDefinitionTitle", pickLanguage(userTask.getTaskDefinitionTitle()));
     context.put("businessId", userTask.getBusinessId());
     context.put("notificationTypeName", notificationType == null ? null : notificationType.name());
-    // the paths behind the base URI differ per language, so they are added per recipient
+    // the titles and the paths behind the base URI differ per language, so they are added per
+    // recipient
     context.put("baseUri", baseUri());
     return context;
 
@@ -309,17 +311,36 @@ public class EmailNotificationService extends AbstractTemplatingNotificationServ
 
   }
 
-  private static String pickLanguage(
-      final Map<String, String> translatable) {
+  /**
+   * Picks the text of a value the workflow module reported in several languages. It takes the
+   * language of the recipient first, then the language of {@code business-cockpit.default-locale},
+   * then English, and then any text there is. So a module which reports one language only still
+   * gets its text into every mail.
+   *
+   * @param texts  the text per language, like {@code de} or {@code en}
+   * @param locale the locale of the recipient
+   * @return the text, or {@code null} if the module reported none
+   */
+  String inTheLanguage(
+      final Map<String, String> texts,
+      final Locale locale) {
 
-    if (translatable == null || translatable.isEmpty()) {
+    if (texts == null || texts.isEmpty()) {
       return null;
     }
-    final var english = translatable.get("en");
-    if (english != null) {
-      return english;
+    final var defaultLocale = applicationProperties.getDefaultLocale();
+    final var languages = new ArrayList<String>();
+    languages.add(locale.getLanguage());
+    if (defaultLocale != null) {
+      languages.add(defaultLocale.getLanguage());
     }
-    return translatable.values().iterator().next();
+    languages.add(Locale.ENGLISH.getLanguage());
+    return languages
+        .stream()
+        .map(texts::get)
+        .filter(StringUtils::hasText)
+        .findFirst()
+        .orElseGet(() -> texts.values().iterator().next());
 
   }
 
