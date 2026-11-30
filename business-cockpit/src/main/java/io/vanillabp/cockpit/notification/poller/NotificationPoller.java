@@ -37,8 +37,10 @@ import io.vanillabp.cockpit.workflowmodules.GroupHierarchyService;
 /**
  * Works out once per interval which notifications are due, and sends them.
  * <p>
- * A lease in MongoDB ({@link NotificationPollState}) makes a cycle run on one node of the cluster
- * only. The stored cursor lets the scan survive a restart. A stored
+ * A lease in MongoDB ({@link NotificationPollState}) makes the planning of a cycle run on one node
+ * of the cluster only. The stored cursor lets the scan survive a restart. The lease is given back
+ * before the sending starts, so another node may drain the outbox at the same time. Each node
+ * therefore claims an entry before it sends it, and only one node gets the claim. A stored
  * {@link NotificationOutboxEntry}, with its unique index, makes the enqueue idempotent and has the
  * delivery retried until it is sent. That happens per recipient, as long as the medium says which
  * recipients it failed to reach ({@link NotificationDeliveryException}). The poller is registered
@@ -50,6 +52,14 @@ public class NotificationPoller {
   private static final Logger logger = LoggerFactory.getLogger(NotificationPoller.class);
 
   private static final Duration LEASE_TTL = Duration.ofMinutes(5);
+
+  /**
+   * How long a node may take to send one bulk before another node may send its entries again. A
+   * node which dies while it sends keeps its entries for this long. The time has to be far longer
+   * than a slow mail server takes for a bulk, because a claim which runs out before the bulk is
+   * sent lets a second node send it again.
+   */
+  private static final Duration CLAIM_TTL = Duration.ofMinutes(10);
 
   /** The field of the user document the planning reads. */
   private static final String NOTIFICATION_CONFIGURATION = "notificationConfiguration";
@@ -349,9 +359,14 @@ public class NotificationPoller {
 
   private void sendBulk(
       final BulkKey key,
-      final List<NotificationOutboxEntry> entries,
+      final List<NotificationOutboxEntry> pending,
       final Map<String, NotificationService> serviceByType,
       final OffsetDateTime now) {
+
+    final var entries = claim(pending, OffsetDateTime.now());
+    if (entries.isEmpty()) {
+      return; // another node sends them
+    }
 
     final var service = serviceByType.get(key.medium());
     if (service == null) {
@@ -386,7 +401,7 @@ public class NotificationPoller {
         recordFailure(entries, key, "delivery failed", e);
         return;
       }
-      final var pending = entries.stream()
+      final var stillPending = entries.stream()
           .filter(entry -> failed.contains(entry.getRecipientUserId()))
           .toList();
       final var delivered = entries.stream()
@@ -395,12 +410,45 @@ public class NotificationPoller {
       if (!delivered.isEmpty()) {
         markSent(delivered, now);
       }
-      recordFailure(pending, key, "delivery failed for "
+      recordFailure(stillPending, key, "delivery failed for "
           + failed, e);
     } catch (Exception e) {
       // no per-recipient information: the whole bulk stays pending
       recordFailure(entries, key, "delivery failed", e);
     }
+
+  }
+
+  /**
+   * Claims the entries of one bulk for this node. Another node may have read the same entries
+   * and be about to send them. Only one of the two gets the claim of an entry, so each entry is
+   * sent once. The claim is taken right before the bulk is sent, so it has to last for one bulk
+   * only and not for the whole drain.
+   *
+   * @return the entries this node may send, as they are stored now
+   */
+  private List<NotificationOutboxEntry> claim(
+      final List<NotificationOutboxEntry> entries,
+      final OffsetDateTime now) {
+
+    final var claimed = new ArrayList<NotificationOutboxEntry>();
+    for (final var entry : entries) {
+      final var query = Query.query(new Criteria().andOperator(
+          Criteria.where("_id").is(entry.getId()),
+          Criteria.where("sentAt").is(null),
+          new Criteria().orOperator(
+              Criteria.where("claimedUntil").is(null),
+              Criteria.where("claimedUntil").lt(now))));
+      final var update = new Update()
+          .set("claimedBy", nodeId)
+          .set("claimedUntil", now.plus(CLAIM_TTL));
+      final var stored = mongoTemplate.findAndModify(
+          query, update, FindAndModifyOptions.options().returnNew(true), NotificationOutboxEntry.class);
+      if (stored != null) {
+        claimed.add(stored);
+      }
+    }
+    return claimed;
 
   }
 
@@ -416,8 +464,11 @@ public class NotificationPoller {
 
     // count this delivery attempt for the entries which stay pending. Once attempts reaches
     // the maximum, an entry becomes stale and no later scan reads it, until somebody resets
-    // its counter in MongoDB
-    entries.forEach(e -> e.setAttempts(e.getAttempts() + 1));
+    // its counter in MongoDB. The claim is given back, so the next cycle of any node tries again
+    entries.forEach(e -> {
+      e.setAttempts(e.getAttempts() + 1);
+      giveBackTheClaim(e);
+    });
     final var attemptNo = entries.stream()
         .mapToInt(NotificationOutboxEntry::getAttempts)
         .max()
@@ -443,8 +494,19 @@ public class NotificationPoller {
       final List<NotificationOutboxEntry> entries,
       final OffsetDateTime now) {
 
-    entries.forEach(e -> e.setSentAt(now));
+    entries.forEach(e -> {
+      e.setSentAt(now);
+      giveBackTheClaim(e);
+    });
     outboxRepository.saveAll(entries);
+
+  }
+
+  private static void giveBackTheClaim(
+      final NotificationOutboxEntry entry) {
+
+    entry.setClaimedBy(null);
+    entry.setClaimedUntil(null);
 
   }
 
