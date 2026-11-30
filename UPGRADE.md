@@ -10,6 +10,40 @@ whole story of a version. This file is the short list of what somebody has to to
 The last release is 0.4.3. If your application is on it or on an older one, start at
 [From 0.4.x and earlier](#from-04x-and-earlier).
 
+## Short version
+
+This is the way from 0.4.x to the cockpit 1.0, which runs with VanillaBP 2.0. The full list below
+stays the reference.
+
+1. Swap the dependencies. On 0.3.x or earlier, move to [Spring Boot 4.1 and Java 21](#first-spring-boot-41-and-java-21-if-you-are-on-03x-or-earlier)
+   first. Then depend on [`business-cockpit`](#depend-on-business-cockpit-not-on-container), import
+   [its BOM](#your-application-chooses-spring-boot-the-cockpits-bom-names-only-the-cockpit), and let a workflow module depend on [`support` instead of `commons`](#commons-is-gone-support-and-the-library-module-take-its-classes).
+2. Build, and fix what the compiler names. The biggest part is [Spring MVC instead of WebFlux](#the-backend-runs-on-spring-mvc-instead-of-webflux).
+3. Start the application and follow its errors and warnings until it comes up without any. Each
+   message names the key or the bean to write.
+
+No start shows you the way for these.
+
+- Write the [five list controllers](#the-five-list-controllers-are-yours-to-write), or every list stays empty, and the workflow list now shows a user only what is addressed to them.
+- The [jar carries no user interface](#the-cockpit-jar-carries-no-user-interface), so bring your own.
+- An old class name in [`spring.autoconfigure.exclude`](#read-your-springautoconfigureexclude) is ignored, and the migration runs.
+- A bean which [waits for the migration](#a-bean-which-waits-for-the-migration-asks-for-another-type) takes a `ChangesetApplier`.
+- A field `@Autowired Logger` [ends the start](#the-cockpit-no-longer-injects-a-logger) with a message which does not say what to write.
+- Your `UserDirectoryService` is asked [on every request](#the-groups-of-a-user-come-from-the-directory-not-from-the-login-token), so let it cache.
+- An OpenID Connect login of your own needs the [post processor of the login filter](#the-runnable-jar-logs-a-person-in-at-the-simulator), or no cookie `bc` is written.
+- A report [no longer changes who sees a user task](#a-report-no-longer-changes-who-sees-a-user-task).
+- With `by-application`, a report [without an initiator](#every-report-names-an-initiator-and-one-new-key-says-who-answers-it) fails together with the engine's work.
+- A module [renders its templates](#a-workflow-module-keeps-its-templates-in-its-own-directory) from `<moduleId>/business-cockpit-templates` now.
+- A group hierarchy bean publishes an [event after each change](#group-hierarchy-bean-name-becomes-a-bean).
+- The dev-shell simulator takes [BPMS API 1.1 only](#the-dev-shell-simulator-takes-version-11-of-the-bpms-api-only), brings [defaults like `ddl-auto: update`](#an-application-which-extends-the-dev-shell-simulator-gets-its-defaults), logs users in [with `test`](#signing-in-is-the-applications) and answers the [official GUI API at a new path](#the-simulators-answer-the-official-gui-api-at-official-apiguiapiv1).
+- The profile `local` of `container` [logs in at the simulator](#the-runnable-jar-logs-a-person-in-at-the-simulator), so start the simulator first.
+- In the data, you may drop a [table of the version 1 Camunda 8 adapter](#a-table-of-the-version-1-camunda-8-adapter-stays-behind), check the guessed [`endReason`](#a-task-and-a-case-say-why-they-ended), and set [`latestChange`](#an-event-of-the-update-stream-names-who-made-the-change) in code which writes the collections directly.
+- The first start builds new indexes, which takes a while on a large database: see [count endpoints](#two-count-endpoints) and [workflow modules](#a-list-can-be-limited-to-workflow-modules).
+- A user interface of your own follows the GUI API: [update stream](#the-update-stream-tells-each-tab-only-what-it-may-see), [`uiUri`](#uiuritype-is-a-string-and-the-address-is-the-user-interfaces-business), [`mode`](#opentasks-is-gone), [ended tasks](#an-ended-user-task-refuses-claim-and-assign), [giving back](#giving-back-somebody-elses-task-answers-400), [suspended tasks](#nobody-can-work-on-a-suspended-task-through-the-gui-api), [literal search](#the-search-takes-the-text-literally) and [suggestions](#the-suggestions-of-a-search-field-are-the-most-frequent-words).
+
+Every other entry says at its top whether the start or the build tells you, or that nothing has to
+change.
+
 ## From 0.4.x and earlier
 
 The last release of the cockpit is 0.4.3. 0.8.0 was planned as the first release on Spring MVC and
@@ -105,6 +139,8 @@ workflow, return `WorkflowVisibility.everyWorkflow()`. The wiki page
 says more.
 
 ### A list controller answers with a visibility
+
+The build tells you this.
 
 Up to 0.4.x, the three abstract classes had an abstract method for each read and each action, and a
 subclass wrote all of them. Now each class has one abstract method, and it returns a visibility:
@@ -240,6 +276,8 @@ got both of them, and with them the MongoDB settings of the cockpit. With `suppo
 
 ### `support` answers for a user task a workflow module cannot serve
 
+Nothing to change.
+
 `support` has three exceptions in `io.vanillabp.cockpit.support.usertask` for a form which asks for
 a user task: `BcUnknownTaskException` for a task id the module does not know,
 `BcTaskNotOpenException` for a task which is no longer open, and
@@ -259,6 +297,8 @@ the start with a missing bean of type `org.slf4j.Logger`. Write
 `private static final Logger logger = LoggerFactory.getLogger(MyClass.class);` or use `@Slf4j`.
 
 ### `ClientsConfigurationBase` is gone: REST clients are HTTP service clients
+
+The build tells you this.
 
 The REST client of `commons` built on OpenFeign and OkHttp is gone, with the whole package
 `io.vanillabp.cockpit.commons.rest.adapter`: `ClientsConfigurationBase`, `Client`,
@@ -318,6 +358,8 @@ comes as Spring Security's `OAuth2AuthorizationException`.
 
 ### The client of the BPMS API sends with the JDK's `HttpClient`
 
+The build tells you this.
+
 `bpms-api-client` is generated with the library `native` of the generator `java` instead of
 `feign`. It brings no OpenFeign and no OkHttp. The messages keep their package and their names.
 `BpmsApi` is a class now, created with `new BpmsApi(apiClient)`, and its methods throw the checked
@@ -330,6 +372,8 @@ were. The transport logs each report it sent at level `DEBUG`, with the logger
 
 ### The MongoDB migration is a library of its own
 
+Nothing to change.
+
 The cockpit no longer carries the MongoDB changeset mechanism. It uses
 `com.phactum.mongodb:mongodb-changesets`, which does the same thing and is published on its own.
 The library `business-cockpit` brings the dependency along, so an application which depends on the
@@ -341,6 +385,8 @@ own changeset beans stayed where they were. A database migrated by an earlier ve
 a second time.
 
 ### The write concern is yours now
+
+The start tells you this.
 
 The changeset mechanism used to set `WriteConcern.JOURNALED` on the application's `MongoTemplate`
 while it migrated and never took it back. Every application built on the cockpit ran with that
@@ -391,6 +437,8 @@ application which had it switched off. Replace the name.
 
 ### A changeset bean of your own changes two imports
 
+The build tells you this.
+
 The annotations are called `DbChangeset` and `DbChangesetConfiguration`. They were called
 `Changeset` and `ChangesetConfiguration` before 1.0, and they sit in another package now.
 
@@ -413,10 +461,14 @@ nothing.
 
 ### `ChangesetInformation.timestamp` is an `Instant`
 
+The build tells you this.
+
 It was an `OffsetDateTime`. The document is the same either way, a BSON date, so there is no data
 migration. Only code which reads the field in Java is affected.
 
 ### The workflow provider API is gone
+
+The build tells you this.
 
 The artifacts `io.vanillabp.businesscockpit:workflow-provider-api-client` and
 `io.vanillabp.businesscockpit:workflow-provider-api-server` held no code, and the cockpit never
@@ -426,12 +478,16 @@ the cockpit stores it and does nothing with it.
 
 ### No configuration key changes
 
+Nothing to change.
+
 The library reads `mongodb.changesets.mode`, and the cockpit hands it the value of its own
 `mongodb.mode`. So `mongodb.mode` stays the key to set, and `mongodb.changesets.mode` must not be
 set: the cockpit binds the prefix `mongodb` strictly, and a key below it which the cockpit does not
 know ends the start.
 
 ### `WorkflowDetailsProviders` is gone
+
+The build tells you this.
 
 The annotation `io.vanillabp.spi.cockpit.workflow.WorkflowDetailsProviders` is no longer
 published. It was the container of a repeatable annotation, but `@WorkflowDetailsProvider` is not
@@ -680,6 +736,8 @@ behaves:
 
 ### Two values are the application's
 
+The start tells you this.
+
 The library has no value for `application.spa-default-file` and `business-cockpit.default-locale`
 any more. `container` sets both in its `application.yaml`.
 
@@ -693,6 +751,8 @@ any more. `container` sets both in its `application.yaml`.
   `business-cockpit.default-locale: de`.
 
 ### The update stream is in the OpenAPI file
+
+The build tells you this.
 
 `GET /gui/api/v1/updates` is now described in the cockpit's own OpenAPI file,
 `business-cockpit/src/main/resources/api/gui/v1.yaml`, with its events and their data. What the
@@ -723,6 +783,8 @@ cancellation without a reason becomes `COMPLETED`, and a completion with a comme
 
 ### A note on a task and on a case
 
+Nothing to change.
+
 `UserTask` and `Workflow` of the GUI API carry `note`, a text the users keep about the entry. It is
 set with `PATCH /usertask/{userTaskId}/note` and `PATCH /workflow/{workflowId}/note`, and for
 several entries at once with `PATCH /usertask/note` and `PATCH /workflow/note`. Nothing else
@@ -730,12 +792,16 @@ changes. The full-text filter of the lists now finds an entry by its note as wel
 
 ### The settings of a user
 
+Nothing to change.
+
 `GET`, `PUT` and `DELETE /gui/api/v1/app/current-user/settings/{key}` are new. They keep one setting
 of the user signed in, in the new field `customSettings` of the collection `users`. Nothing breaks.
 A chain of your own needs nothing new, as long as it keeps `currentUserRequestMatcher` as it is and
 does not open `/gui/api/v1/app/current-user/**`.
 
 ### The list of workflows says `InProgress` and `Done`
+
+The build tells you this.
 
 `WorkflowRetrieveMode` has two new names: `InProgress` for the workflows which have not ended, and
 `Done` for those which have. A suspended workflow has not ended, so it is in `InProgress`. A request
@@ -753,6 +819,8 @@ and a caller of `WorkflowlistService`, use `InProgress` instead of `Active` and 
 which reads it gets two more cases in a `switch`.
 
 ### `avatar` is gone from `Person` and `User`
+
+The build tells you this.
 
 `Person` and `User` of the GUI API no longer have the number `avatar`. Nothing said what it meant,
 and the cockpit only passed on what your `PersonAndGroupApiMapper` returned. If your mapper set
@@ -845,6 +913,8 @@ them in the order they come instead.
 
 ### A user directory for Keycloak and for LDAP comes with the cockpit
 
+Nothing to change.
+
 If your directory reads the users of a Keycloak realm or of an LDAP directory, you can drop it and
 let the cockpit bring one. Set `business-cockpit.user-directory.type` to `keycloak` or `ldap`. The
 next start names every value the directory still needs, with an example. The directory keeps each
@@ -864,6 +934,8 @@ the cache at once, if the application has Spring Boot Actuator and exposes the e
 The wiki page about security says more.
 
 ### The update of the list of workflows takes `businessIds`
+
+The build tells you this.
 
 `PUT /workflow` takes `businessIds` now, the same filter `POST /workflow` has. Before, the update
 left the business ids out, so a list filtered by them got workflows which did not belong to it.
@@ -899,6 +971,8 @@ and `workflow`.
 
 ### Where the rights of a user come from
 
+Nothing to change.
+
 `GET /gui/api/v1/app/current-user/group-hierarchy` is new. It answers the user signed in with the
 groups the user directory gives them, and for each workflow module with a group hierarchy the
 entries of the user's groups. So a user interface can show where each group and right comes from.
@@ -906,6 +980,8 @@ Nothing breaks. A chain of your own needs nothing new, as long as it does not op
 `/gui/api/v1/app/current-user/**`.
 
 ### A key the adapter does not read ends the start on Spring Boot too
+
+The start tells you this.
 
 A workflow module on Spring Boot no longer starts with a key in one of the adapter's sections which
 the adapter does not read: below `vanillabp.cockpit`, or in the `cockpit` section of a workflow
@@ -946,6 +1022,8 @@ the same way, with `LatestChange.recordIn`, or its events name who made the late
 
 ### The user signed in is part of the official GUI API
 
+The build tells you this.
+
 `GET /gui/api/v1/app/current-user` moved from the cockpit's own OpenAPI file to the official one,
 `apis/official-gui-api/openapi/v1.yaml`, so a workflow module can ask it with a generated client.
 The path, the answer and the security chains stay as they are. A user interface which generates
@@ -955,6 +1033,8 @@ instead of `LoginApi`. The model `User` moved along: it is in `official-gui-api-
 same package `io.vanillabp.cockpit.gui.api.v1`.
 
 ### The dev-shell simulator describes what only it answers
+
+Nothing to change.
 
 The paths only the dev-shell simulator answers, `/simulator-api/**` and `/dev-shell/user/**`, are
 described in an OpenAPI file of their own, `apis/dev-shell-simulator-api/openapi/dev-shell-simulator-api.yaml`.
