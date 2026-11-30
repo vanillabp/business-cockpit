@@ -23,9 +23,11 @@ import io.vanillabp.spi.cockpit.usertask.NotificationDelivery;
  * notification and the recipients per medium. Where two reasons overlap, it reads them like this.
  * A personal candidate gets a CANDIDATE_USER notification and no CREATED one. Other users who can
  * merely see a newly created task get CREATED, and so does the assignee of a task which was
- * reported as taken over already. The order FORCE, then SUPPRESS, then what the user configured
- * holds per recipient and medium. The class has no side effects on purpose, so it can be
- * unit-tested on its own.
+ * reported as taken over already. A task which names people as candidates says who is meant to
+ * work on it. Then only these people hear about it, and the members of its candidate groups only
+ * see it in their task list. The order FORCE, then SUPPRESS, then what the user configured holds
+ * per recipient and medium. FORCE overrides the user's settings, not the choice of recipients. The
+ * class has no side effects on purpose, so it can be unit-tested on its own.
  * <p>
  * Whether a user caused the change themselves is read from {@link UserTask#getInitiator()}. That
  * is the only field which says who triggered the last change. The workflow application reports it
@@ -138,6 +140,12 @@ public class NotificationScanner {
     final var excluded = excludedCandidateUserIds(task);
     final var assignee = assigneeId(task);
     final var targetGroups = task.getTargetGroups();
+    // when the workflow module already knows who is to do the work, it names these people. The
+    // rest of the candidate groups still see the task in their task list, but a mail to each of
+    // them would only be noise
+    final var namesItsPeople = personalCandidates
+        .stream()
+        .anyMatch(candidate -> !excluded.contains(candidate));
     for (final var userId : dir.recipientIds()) {
       if (personalCandidates.contains(userId)) {
         continue; // already handled as CANDIDATE_USER
@@ -145,7 +153,8 @@ public class NotificationScanner {
       if (excluded.contains(userId)) {
         continue; // excluded candidates do not see the task in their task list
       }
-      if (isAddressedPersonally(task, userId, assignee) || isVisibleTo(task, targetGroups, dir.authoritiesOf(userId))) {
+      if (isAddressedPersonally(task, userId,
+          assignee) || (!namesItsPeople && isVisibleTo(task, targetGroups, dir.authoritiesOf(userId)))) {
         planForRecipient(task, caseProcess, userId, NotificationType.CREATED, dir, planned);
       }
     }
