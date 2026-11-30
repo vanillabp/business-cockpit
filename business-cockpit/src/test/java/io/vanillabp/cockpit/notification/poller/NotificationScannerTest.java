@@ -313,6 +313,66 @@ class NotificationScannerTest {
     assertTrue(planned.get(0).forced());
   }
 
+  /**
+   * The user who caused a task sees it through one of their groups. They know about it already,
+   * so only the other members of the group get a mail.
+   */
+  @Test
+  void initiator_whoSeesTheNewTaskThroughAGroup_notNotified() {
+    final var task = openTask();
+    task.setCandidateGroups(List.of(group("g1")));
+    task.setInitiator("u1");
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of("g1"), true)
+        .loggedIn("u2", List.of("g1"), true);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("u2", planned.get(0).recipientUserId());
+    assertEquals(NotificationType.CREATED, planned.get(0).notificationType());
+  }
+
+  @Test
+  void initiator_ofATaskWhichNamesNobody_notNotified() {
+    final var task = openTask(); // dangling, so everybody sees it
+    task.setInitiator("u1");
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of(), true)
+        .loggedIn("u2", List.of(), true);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("u2", planned.get(0).recipientUserId());
+  }
+
+  /** FORCE overrides what users configured, not who is a recipient. */
+  @Test
+  void initiator_ofAForcedTask_notNotified() {
+    final var task = openTask();
+    task.setCandidateGroups(List.of(group("g1")));
+    task.setNotificationDelivery(NotificationDelivery.FORCE);
+    task.setInitiator("u1");
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of("g1"), false)
+        .loggedIn("u2", List.of("g1"), false);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("u2", planned.get(0).recipientUserId());
+  }
+
+  /** A workflow module which reports no initiator gets every member of the group notified. */
+  @Test
+  void withoutAnInitiator_everyMemberOfTheGroupIsNotified() {
+    final var task = openTask();
+    task.setCandidateGroups(List.of(group("g1")));
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of("g1"), true)
+        .loggedIn("u2", List.of("g1"), true);
+
+    assertEquals(2, scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir).size());
+  }
+
   @Test
   void candidateUser_selfCaused_excluded() {
     final var task = openTask();
