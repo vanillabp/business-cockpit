@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,7 +23,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 import io.vanillabp.cockpit.notification.NotificationDeliveryException;
 import io.vanillabp.cockpit.notification.NotificationService;
@@ -46,6 +51,10 @@ class NotificationPollerDeliveryTest {
   private NotificationPoller poller;
   private NotificationOutboxRepository outbox;
   private NotificationService service;
+  private MongoTemplate mongoTemplate;
+
+  /** The entries a claim hands out, in the order the poller claims them. */
+  private final java.util.Deque<NotificationOutboxEntry> claimable = new java.util.ArrayDeque<>();
 
   @BeforeEach
   void setUp() {
@@ -61,8 +70,13 @@ class NotificationPollerDeliveryTest {
         .thenAnswer(invocation -> java.util.List
             .copyOf((java.util.Collection<NotificationOutboxEntry>) invocation.getArgument(0)));
 
+    // the claim of an entry succeeds unless a test says that another node holds it
+    mongoTemplate = mock(MongoTemplate.class);
+    when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+        eq(NotificationOutboxEntry.class))).thenAnswer(invocation -> claimable.poll());
+
     poller = new NotificationPoller(
-        mock(MongoTemplate.class), userTasks, outbox, List
+        mongoTemplate, userTasks, outbox, List
             .of(service), mock(UserDirectoryService.class), new GroupHierarchyService(), 120, Duration
                 .ofHours(48), Duration.ofDays(90));
   }
@@ -82,6 +96,7 @@ class NotificationPollerDeliveryTest {
       final NotificationOutboxEntry... entries) {
     when(outbox.findBySentAtIsNullAndAttemptsLessThanOrderByCreatedAtAsc(120))
         .thenReturn(List.of(entries));
+    claimable.addAll(List.of(entries));
   }
 
   /** All entries saved by the poller, keyed by recipient. */
@@ -127,6 +142,35 @@ class NotificationPollerDeliveryTest {
     assertNull(saved.get("u2").getSentAt());
     assertEquals(1, saved.get("u1").getAttempts());
     assertEquals(1, saved.get("u2").getAttempts());
+  }
+
+  /**
+   * Another node read the same entry and claimed it first. This node leaves it alone, so the
+   * recipient gets one mail and not two.
+   */
+  @Test
+  void anEntryAnotherNodeClaimed_isNotSent() {
+    pending(entry("u1"));
+    claimable.clear(); // the claim finds the entry taken
+
+    poller.drainOutbox(OffsetDateTime.parse("2026-07-07T10:01:00Z"));
+
+    verify(service, never()).sendNotification(any(), any());
+    verify(outbox, never()).saveAll(anyIterable());
+  }
+
+  @Test
+  void aSentEntry_givesItsClaimBack() {
+    final var claimed = entry("u1");
+    claimed.setClaimedBy("this node");
+    claimed.setClaimedUntil(OffsetDateTime.parse("2026-07-07T10:11:00Z"));
+    pending(claimed);
+
+    poller.drainOutbox(OffsetDateTime.parse("2026-07-07T10:01:00Z"));
+
+    final var saved = saved(1);
+    assertNull(saved.get("u1").getClaimedBy());
+    assertNull(saved.get("u1").getClaimedUntil());
   }
 
   @Test

@@ -1,6 +1,7 @@
 package io.vanillabp.cockpit.notification.email;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -241,6 +242,46 @@ class EmailNotificationServiceTest {
     assertTrue(english.contains("http://cockpit.example.org/tasks\""), english);
   }
 
+  /**
+   * Two recipients of one notification read different languages, and each gets the titles in
+   * their own. A recipient whose language the module did not report gets the titles of the
+   * cockpit's default language.
+   */
+  @Test
+  void theTitlesAreInTheLanguageOfTheRecipient() throws Exception {
+    applicationProperties.setDefaultLocale(java.util.Locale.GERMAN);
+    recipient("de-user", java.util.Locale.GERMAN);
+    recipient("en-user", java.util.Locale.ENGLISH);
+    recipient("fr-user", java.util.Locale.FRENCH);
+    final var task = aTask();
+    task.setTitle(Map.of("en", "Approve invoice", "de", "Rechnung freigeben"));
+    task.setWorkflowTitle(Map.of("en", "Invoice process", "de", "Rechnungsprozess"));
+
+    service.sendNotification(List.of("de-user", "en-user", "fr-user"), task);
+
+    assertTrue(greenMail.waitForIncomingEmail(5000, 3), "no e-mails received");
+    final var german = bodyOfTheMailTo("de-user@example.org");
+    assertTrue(german.contains("Rechnung freigeben") && german.contains("Rechnungsprozess"), german);
+    assertFalse(german.contains("Approve invoice"), german);
+    assertEquals("New user task: Rechnung freigeben", subjectOfTheMailTo("de-user@example.org"));
+    final var english = bodyOfTheMailTo("en-user@example.org");
+    assertTrue(english.contains("Approve invoice") && english.contains("Invoice process"), english);
+    assertFalse(english.contains("Rechnung freigeben"), english);
+    final var french = bodyOfTheMailTo("fr-user@example.org");
+    assertTrue(french.contains("Rechnung freigeben"), french);
+  }
+
+  @Test
+  void aTitleFallsBackToEnglishAndThenToAnyLanguage() {
+    applicationProperties.setDefaultLocale(java.util.Locale.GERMAN);
+    final var french = java.util.Locale.FRENCH;
+    assertEquals("Approve", service.inTheLanguage(Map.of("en", "Approve", "it", "Approvare"), french));
+    assertEquals("Approvare", service.inTheLanguage(Map.of("it", "Approvare"), french));
+    assertEquals("Approvare", service.inTheLanguage(Map.of("it", "Approvare"), java.util.Locale.ROOT));
+    assertNull(service.inTheLanguage(Map.of(), french));
+    assertNull(service.inTheLanguage(null, french));
+  }
+
   private void recipient(
       final String id,
       final java.util.Locale locale) {
@@ -258,6 +299,17 @@ class EmailNotificationServiceTest {
     task.setTitle(Map.of("en", "Approve invoice"));
     task.setNotificationType(NotificationType.CREATED);
     return task;
+  }
+
+  private String subjectOfTheMailTo(
+      final String address) throws Exception {
+    for (final var message : greenMail.getReceivedMessages()) {
+      if (message.getAllRecipients()[0].toString().equals(address)) {
+        return message.getSubject();
+      }
+    }
+    throw new AssertionError("no e-mail to "
+        + address);
   }
 
   private String bodyOfTheMailTo(

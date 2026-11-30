@@ -199,22 +199,178 @@ class NotificationScannerTest {
     assertTrue(planned.stream().allMatch(p -> p.notificationType() == NotificationType.CREATED));
   }
 
+  /**
+   * The task names a group and a person. The person is the one meant to do the work, so only the
+   * person gets a mail. The other members of the group still see the task in their task list.
+   */
   @Test
-  void candidateUser_personallyNotified_notAlsoCreated() {
+  void namedCandidates_areTheOnlyOnesNotified() {
     final var task = openTask();
     candidates(task, AFTER, "u1");
     task.setCandidateGroups(List.of(group("g1")));
     task.setInitiator("someoneElse");
     final var dir = new FakeDirectory()
-        .loggedIn("u1", List.of("USER_u1"), true) // personal candidate
-        .loggedIn("u2", List.of("g1"), true);      // visible via group
+        .loggedIn("u1", List.of("USER_u1", "g1"), true) // personal candidate
+        .loggedIn("u2", List.of("g1"), true);           // sees the task through the group
 
     final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
-    final var byUser = planned.stream().collect(
-        java.util.stream.Collectors.toMap(PlannedNotification::recipientUserId, p -> p.notificationType()));
-    assertEquals(NotificationType.CANDIDATE_USER, byUser.get("u1"));
-    assertEquals(NotificationType.CREATED, byUser.get("u2"));
-    assertEquals(2, planned.size());
+    assertEquals(1, planned.size());
+    assertEquals("u1", planned.get(0).recipientUserId());
+    assertEquals(NotificationType.CANDIDATE_USER, planned.get(0).notificationType());
+  }
+
+  @Test
+  void namedCandidates_whoAreAllExcluded_leaveTheGroupNotified() {
+    final var task = openTask();
+    candidates(task, AFTER, "u1");
+    task.setExcludedCandidateUsers(List.of(person("u1")));
+    task.setCandidateGroups(List.of(group("g1")));
+    task.setInitiator("someoneElse");
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of("USER_u1", "g1"), true)
+        .loggedIn("u2", List.of("g1"), true);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("u2", planned.get(0).recipientUserId());
+    assertEquals(NotificationType.CREATED, planned.get(0).notificationType());
+  }
+
+  /**
+   * A person added to a task of a group, within the same interval in which the task was reported.
+   * Only the person hears about it.
+   */
+  @Test
+  void namedCandidate_addedToANewTaskOfAGroup_isTheOnlyOneNotified() {
+    final var task = openTask();
+    task.setCandidateGroups(List.of(group("g1")));
+    task.setInitiator("someoneElse");
+    task.addCandidatePerson(person("fresh")); // stamped with 'now', which is after the cursor
+    final var dir = new FakeDirectory()
+        .loggedIn("fresh", List.of("USER_fresh"), true)
+        .loggedIn("u2", List.of("g1"), true);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("fresh", planned.get(0).recipientUserId());
+    assertEquals(NotificationType.CANDIDATE_USER, planned.get(0).notificationType());
+  }
+
+  @Test
+  void namedCandidate_addedToAnOldTaskOfAGroup_isTheOnlyOneNotified() {
+    final var task = openTask();
+    task.setReportedAt(CURSOR.minusDays(3));
+    task.setCandidateGroups(List.of(group("g1")));
+    task.setInitiator("someoneElse");
+    task.addCandidatePerson(person("fresh"));
+    final var dir = new FakeDirectory()
+        .loggedIn("fresh", List.of("USER_fresh"), true)
+        .loggedIn("u2", List.of("g1"), true);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("fresh", planned.get(0).recipientUserId());
+  }
+
+  /**
+   * The assignee of a task reported as taken over is addressed in person, just like a named
+   * candidate. So naming candidates does not take the assignee's mail away.
+   */
+  @Test
+  void namedCandidates_leaveTheAssigneeNotified() {
+    final var task = openTask();
+    candidates(task, AFTER, "u1");
+    task.setCandidateGroups(List.of(group("g1")));
+    task.setAssignee(person("u3"));
+    task.setInitiator("someoneElse");
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of("USER_u1"), true)
+        .loggedIn("u2", List.of("g1"), true)
+        .loggedIn("u3", List.of("g1"), true);
+
+    final var byUser = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir)
+        .stream()
+        .collect(java.util.stream.Collectors.toMap(PlannedNotification::recipientUserId,
+            PlannedNotification::notificationType));
+    assertEquals(Map.of("u1", NotificationType.CANDIDATE_USER, "u3", NotificationType.CREATED), byUser);
+  }
+
+  /** FORCE overrides what users configured, not who is a recipient. */
+  @Test
+  void namedCandidates_limitTheRecipientsOfAForcedNotificationToo() {
+    final var task = openTask();
+    candidates(task, AFTER, "u1");
+    task.setCandidateGroups(List.of(group("g1")));
+    task.setNotificationDelivery(NotificationDelivery.FORCE);
+    task.setInitiator("someoneElse");
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of("USER_u1"), false)
+        .loggedIn("u2", List.of("g1"), false);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("u1", planned.get(0).recipientUserId());
+    assertTrue(planned.get(0).forced());
+  }
+
+  /**
+   * The user who caused a task sees it through one of their groups. They know about it already,
+   * so only the other members of the group get a mail.
+   */
+  @Test
+  void initiator_whoSeesTheNewTaskThroughAGroup_notNotified() {
+    final var task = openTask();
+    task.setCandidateGroups(List.of(group("g1")));
+    task.setInitiator("u1");
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of("g1"), true)
+        .loggedIn("u2", List.of("g1"), true);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("u2", planned.get(0).recipientUserId());
+    assertEquals(NotificationType.CREATED, planned.get(0).notificationType());
+  }
+
+  @Test
+  void initiator_ofATaskWhichNamesNobody_notNotified() {
+    final var task = openTask(); // dangling, so everybody sees it
+    task.setInitiator("u1");
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of(), true)
+        .loggedIn("u2", List.of(), true);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("u2", planned.get(0).recipientUserId());
+  }
+
+  /** FORCE overrides what users configured, not who is a recipient. */
+  @Test
+  void initiator_ofAForcedTask_notNotified() {
+    final var task = openTask();
+    task.setCandidateGroups(List.of(group("g1")));
+    task.setNotificationDelivery(NotificationDelivery.FORCE);
+    task.setInitiator("u1");
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of("g1"), false)
+        .loggedIn("u2", List.of("g1"), false);
+
+    final var planned = scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir);
+    assertEquals(1, planned.size());
+    assertEquals("u2", planned.get(0).recipientUserId());
+  }
+
+  /** A workflow module which reports no initiator gets every member of the group notified. */
+  @Test
+  void withoutAnInitiator_everyMemberOfTheGroupIsNotified() {
+    final var task = openTask();
+    task.setCandidateGroups(List.of(group("g1")));
+    final var dir = new FakeDirectory()
+        .loggedIn("u1", List.of("g1"), true)
+        .loggedIn("u2", List.of("g1"), true);
+
+    assertEquals(2, scanner.scan(task, CaseProcess.ofTheTaskItself(task), CURSOR, dir).size());
   }
 
   @Test

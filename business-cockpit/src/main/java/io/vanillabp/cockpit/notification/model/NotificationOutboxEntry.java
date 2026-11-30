@@ -59,6 +59,18 @@ public class NotificationOutboxEntry {
   private OffsetDateTime sentAt;
 
   /**
+   * The cockpit instance which is sending this entry right now, or {@code null}. Two instances
+   * may drain the outbox at the same time, and the claim keeps them from sending one entry twice.
+   */
+  private String claimedBy;
+
+  /**
+   * Until when the claim of {@link #claimedBy} holds. An instance which dies while it sends leaves
+   * its claim behind, and after this time another instance may take the entry over.
+   */
+  private OffsetDateTime claimedUntil;
+
+  /**
    * Creates an empty entry. The poller fills it, and Spring Data uses it to read an entry.
    */
   public NotificationOutboxEntry() {
@@ -252,6 +264,44 @@ public class NotificationOutboxEntry {
   public void setSentAt(
       OffsetDateTime sentAt) {
     this.sentAt = sentAt;
+  }
+
+  /**
+   * The cockpit instance which is sending this entry right now.
+   *
+   * @return The id of the instance, or {@code null} if nobody is sending it
+   */
+  public String getClaimedBy() {
+    return claimedBy;
+  }
+
+  /**
+   * The cockpit instance which is sending this entry right now.
+   *
+   * @param claimedBy The id of the instance, or {@code null} if nobody is sending it
+   */
+  public void setClaimedBy(
+      String claimedBy) {
+    this.claimedBy = claimedBy;
+  }
+
+  /**
+   * Until when the claim of the instance which is sending this entry holds.
+   *
+   * @return The end of the claim, or {@code null} if nobody is sending it
+   */
+  public OffsetDateTime getClaimedUntil() {
+    return claimedUntil;
+  }
+
+  /**
+   * Until when the claim of the instance which is sending this entry holds.
+   *
+   * @param claimedUntil The end of the claim, or {@code null} if nobody is sending it
+   */
+  public void setClaimedUntil(
+      OffsetDateTime claimedUntil) {
+    this.claimedUntil = claimedUntil;
   }
 
 }

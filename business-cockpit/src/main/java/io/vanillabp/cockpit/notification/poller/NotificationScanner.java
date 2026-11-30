@@ -23,12 +23,16 @@ import io.vanillabp.spi.cockpit.usertask.NotificationDelivery;
  * notification and the recipients per medium. Where two reasons overlap, it reads them like this.
  * A personal candidate gets a CANDIDATE_USER notification and no CREATED one. Other users who can
  * merely see a newly created task get CREATED, and so does the assignee of a task which was
- * reported as taken over already. The order FORCE, then SUPPRESS, then what the user configured
- * holds per recipient and medium. The class has no side effects on purpose, so it can be
- * unit-tested on its own.
+ * reported as taken over already. A task which names people as candidates says who is meant to
+ * work on it. Then only these people hear about it, and the members of its candidate groups only
+ * see it in their task list. The order FORCE, then SUPPRESS, then what the user configured holds
+ * per recipient and medium. FORCE overrides the user's settings, not the choice of recipients. The
+ * class has no side effects on purpose, so it can be unit-tested on its own.
  * <p>
- * Whether a user caused the change themselves is read from {@link UserTask#getInitiator()}. That
- * is the only field which says who triggered the last change. The workflow application reports it
+ * Nobody gets CREATED, CANDIDATE_USER or COMPLETED for a change they caused themselves, whichever
+ * way they see the task. CANCELED is caused by the process.
+ * Whether a user caused the change is read from {@link UserTask#getInitiator()}. That is the only
+ * field which says who triggered the last change. The workflow application reports it
  * per event, because it alone knows the acting user, and the cockpit sets it on its own actions.
  * {@code updatedBy} must not be used for this. It is audit information, and
  * {@code UpdateInformationEventListener} overwrites it on every save with the security context of
@@ -138,6 +142,12 @@ public class NotificationScanner {
     final var excluded = excludedCandidateUserIds(task);
     final var assignee = assigneeId(task);
     final var targetGroups = task.getTargetGroups();
+    // when the workflow module already knows who is to do the work, it names these people. The
+    // rest of the candidate groups still see the task in their task list, but a mail to each of
+    // them would only be noise
+    final var namesItsPeople = personalCandidates
+        .stream()
+        .anyMatch(candidate -> !excluded.contains(candidate));
     for (final var userId : dir.recipientIds()) {
       if (personalCandidates.contains(userId)) {
         continue; // already handled as CANDIDATE_USER
@@ -145,26 +155,18 @@ public class NotificationScanner {
       if (excluded.contains(userId)) {
         continue; // excluded candidates do not see the task in their task list
       }
-      if (isAddressedPersonally(task, userId, assignee) || isVisibleTo(task, targetGroups, dir.authoritiesOf(userId))) {
+      if (Objects.equals(userId, task.getInitiator())) {
+        continue; // nobody is told about a task they caused, however they see it
+      }
+      // the assignee of a task reported as taken over sees it whatever authorities the user
+      // directory reports for them, because only some directories report a personal
+      // 'USER_<id>' authority
+      final var isAssignee = Objects.equals(userId, assignee);
+      final var seesItWithoutBeingNamed = !namesItsPeople && isVisibleTo(task, targetGroups, dir.authoritiesOf(userId));
+      if (isAssignee || seesItWithoutBeingNamed) {
         planForRecipient(task, caseProcess, userId, NotificationType.CREATED, dir, planned);
       }
     }
-
-  }
-
-  /**
-   * Whether a newly reported task is addressed to that very user, which holds for its assignee.
-   * The task was reported as taken over by them, so they see it whatever authorities the user
-   * directory reports for them. Only some directories report a personal {@code USER_<id>}
-   * authority. As with a personal candidate, no notification is due where the user caused the
-   * change themselves.
-   */
-  private static boolean isAddressedPersonally(
-      final UserTask task,
-      final String userId,
-      final String assignee) {
-
-    return Objects.equals(userId, assignee) && !Objects.equals(userId, task.getInitiator());
 
   }
 
