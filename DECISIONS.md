@@ -6352,3 +6352,66 @@ once more.
 - A script or a test which calls `/wm/` of a cockpit has to log in first, with the cookie or with
   the login of its chain.
 
+### 133. Named candidates limit who gets a mail about a new task
+
+A user task may name candidate groups and candidate users at the same time. Until now every member
+of a candidate group got a `CREATED` mail, and each named person got a `CANDIDATE_USER` mail as
+well. When the business already knows who is to work on a task, it names these people. Then only
+they need a mail. For the others it is enough that the task shows up in their task list.
+
+So a task which names at least one candidate user who is not also excluded by name sends no
+`CREATED` mail to the members of its candidate groups, and none to everybody for a task which
+would otherwise be visible to all. The named people get `CANDIDATE_USER` as before. A task whose
+named people are all excluded is mailed to its groups as before.
+
+Three things stay as they are. The assignee of a task which is reported as taken over still gets
+`CREATED`, because the task is addressed to them in person, just like a named candidate. `FORCE`
+does not lift the limit, because it overrides the users' settings and not the choice of
+recipients. Users admitted as readers get no mail, which was already so.
+
+Who sees the task in the task list does not change. Only the mails do.
+
+The places which rely on this:
+
+- `NotificationScanner#planCreated` and the Javadoc of `NotificationScanner`
+- `NotificationScannerTest`, the tests whose names start with `namedCandidate`
+- the wiki pages `Notifications` ("Who gets a mail", the summary at the top, the table of kinds and
+  "What the workflow module decides") and `Reporting-workflows-and-user-tasks` (the paragraph
+  about `notificationDelivery`)
+
+### 134. A cockpit instance claims a notification before it sends it
+
+Several cockpit instances may run against one database. One lease in `notification_poll_state`
+makes sure that only one of them plans the notifications of a cycle. The instance gives the lease
+back right after the planning and then sends what waits in the outbox. Another instance may start
+its cycle while the first one still sends, for example to a slow mail server. Until now both read
+the same open entries and both sent them, so a user got the mail twice.
+
+So an instance now claims each entry of a bulk right before it sends the bulk. The claim is one
+`findAndModify` per entry, which sets `claimedBy` and `claimedUntil` on an entry that is not sent
+and has no claim, or whose claim ran out. MongoDB changes a document for one caller only, so only
+one instance gets an entry. The other one skips it. Sending the entry, or failing to send it, gives
+the claim back.
+
+We chose a claim per entry over a lease which is held until the sending ends. A claim does not
+depend on how long a whole cycle runs. It also cleans up after a crash: an instance which dies
+while it sends leaves its claim behind, and after ten minutes another instance sends those entries.
+A lease held for the whole sending would have to be made longer while a long cycle runs.
+
+What a cycle planned earlier is still sent when the planning of the current cycle fails. The claim
+changes nothing about that.
+
+Delivery stays at least once in one case: an instance sends a mail and dies before it marks the
+entry as sent. Then the claim runs out and another instance sends the mail again. A claim also has
+to last longer than one bulk takes to send, or a second instance may send it again.
+
+The fields are new and optional, so no changeset is needed. An entry stored before has no claim.
+
+The places which rely on this:
+
+- `NotificationPoller#drainOutbox`, `NotificationPoller#claim` and the Javadoc of
+  `NotificationPoller`, with the constant `CLAIM_TTL`
+- `NotificationOutboxEntry`, the fields `claimedBy` and `claimedUntil`
+- `TwoCockpitInstancesSendANotificationOnceTest` and `NotificationPollerDeliveryTest`
+- the wiki page `Notifications`, section "Delivery, retries and several cockpit instances"
+
