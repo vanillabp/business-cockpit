@@ -836,6 +836,8 @@ components:
           example: /api/v1/workflow-details-provider
         accessibleToGroups:
           type: array
-          description: The list of groups that are allowed to view this workflow module
+          description: |
+            The list of groups that are allowed to view this workflow module. A module which
+            sends no group, or an empty list, is hidden from every user.
           items:
             type: string

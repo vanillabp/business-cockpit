@@ -50,8 +50,8 @@ public class OfficialApiWorkflowModuleController implements OfficialWorkflowModu
   }
 
   /**
-   * The workflow modules the user signed in sees. If nobody is signed in, these are the modules
-   * which registered no groups and so are open to everybody.
+   * The workflow modules the user signed in sees. If nobody is signed in, the list is empty,
+   * because a module which registered no groups is listed for nobody.
    *
    * @return The modules, sorted by their id
    */

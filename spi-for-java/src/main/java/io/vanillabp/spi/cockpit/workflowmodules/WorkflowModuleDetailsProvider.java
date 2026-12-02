@@ -5,10 +5,10 @@ import java.util.List;
 /**
  * Says which groups may see a workflow module in the Business Cockpit.
  *
- * <p>Put one bean implementing this interface into the application for each workflow module which
- * should not be visible to everybody. The cockpit asks it when the module registers with the
- * cockpit. A module without such a bean is visible to everybody who may use the cockpit. Two beans
- * for the same module stop the application from starting.
+ * <p>Put one bean implementing this interface into the application for each workflow module. The
+ * cockpit asks it when the module registers with the cockpit. A module without such a bean names
+ * no groups, and the cockpit hides it from every user. Then no user can load the forms of its user
+ * tasks either. Two beans for the same module stop the application from starting.
  *
  * <p>This decides only which modules the list of modules shows and which module can be opened.
  * The tasks and workflows of a module carry their own visibility, so a user who cannot see a
@@ -17,8 +17,9 @@ import java.util.List;
 public interface WorkflowModuleDetailsProvider {
 
   /**
-   * The groups whose members may see the workflow module. An empty list makes the module visible
-   * to everybody.
+   * The groups whose members may see the workflow module. Name every candidate group of the
+   * module's user tasks and every group which may see one of its cases. An empty list hides the
+   * module from every user.
    *
    * @return The group ids
    */

@@ -99,7 +99,8 @@ public class WorkflowModuleService {
   /**
    * The workflow modules the cockpit lists for a user with these groups. A module which
    * registered groups is listed for the members of one of them. A module which registered no
-   * groups is listed for everybody. The groups are completed by the group hierarchies of all
+   * groups, or an empty list, is listed for nobody, as in the cockpit. So a test against the
+   * simulator proves who sees the module. The groups are completed by the group hierarchies of all
    * registered modules first, as the cockpit does it.
    *
    * @param assignedGroups The groups the user is assigned to
@@ -146,8 +147,8 @@ public class WorkflowModuleService {
       final Collection<String> groups) {
 
     final var accessibleToGroups = workflowModule.getAccessibleToGroups();
-    if ((accessibleToGroups == null) || accessibleToGroups.isEmpty()) {
-      return true;
+    if (accessibleToGroups == null) {
+      return false;
     }
     return accessibleToGroups
         .stream()

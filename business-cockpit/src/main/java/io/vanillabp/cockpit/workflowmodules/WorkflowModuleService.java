@@ -17,8 +17,11 @@ import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.messaging.Message;
 import org.springframework.data.mongodb.core.messaging.Subscription;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
@@ -45,12 +48,22 @@ public class WorkflowModuleService {
   /** How long the start of the application waits for the change stream to run. */
   private static final Duration STREAM_STARTS_WITHIN = Duration.ofSeconds(10);
 
+  /** The field of a stored module which names the groups it is accessible to. */
+  private static final String ACCESSIBLE_TO_GROUPS = "accessibleToGroups";
+
+  /** The first of these groups. It exists only if the module names at least one group. */
+  private static final String FIRST_GROUP = ACCESSIBLE_TO_GROUPS
+      + ".0";
+
   /** Creates the service. Spring fills the fields. */
   public WorkflowModuleService() {
   }
 
   @Autowired
   private WorkflowModuleRepository workflowModules;
+
+  @Autowired
+  private MongoTemplate mongoTemplate;
 
   @Autowired
   private MicroserviceProxyRegistry microserviceProxyRegistry;
@@ -186,7 +199,7 @@ public class WorkflowModuleService {
    * @param uri Where the module answers the cockpit's calls
    * @param taskProviderApiUriPath The path below the URI serving the user-task provider API
    * @param workflowProviderApiUriPath The path below the URI serving the workflow provider API
-   * @param accessibleToGroups The groups which may see the module, none for everybody
+   * @param accessibleToGroups The groups which may see the module, none to hide it from every user
    * @param groupHierarchy For each group, the groups it stands for
    * @return Whether anything had to be written. A registration which repeats what is already
    *         stored leaves the document untouched
@@ -253,6 +266,7 @@ public class WorkflowModuleService {
     workflowModule.setGroupHierarchy(modelGroupHierarchy);
 
     final var saved = workflowModules.save(workflowModule);
+    warnIfHiddenFromEveryUser(saved);
 
     // only what is stored is made effective, so a failed save leaves this node as it was
     GroupHierarchyService.putGroupHierarchy(saved.getId(), groupHierarchy);
@@ -261,6 +275,29 @@ public class WorkflowModuleService {
         saved.getUri());
 
     return true;
+
+  }
+
+  /**
+   * A module which names no groups is dangling and hidden from every user. Most often its
+   * developer simply forgot the bean, so the log says which bean to add. A repeated registration
+   * which changes nothing is not stored and not logged again, so the warning shows once per change
+   * and not at every start of the module.
+   */
+  private static void warnIfHiddenFromEveryUser(
+      final WorkflowModule workflowModule) {
+
+    final var groups = workflowModule.getAccessibleToGroups();
+    if ((groups != null) && !groups.isEmpty()) {
+      return;
+    }
+    logger.warn(
+        "The workflow module '{}' registered without any group it is accessible to, so it is hidden "
+            + "from every user and no user can load its forms. Add a bean which implements "
+            + "WorkflowModuleDetailsProvider to the workflow module and name the groups in "
+            + "getAccessibleToGroups(): every candidate group of its user tasks and every group "
+            + "which may see its cases.",
+        workflowModule.getId());
 
   }
 
@@ -360,12 +397,11 @@ public class WorkflowModuleService {
     if (id == null) {
       return null;
     }
-    if (visibility.accessibleToGroups() == null) {
-      return getWorkflowModule(id);
-    }
-    return workflowModules
-        .findByIdAndAccessibleToGroups(id, List.copyOf(visibility.accessibleToGroups()))
-        .orElse(null);
+    return mongoTemplate.findOne(
+        Query.query(new Criteria().andOperator(
+            Criteria.where("_id").is(id),
+            modulesLetThroughBy(visibility))),
+        WorkflowModule.class);
 
   }
 
@@ -378,11 +414,33 @@ public class WorkflowModuleService {
   public List<WorkflowModule> getWorkflowModules(
       final WorkflowModuleVisibility visibility) {
 
-    if (visibility.accessibleToGroups() == null) {
-      return workflowModules.findAll();
+    return mongoTemplate.find(
+        Query.query(modulesLetThroughBy(visibility)),
+        WorkflowModule.class);
+
+  }
+
+  /**
+   * The one condition behind the module list and behind the request for a single module.
+   * <p>
+   * A module is dangling when its list of groups is missing or empty. Asking whether the list has
+   * a first element covers both cases, and also a list stored as {@code null}. A dangling module
+   * never matches {@code $in}, so the groups of a user leave it out on their own.
+   */
+  private static Criteria modulesLetThroughBy(
+      final WorkflowModuleVisibility visibility) {
+
+    final var namesGroups = Criteria.where(FIRST_GROUP).exists(true);
+    final var dangling = Criteria.where(FIRST_GROUP).exists(false);
+
+    final var letThroughByGroups = visibility.accessibleToGroups() == null
+        ? namesGroups
+        : Criteria.where(ACCESSIBLE_TO_GROUPS).in(visibility.accessibleToGroups());
+
+    if (!visibility.letsDanglingWorkflowModulesThrough()) {
+      return letThroughByGroups;
     }
-    return workflowModules.findByAccessibleToGroups(
-        List.copyOf(visibility.accessibleToGroups()));
+    return new Criteria().orOperator(letThroughByGroups, dangling);
 
   }
 

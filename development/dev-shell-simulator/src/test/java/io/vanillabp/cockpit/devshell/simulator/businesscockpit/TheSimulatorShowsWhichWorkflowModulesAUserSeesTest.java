@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,7 +73,21 @@ class TheSimulatorShowsWhichWorkflowModulesAUserSeesTest {
     register("address-change", """
         {
           "id": "address-change",
-          "uri": "http://localhost:8080/wm/address-change"
+          "uri": "http://localhost:8080/wm/address-change",
+          "accessibleToGroups": [ "LOAN_OFFICERS", "CLERKS" ]
+        }
+        """);
+    register("without-groups", """
+        {
+          "id": "without-groups",
+          "uri": "http://localhost:8080/wm/without-groups"
+        }
+        """);
+    register("with-empty-groups", """
+        {
+          "id": "with-empty-groups",
+          "uri": "http://localhost:8080/wm/with-empty-groups",
+          "accessibleToGroups": [ ]
         }
         """);
 
@@ -103,6 +119,27 @@ class TheSimulatorShowsWhichWorkflowModulesAUserSeesTest {
     assertThat(simulatorApi.getWorkflowModulesOfUser("jane").getBody().getModules())
         .extracting(VisibleWorkflowModule::getId)
         .containsExactly("address-change");
+
+  }
+
+  /**
+   * A module which names no group, or an empty list, is dangling. The cockpit hides it from every
+   * user, so the simulator does the same, in the list and by its id.
+   */
+  @Test
+  void aModuleWithoutGroupsIsListedForNobodyAndUnknownByItsId() throws Exception {
+
+    for (final var user : List.of("john", "jane")) {
+      assertThat(simulatorApi.getWorkflowModulesOfUser(user).getBody().getModules())
+          .extracting(VisibleWorkflowModule::getId)
+          .doesNotContain("without-groups", "with-empty-groups");
+
+      final var browser = new Browser(port).signIn(user);
+      assertThat(browser.get(WORKFLOW_MODULES
+          + "/without-groups").statusCode()).isEqualTo(HttpStatus.NOT_FOUND.value());
+      assertThat(browser.get(WORKFLOW_MODULES
+          + "/with-empty-groups").statusCode()).isEqualTo(HttpStatus.NOT_FOUND.value());
+    }
 
   }
 
@@ -167,14 +204,13 @@ class TheSimulatorShowsWhichWorkflowModulesAUserSeesTest {
   }
 
   @Test
-  void withoutALoginTheOfficialApiListsTheModulesOpenToEverybody() throws Exception {
+  void withoutALoginTheOfficialApiListsNoModule() throws Exception {
 
     final var answer = new Browser(port).get(WORKFLOW_MODULES);
 
     assertThat(answer.statusCode()).isEqualTo(HttpStatus.OK.value());
     assertThat(jsonMapper.readValue(answer.body(), WorkflowModules.class).getModules())
-        .extracting(WorkflowModule::getId)
-        .containsExactly("address-change");
+        .isEmpty();
 
   }
 

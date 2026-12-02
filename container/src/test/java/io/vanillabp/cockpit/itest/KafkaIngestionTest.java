@@ -294,7 +294,8 @@ class KafkaIngestionTest extends ItestBase {
             .newBuilder()
             .setWorkflowModuleId(kafkaModuleId)
             .setUri("http://localhost:65001")
-            .setTaskProviderApiUriPath("/task-provider/v1"))
+            .setTaskProviderApiUriPath("/task-provider/v1")
+            .addAccessibleToGroups(GROUP_OF_MARTIN))
         .build());
 
     await().untilAsserted(() -> {

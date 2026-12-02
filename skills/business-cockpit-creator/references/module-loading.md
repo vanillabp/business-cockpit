@@ -444,6 +444,12 @@ which sees one of its cases (`accessibleToGroups` of the case), is an access gro
 The module names its access groups in `getAccessibleToGroups` of its `WorkflowModuleDetailsProvider`.
 A group which stands for an access group in the group hierarchy of the module counts as well.
 
+So a workflow module always brings a `WorkflowModuleDetailsProvider`. A module without this bean,
+or with an empty list of groups, is hidden from every user: it is in nobody's registry, and
+`GET /gui/api/v1/workflow-module/{id}` answers 404 to everybody. The cockpit logs a warning which
+names the bean when it stores such a registration. The dev shell simulator hides such a module as
+well, so the start page of the dev shell does not list it for any user.
+
 Do not confuse an access group with a feature role. The group whose members see the button which
 starts a process is a feature role: the button checks it, and the endpoint behind the button checks
 it again. If the module registers only this role, every other user loses its forms. The blueprint

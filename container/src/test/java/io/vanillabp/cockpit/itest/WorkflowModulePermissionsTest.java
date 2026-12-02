@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.http.HttpStatus;
 
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
@@ -59,7 +60,7 @@ class WorkflowModulePermissionsTest extends ItestBase {
               "workflowProviderApiUriPath": "/workflow-provider/v1"%s
             }
             """.formatted(workflowModuleId, SOME_MODULE_URI, permissionMembers));
-    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
 
   }
 
@@ -67,6 +68,13 @@ class WorkflowModulePermissionsTest extends ItestBase {
       final String workflowModuleId) {
 
     register(workflowModuleId, "");
+
+  }
+
+  private void registerWithAnEmptyListOfGroups(
+      final String workflowModuleId) {
+
+    register(workflowModuleId, ",\n  \"accessibleToGroups\": [ ]");
 
   }
 
@@ -122,8 +130,18 @@ class WorkflowModulePermissionsTest extends ItestBase {
       final String cookie) {
 
     final var response = guiGet(cookie, "/workflow-module");
-    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
     return json(response).read("$.modules[*].id", List.class);
+
+  }
+
+  /** What the request for the single module answers, which a loader of a user interface sends. */
+  private HttpStatus moduleRequestedByIdFor(
+      final String cookie,
+      final String workflowModuleId) {
+
+    return HttpStatus.valueOf(guiGet(cookie, "/workflow-module/"
+        + workflowModuleId).statusCode());
 
   }
 
@@ -164,7 +182,7 @@ class WorkflowModulePermissionsTest extends ItestBase {
         """.formatted(
         unique("event"), userTaskId, isoNow(), workflowModuleId, candidateGroup,
         fulltextToken));
-    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
     return userTaskId;
 
   }
@@ -172,20 +190,43 @@ class WorkflowModulePermissionsTest extends ItestBase {
   // accessibleToGroups
 
   /**
-   * Asserts the open half of the rule the module list is built on. A module is listed when its
-   * accessibleToGroups holds one of the requesting user's groups, when the list is empty, or, as
-   * here, when the module registered without one at all.
+   * A module which registered without accessibleToGroups is dangling: nobody said who may see it.
+   * So it is in nobody's list, and nobody can fetch it by its id either.
    */
   @Test
-  void aModuleRegisteredWithoutAccessibleToGroupsIsListedForEveryUser() {
+  void aModuleRegisteredWithoutAccessibleToGroupsIsHiddenFromEveryUser() {
 
-    final var moduleId = unique("open-module");
+    final var moduleId = unique("dangling-module");
+    final var visibleModuleId = unique("visible-module");
     registerWithoutPermissions(moduleId);
+    registerAccessibleToGroups(visibleModuleId, GROUP_OF_MARTIN, GROUP_OF_PETRA);
 
     await().untilAsserted(() -> {
-      assertThat(modulesListedFor(cookieOfMartin)).contains(moduleId);
-      assertThat(modulesListedFor(cookieOfPetra)).contains(moduleId);
+      assertThat(modulesListedFor(cookieOfMartin)).contains(visibleModuleId).doesNotContain(moduleId);
+      assertThat(modulesListedFor(cookieOfPetra)).contains(visibleModuleId).doesNotContain(moduleId);
     });
+    assertThat(moduleRequestedByIdFor(cookieOfMartin, moduleId)).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(moduleRequestedByIdFor(cookieOfPetra, moduleId)).isEqualTo(HttpStatus.NOT_FOUND);
+
+  }
+
+  /**
+   * An empty list of groups counts the same as no list at all.
+   */
+  @Test
+  void aModuleRegisteredWithAnEmptyListOfAccessibleToGroupsIsHiddenFromEveryUser() {
+
+    final var moduleId = unique("empty-groups-module");
+    final var visibleModuleId = unique("visible-module");
+    registerWithAnEmptyListOfGroups(moduleId);
+    registerAccessibleToGroups(visibleModuleId, GROUP_OF_MARTIN, GROUP_OF_PETRA);
+
+    await().untilAsserted(() -> {
+      assertThat(modulesListedFor(cookieOfMartin)).contains(visibleModuleId).doesNotContain(moduleId);
+      assertThat(modulesListedFor(cookieOfPetra)).contains(visibleModuleId).doesNotContain(moduleId);
+    });
+    assertThat(moduleRequestedByIdFor(cookieOfMartin, moduleId)).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(moduleRequestedByIdFor(cookieOfPetra, moduleId)).isEqualTo(HttpStatus.NOT_FOUND);
 
   }
 
@@ -203,6 +244,8 @@ class WorkflowModulePermissionsTest extends ItestBase {
       assertThat(modulesListedFor(cookieOfMartin)).contains(moduleId);
       assertThat(modulesListedFor(cookieOfPetra)).doesNotContain(moduleId);
     });
+    assertThat(moduleRequestedByIdFor(cookieOfMartin, moduleId)).isEqualTo(HttpStatus.OK);
+    assertThat(moduleRequestedByIdFor(cookieOfPetra, moduleId)).isEqualTo(HttpStatus.NOT_FOUND);
 
   }
 
@@ -230,18 +273,45 @@ class WorkflowModulePermissionsTest extends ItestBase {
   }
 
   /**
-   * Dropping the list again opens the module up for everybody, the same as never having sent one.
+   * Dropping the list again hides the module from every user, the same as never having sent one.
+   * The request by id follows the list.
    */
   @Test
-  void reRegistrationWithoutAccessibleToGroupsOpensTheModuleUpAgain() {
+  void reRegistrationWithoutAccessibleToGroupsHidesTheModuleFromEveryUser() {
 
-    final var moduleId = unique("re-opened-module");
+    final var moduleId = unique("dropped-groups-module");
     registerAccessibleToGroups(moduleId, GROUP_OF_MARTIN);
-    await().untilAsserted(() -> assertThat(modulesListedFor(cookieOfPetra)).doesNotContain(moduleId));
+    await().untilAsserted(() -> assertThat(modulesListedFor(cookieOfMartin)).contains(moduleId));
+    assertThat(moduleRequestedByIdFor(cookieOfMartin, moduleId)).isEqualTo(HttpStatus.OK);
 
     registerWithoutPermissions(moduleId);
 
-    await().untilAsserted(() -> assertThat(modulesListedFor(cookieOfPetra)).contains(moduleId));
+    await().untilAsserted(() -> {
+      assertThat(modulesListedFor(cookieOfMartin)).doesNotContain(moduleId);
+      assertThat(modulesListedFor(cookieOfPetra)).doesNotContain(moduleId);
+    });
+    assertThat(moduleRequestedByIdFor(cookieOfMartin, moduleId)).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(moduleRequestedByIdFor(cookieOfPetra, moduleId)).isEqualTo(HttpStatus.NOT_FOUND);
+
+  }
+
+  /**
+   * Hiding a dangling module changes the module list and nothing else. Its tasks are visible by
+   * their own assignee and candidates, so they stay in the task list.
+   */
+  @Test
+  void theTasksOfADanglingModuleKeepTheirOwnVisibility() {
+
+    final var moduleId = unique("dangling-module-with-task");
+    final var token = unique("token");
+    registerWithoutPermissions(moduleId);
+    final var userTaskId = createTaskForGroup(moduleId, token, GROUP_OF_BOTH);
+
+    await().untilAsserted(() -> {
+      assertThat(modulesListedFor(cookieOfMartin)).doesNotContain(moduleId);
+      assertThat(tasksListedFor(cookieOfMartin, token)).containsExactly(userTaskId);
+      assertThat(tasksListedFor(cookieOfPetra, token)).containsExactly(userTaskId);
+    });
 
   }
 

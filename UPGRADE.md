@@ -138,6 +138,13 @@ workflow, return `WorkflowVisibility.everyWorkflow()`. The wiki page
 [Building a custom Business Cockpit](https://github.com/vanillabp/business-cockpit/wiki/Building-a-custom-Business-Cockpit#the-controllers-you-write-yourself)
 says more.
 
+The module list of `container` shows a user only the workflow modules which name one of their groups
+in `accessibleToGroups`. A module which names no group is hidden from every user, and so are the
+forms of its user tasks. So give each workflow module a bean which implements
+`WorkflowModuleDetailsProvider` and names its groups. If a view of yours has to show such modules,
+return a `WorkflowModuleVisibility` with `includeDanglingWorkflowModules` set to `true`, or
+`WorkflowModuleVisibility.everyWorkflowModule()`.
+
 ### A list controller answers with a visibility
 
 The build tells you this.

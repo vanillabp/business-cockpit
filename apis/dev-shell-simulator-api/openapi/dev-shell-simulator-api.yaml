@@ -63,7 +63,7 @@ paths:
       description: |
         The registered workflow modules which the cockpit lists for this user at
         /gui/api/v1/workflow-module. A module which registered groups is listed for the members
-        of one of these groups. A module which registered no groups is listed for everybody. The
+        of one of these groups. A module which registered no groups is listed for nobody. The
         groups of the user are completed by the group hierarchies of all registered workflow
         modules, as the cockpit does it. The simulator answers the same list for the user signed
         in at /official-api/gui/api/v1/workflow-module. This path names the user instead, so a

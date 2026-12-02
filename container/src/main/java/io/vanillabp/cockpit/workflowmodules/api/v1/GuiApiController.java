@@ -8,7 +8,8 @@ import io.vanillabp.cockpit.workflowmodules.WorkflowModuleVisibility;
 
 /**
  * The module list of the delivered application, holding the modules registered for one of the
- * user's groups and the modules which registered no group at all.
+ * user's groups. A module which registered no group at all is in nobody's list, and it cannot be
+ * fetched by its id either.
  */
 @RestController("workflowModulesGuiApiController")
 @RequestMapping(path = "/gui/api/v1")

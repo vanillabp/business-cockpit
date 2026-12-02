@@ -44,7 +44,7 @@ user signed in sees at `/workflow-module`, the user signed in at `/app/current-u
 notification settings of that user. The user signed in comes with his groups completed by the group
 hierarchies of the registered workflow modules, as the cockpit does it. The same groups decide which
 workflow modules he sees: a module which registered groups is listed for their members, a module
-without groups for everybody. The simulator sends no notifications, so it offers no medium, and it keeps the notification
+without groups for nobody. The simulator sends no notifications, so it offers no medium, and it keeps the notification
 settings in memory only.
 
 It does not answer what only the cockpit's own frame needs, such as

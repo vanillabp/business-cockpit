@@ -393,9 +393,10 @@ class ApplicationWithoutTheBaseClassTest {
               "id": "%s",
               "uri": "http://localhost:65000",
               "taskProviderApiUriPath": "/task-provider/v1",
-              "workflowProviderApiUriPath": "/workflow-provider/v1"
+              "workflowProviderApiUriPath": "/workflow-provider/v1",
+              "accessibleToGroups": [ "%s" ]
             }
-            """.formatted(moduleId));
+            """.formatted(moduleId, DerivedCockpitApplication.GROUP_OF_USER));
     assertThat(response.statusCode()).isEqualTo(200);
 
   }

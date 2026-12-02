@@ -260,7 +260,7 @@ Three surfaces are enough:
   choice of the workflow module. The list of workflow modules shows only the modules the chosen
   user sees: a module that registered groups, `accessibleToGroups` in the body of
   `POST /bpms/api/v1_1/workflow-module/{id}`, only for a user in one of these groups, and a module
-  without groups for everybody (`DS-024`). The page gets them with
+  without groups, or with an empty list, for nobody (`DS-024`). The page gets them with
   `GET /official-api/gui/api/v1/workflow-module`, through the same generated client as the other
   data, and gets them again after every change of the user. So
   the developer sees for whom the cockpit loads the parts of their module which belong to no case,
@@ -383,7 +383,7 @@ client adds `/gui/api/v1` itself, as with the cockpit.
 Of the GUI API, the simulator answers a user task, the task list, a case, the case list, the
 user tasks of a case, and the workflow modules the logged-in user sees, `GET /workflow-module` and
 `GET /workflow-module/{id}`. As in the cockpit, a module which registered groups is seen only by
-users in one of them, group hierarchies included; a module without groups is seen by everybody.
+users in one of them, group hierarchies included; a module without groups is seen by nobody.
 Paging and sorting happen in memory, the page size is 20 by default, and the
 default order is `createdAt` descending. It also answers the user who is logged in,
 `GET /app/current-user`, as the cockpit does, with all groups including the group hierarchies of the
