@@ -154,7 +154,8 @@ public class WorkflowModule {
   }
 
   /**
-   * The groups which may see the module. A module with no groups is open to everybody.
+   * The groups which may see the module. A module with no groups is hidden from every user,
+   * unless a view of the cockpit asks for such modules.
    *
    * @return The groups
    */
@@ -165,7 +166,7 @@ public class WorkflowModule {
   /**
    * Sets the groups which may see the module.
    *
-   * @param accessibleToGroups The groups, none for everybody
+   * @param accessibleToGroups The groups, none to hide the module
    */
   public void setAccessibleToGroups(
       List<String> accessibleToGroups) {

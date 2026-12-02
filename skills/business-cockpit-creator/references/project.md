@@ -915,7 +915,7 @@ shell simulator:
   `GET /official-api/gui/api/v1/workflow-module`, which lists only the workflow modules the chosen
   user sees. As in the cockpit, a module which registered groups (`accessibleToGroups` in the body of
   `POST /bpms/api/v1_1/workflow-module/{id}`) is listed only for a user in one
-  of them, and a module without groups for everybody. The start page of the dev shell needs it
+  of them, and a module without groups, or with an empty list, for nobody. The start page of the dev shell needs it
   (`DS-024`). Each simulated system has a prefix of its
   own, and below it is the path of the original.
 - Every path of the GUI API that the user interface, the module host, the three test modules and

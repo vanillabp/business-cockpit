@@ -105,6 +105,10 @@ class BpmsApiWorkflowModuleRegistrationTest extends ItestBase {
 
   }
 
+  /**
+   * The registration names the group of Martin, who reads the stored module back. A module which
+   * names no group is hidden from every user.
+   */
   private void register(
       final String workflowModuleId,
       final String uri,
@@ -120,11 +124,12 @@ class BpmsApiWorkflowModuleRegistrationTest extends ItestBase {
               "id": "%s",
               "uri": "%s",
               "taskProviderApiUriPath": "%s",
-              "workflowProviderApiUriPath": "%s"%s
+              "workflowProviderApiUriPath": "%s",
+              "accessibleToGroups": [ "%s" ]%s
             }
             """.formatted(
             workflowModuleId, uri, taskProviderApiUriPath, workflowProviderApiUriPath,
-            furtherMembers));
+            GROUP_OF_MARTIN, furtherMembers));
     assertThat(response.statusCode()).isEqualTo(200);
 
   }

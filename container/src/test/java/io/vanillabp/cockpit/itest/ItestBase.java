@@ -243,6 +243,11 @@ public abstract class ItestBase {
 
   }
 
+  /**
+   * Registers a workflow module the way a module with a {@code WorkflowModuleDetailsProvider} does.
+   * It names the groups of both users, so both see the module. A module which names no group is
+   * hidden from every user, and the tests which are about that register on their own.
+   */
   protected void registerWorkflowModule(
       final String workflowModuleId,
       final String uri) {
@@ -255,9 +260,10 @@ public abstract class ItestBase {
               "id": "%s",
               "uri": "%s",
               "taskProviderApiUriPath": "/task-provider/v1",
-              "workflowProviderApiUriPath": "/workflow-provider/v1"
+              "workflowProviderApiUriPath": "/workflow-provider/v1",
+              "accessibleToGroups": [ "%s", "%s" ]
             }
-            """.formatted(workflowModuleId, uri));
+            """.formatted(workflowModuleId, uri, GROUP_OF_MARTIN, GROUP_OF_PETRA));
     if (response.statusCode() != 200) {
       throw new IllegalStateException(
           "Could not register workflow module '"
