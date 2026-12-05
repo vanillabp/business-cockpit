@@ -35,6 +35,18 @@ Whatever those five need from here is an interface in `io.vanillabp.cockpit.exte
 change there is a change to a published contract, so it is made deliberately and documented in the
 module's README.
 
+## The skill which generates a cockpit lives elsewhere
+
+The skill `business-cockpit-creator` describes the GUI API, the way a workflow module's parts are
+loaded and the types of the user interface, so that an agent can build a cockpit from it. It lives
+in [vanillabp/skills](https://github.com/vanillabp/skills/tree/main/skills/business-cockpit-creator),
+not here, because it changes more often than the cockpit is released.
+
+So nothing in this repository fails when the skill goes out of date. A change to the GUI API, to
+the loading of module parts or to the types is therefore not finished with its own pull request.
+Search the skill for the files and names you changed, and open a pull request in `vanillabp/skills`
+for what it still says the old way. Name it in the description of your own pull request.
+
 ## Two names for the same thing
 
 The wiki calls this an adapter. This repository, and the three adapter repositories, call it an extension. Both are right, and which
