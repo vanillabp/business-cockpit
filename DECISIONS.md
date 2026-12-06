@@ -837,7 +837,7 @@ thread of a remote engine, the extension opens a transaction for it. A provider 
 is still a writer beside the application. Decision 17 says a provider is asked a question and
 answers it, and that is still the way out in both cases.
 
-### 27. The description of a cockpit user interface lives in this repository
+### 27. The description of a cockpit user interface lives in this repository - where it lives superseded by decision 136
 
 Version 1.0 does not ship a user interface per framework any more. It ships a description of what a
 cockpit user interface has to do, precise enough that somebody can build one from it without
@@ -6169,7 +6169,7 @@ Both lists add their default order behind the requested paths, so paging stays s
 `dueDate`, `createdAt`, `_id`, workflows `createdAt`, `_id`. A field the request named is left out of
 that addition. The index of a sort covers the requested paths and these fields, in this order.
 
-### 129. A notification goes to a user the directory knows and who used the cockpit recently, at one mailbox
+### 129. A notification goes to a user the directory knows and who used the cockpit recently, at one mailbox - the point about queued notifications superseded by decision 138
 
 A user gets a document in the collection `users` at the first login, and nothing deletes it. So the
 document alone does not say whether the user may still read about the tasks. The user directory
@@ -6207,11 +6207,12 @@ the time set.
 #### What stays as it was
 
 - A self-set address is not confirmed by a mail to it. The user is logged in when setting it.
-- A queued notification is sent with the task as it is at the time of sending.
+- A queued notification is sent with the task as it is at the time of sending. Superseded by decision 138:
+  the poller checks it against the task and the recipient as they are right before it sends.
 - The setting has to be a positive duration. Any other value ends the start with a message which
   names the key.
 
-### 130. Addendum to decision 38: a value MongoDB cannot store fails every time
+### 130. Addendum to decision 38: a value MongoDB cannot store fails every time - the `BigInteger` superseded by decision 137
 
 This entry adds to decision 38. Its list of the failures which come back every time gets three more
 kinds. The rest of decision 38 stays as it is.
@@ -6245,6 +6246,9 @@ MongoDB cannot store, and it does not repeat the value, because the message of a
 The cockpit does not round a number or turn a `BigInteger` into another type. Rounding would drop
 digits a workflow module sent on purpose and helps for the digits only, not for the exponent. The
 wiki page about reporting tells a workflow module to round such a value itself.
+
+Superseded by decision 137 for the `BigInteger`: a whole number of up to 34 digits is stored as a
+`Decimal128`. Rounding stays out.
 
 ### 131. `business-cockpit-bom` names the cockpit's own artifacts and imports only the VanillaBP BOM
 
@@ -6463,4 +6467,104 @@ The places which rely on this:
   `ARegistrationWithoutGroupsIsWarnedAboutTest` and `TheSimulatorShowsWhichWorkflowModulesAUserSeesTest`
 - the wiki pages `Security` (section about `WorkflowModuleDetailsProvider`) and
   `Developing-UI-components-locally` ("Which workflow modules a user sees")
+
+### 136. The skill which generates a cockpit lives in vanillabp/skills - supersedes decision 27
+
+The skill `business-cockpit-creator` used to live here, in `skills/business-cockpit-creator`.
+Decision 27 put it here so that a change to the GUI API, to the loading of module parts or to the
+types of the user interface would show up in the same diff as the description of it.
+
+It now lives in [vanillabp/skills](https://github.com/vanillabp/skills), next to the other skills,
+in `skills/business-cockpit-creator`. The skill changes far more often than the cockpit is released,
+and it does not depend on one release of the cockpit. A skill which lives here is installed from a
+release tag of this repository, so each correction of the text would wait for the next cockpit
+release, or the user has to install it from `main` by hand. `vanillabp/skills` has no releases, so
+`gh skill install` always takes its newest state, and a user installs all skills with one command.
+
+The skill names the version it is written for in the field `compatibility` of its front matter,
+Business Cockpit 1.0 for now. That field is what ties the text to a release of this repository.
+
+The price is the one decision 27 warned about: nothing here fails when the skill goes out of date.
+`AGENTS.md` says what a change to the described surfaces has to do instead. It searches the skill
+for what it changed and opens a pull request in `vanillabp/skills`.
+
+The rest of decision 27 still holds and moves with the skill. Where the skill and the code disagree,
+the code is right and the skill is the defect, and nothing in it may be an unproven promise.
+
+The places which rely on this:
+
+- `AGENTS.md`, the section "The skill which generates a cockpit lives elsewhere".
+
+### 137. A whole number beyond the range of a `long` is stored as a `Decimal128` - supersedes the last section of decision 130
+
+Decision 130 counts a `BigInteger` among the values MongoDB cannot store, and says that the cockpit
+does not turn a `BigInteger` into another type. Jackson makes a `BigInteger` of a whole number of a
+JSON body beyond the range of a `long`, so such a report over REST was refused with 422.
+
+The cockpit now writes a `BigInteger` as a `Decimal128` (`BigIntegerWriteConverter`), the type it
+already writes a `BigDecimal` as. A `Decimal128` keeps 34 digits, so a whole number of up to 34
+digits is stored with all its digits. It is not rounded. A whole number with more digits makes the
+`Decimal128` throw, and the report is refused with 422 as before, because it fails every time.
+
+There is no reading half. The stored value comes back as a `BigDecimal` without fraction digits, and
+the GUI API writes it to JSON with the same digits. A report over Kafka carries every number as a
+decimal already, so it is not touched by this.
+
+The rest of decision 130 stays: a decimal number with more than 34 digits, or with an exponent out of
+the range of a `Decimal128`, is refused and not rounded.
+
+The places which rely on this:
+
+- `BigIntegerWriteConverter` and `OutcomeOfStoring`, which say it in their own words.
+
+### 138. A queued notification is checked again before it is sent - supersedes one point of decision 129
+
+Decision 129 says under "What stays as it was" that a queued notification is sent with the task as
+it is at the time of sending. The recipients and what they may see were not checked again.
+
+A notification waits in the outbox until a cycle sends it, and a failed delivery waits longer. In
+that time the task may have changed and so may the recipient. Right before the poller sends, it now
+checks each waiting notification against the task and the recipient as they are now
+(`NotificationScanner.whyNoLongerDue`). The rules are the ones of the planning:
+
+- The recipient is still one: the user directory knows them, and they used the cockpit within
+  `business-cockpit.notification.recipients-active-within`.
+- The task still lets the notification through this medium: `FORCE`, else not `SUPPRESS`, else the
+  setting of the user.
+- `CREATED` and `CANDIDATE_USER` need a task which has not ended. `CREATED` needs a recipient who
+  still sees the task in the way the planning asks for. `CANDIDATE_USER` needs a recipient who is
+  still a candidate by name and not excluded.
+- `COMPLETED` and `CANCELED` need a recipient who is still the assignee.
+
+What the planning reads from the moment of the change is not checked again: whether the change was
+new since the last scan, and who caused it.
+
+A notification which no longer fits is dropped, and so is one whose task no longer exists. A dropped
+entry is neither sent nor retried. It is not marked as sent, because no mail went out. Instead it
+gets two fields of its own: `droppedAt`, the time it was dropped, and `droppedBecause`, the check it
+failed in words, like "the user no longer sees the task". So operations can tell a sent mail from a
+dropped one in `notification_outbox`. The poller logs each drop at DEBUG.
+
+The outbox now has three states: waiting (neither `sentAt` nor `droppedAt`), sent (`sentAt`) and
+dropped (`droppedAt`). The query for waiting entries and the claim of an entry both ask for a
+missing `droppedAt`. The cleanup removes dropped entries after the same time as sent ones,
+`business-cockpit.notification.cleanup-sent-older-than`.
+
+No changeset is needed. A document stored before has no `droppedAt`, and MongoDB matches a missing
+field with `null`, so it counts as waiting or sent as before. The index for waiting entries starts
+with `sentAt`, and a dropped entry stays in it until the cleanup, which costs only a filter on few
+documents. The cleanup reads `droppedAt` without an index. The collection holds the entries of the
+retention time only, 48 hours by default, so that scan stays small.
+
+A cockpit before 1.0 does not know `droppedAt`. If it runs against a database with dropped entries,
+next to a 1.0 node or after a rollback, it sends them as waiting entries, as long as their delivery
+attempts are not used up. Nothing in this repository can change an older release, so this is a
+price of the decision.
+
+The recipients are read once per drain of the outbox, the same way the planning reads them once per
+cycle.
+
+The places which rely on this:
+
+- `NotificationPoller` and `NotificationScanner`, which say it in their own words.
 
