@@ -76,7 +76,7 @@
       Maven Central, which needs no login, so that reason is gone. Moving the import is a change of
       its own.
     -->
-    <version.vanillabp>2.0.0-SNAPSHOT</version.vanillabp>
+    <version.vanillabp>2.0.1-SNAPSHOT</version.vanillabp>
     <version.mongodb-changesets>1.0.0</version.mongodb-changesets>
     <version.org.mapstruct>1.6.3</version.org.mapstruct>
     <version.lombok>1.18.48</version.lombok>
