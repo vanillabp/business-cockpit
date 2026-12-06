@@ -575,7 +575,7 @@ public class BusinessCockpitConfigurationTest {
     final var configuration = read(
         ConfigurationFixture
             .aConfiguredApplication()
-            .with("rest.connect-timeout", "1500ms")
+            .with("rest.connect-timeout", "PT1.5S")
             .with("rest.read-timeout", "PT20S")
             .with("rest.proxy.host", "proxy.internal")
             .with("rest.proxy.port", "3128")
@@ -602,21 +602,70 @@ public class BusinessCockpitConfigurationTest {
   }
 
   @Test
-  @DisplayName("The timeouts are what version 1 waited, written in any of its spellings")
+  @DisplayName("The timeouts are what version 1 waited when nothing is configured")
   public void timeoutsKeepTheirVersionOneDefaults() {
 
     final var byDefault = read(ConfigurationFixture.aConfiguredApplication(), false).getRest();
     assertEquals(Duration.ofMillis(1500), byDefault.connectTimeout());
     assertEquals(Duration.ofMillis(10000), byDefault.readTimeout());
 
-    final var asVersionOneWroteIt = read(
+  }
+
+  @Test
+  @DisplayName("A timeout as version 1 wrote it is refused with the ISO form of its milliseconds")
+  public void aTimeoutAsVersionOneWroteItIsRefused() {
+
+    final var defects = defectsOf(
         ConfigurationFixture
             .aConfiguredApplication()
             .with("rest.connect-timeout", "2000")
             .with("rest.read-timeout", "20000"),
-        false).getRest();
-    assertEquals(Duration.ofSeconds(2), asVersionOneWroteIt.connectTimeout());
-    assertEquals(Duration.ofSeconds(20), asVersionOneWroteIt.readTimeout());
+        false);
+
+    assertTrue(defects.contains(
+        "'vanillabp.cockpit.rest.connect-timeout' is 2000, a number without a unit."), defects);
+    assertTrue(defects.contains("Write an ISO-8601 duration: 'PT2S' if you meant 2000 milliseconds."), defects);
+    assertTrue(defects.contains("Write an ISO-8601 duration: 'PT20S' if you meant 20000 milliseconds."), defects);
+
+  }
+
+  @Test
+  @DisplayName("A timeout in the short form of a platform is refused with its ISO form")
+  public void aTimeoutInAShortFormIsRefused() {
+
+    final var defects = defectsOf(
+        ConfigurationFixture
+            .aConfiguredApplication()
+            .with("rest.connect-timeout", "1500ms")
+            .with("rest.authentication.oauth.base-url", "http://localhost:9000/token")
+            .with("rest.authentication.oauth.client-id", "taxi-ride")
+            .with("rest.authentication.oauth.client-secret", "s3cret")
+            .with("rest.authentication.oauth.read-timeout", "2m"),
+        false);
+
+    assertTrue(defects.contains(
+        "'vanillabp.cockpit.rest.connect-timeout' is '1500ms'. Write it as an ISO-8601 duration: 'PT1.5S'."), defects);
+    assertTrue(defects.contains(
+        "'vanillabp.cockpit.rest.authentication.oauth.read-timeout' is '2m'. Write it as an ISO-8601 duration: 'PT2M'."),
+        defects);
+
+  }
+
+  @Test
+  @DisplayName("A timeout of zero or less is refused, because a client which waits no time reaches nothing")
+  public void aTimeoutOfZeroIsRefused() {
+
+    final var defects = defectsOf(
+        ConfigurationFixture
+            .aConfiguredApplication()
+            .with("rest.connect-timeout", "PT0S")
+            .with("rest.read-timeout", "-PT1S"),
+        false);
+
+    assertTrue(
+        defects.contains("'vanillabp.cockpit.rest.connect-timeout' is 'PT0S', which is shorter than one millisecond."),
+        defects);
+    assertTrue(defects.contains("'vanillabp.cockpit.rest.read-timeout' is '-PT1S', which is negative."), defects);
 
   }
 
@@ -627,13 +676,13 @@ public class BusinessCockpitConfigurationTest {
     final var oauth = read(
         ConfigurationFixture
             .aConfiguredApplication()
-            .with("rest.connect-timeout", "5s")
+            .with("rest.connect-timeout", "PT5S")
             .with("rest.proxy.host", "cockpit-proxy.internal")
             .with("rest.proxy.port", "3128")
             .with("rest.authentication.oauth.base-url", "http://localhost:9000/token")
             .with("rest.authentication.oauth.client-id", "taxi-ride")
             .with("rest.authentication.oauth.client-secret", "s3cret")
-            .with("rest.authentication.oauth.connect-timeout", "500ms")
+            .with("rest.authentication.oauth.connect-timeout", "PT0.5S")
             .with("rest.authentication.oauth.verify-ssl", "false")
             .with("rest.authentication.oauth.proxy.host", "token-proxy.internal")
             .with("rest.authentication.oauth.proxy.port", "8080"),
@@ -648,16 +697,15 @@ public class BusinessCockpitConfigurationTest {
   }
 
   @Test
-  @DisplayName("A timeout which is no span of time is refused with every spelling it has")
-  public void aBrokenTimeoutNamesEverySpelling() {
+  @DisplayName("A timeout which is no span of time is refused with an example of the ISO form")
+  public void aBrokenTimeoutShowsTheIsoForm() {
 
     final var defects = defectsOf(
         ConfigurationFixture.aConfiguredApplication().with("rest.read-timeout", "soon"), false);
 
-    assertTrue(defects.contains("rest.read-timeout"), defects);
-    assertTrue(defects.contains("PT10S"), defects);
-    assertTrue(defects.contains("1500ms"), defects);
-    assertTrue(defects.contains("1500"), defects);
+    assertTrue(defects.contains("'vanillabp.cockpit.rest.read-timeout' is 'soon', which is no ISO-8601 duration."),
+        defects);
+    assertTrue(defects.contains("'PT5S' for five seconds"), defects);
 
   }
 

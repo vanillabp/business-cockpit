@@ -221,7 +221,10 @@ tree with the means each of them has: a `@ConfigurationProperties("vanillabp")` 
 Boot, a second `@ConfigMapping(prefix = "vanillabp")` on Quarkus. Both are the pattern VanillaBP
 documents for an adapter contributing keys of its own, and both hand one neutral object to the core.
 The core is what parses and validates it, so a port which is no number and a timeout which is no
-span of time are answered by the same message on either platform.
+ISO-8601 duration are answered by the same message on either platform. A timeout takes the ISO form
+only, such as `PT10S`, because Spring Boot reads a number without a unit as milliseconds and Quarkus
+as seconds. The message for `1500` shows `PT1.5S`, the ISO form of the milliseconds version 1
+counted.
 
 On Quarkus the mapping is also what lets the application start: a key below `vanillabp` which no
 mapping declares ends the startup there. That is what a misspelled key runs into, and the build ends
@@ -316,8 +319,7 @@ code registers the contract behind them.
 The configuration is asserted twice for the same reason, and there it is the binding rather than the
 glue: each platform boots an application whose configuration carries every shape version 1 had - a
 list, a group hierarchy as a map of lists, a workflow and one of its user tasks with sections of
-their own, a timeout written as a number of milliseconds next to one written with a unit, and a
-workflow module's own defaults file. On Quarkus a misspelled key is asserted as well, because there
+their own, timeouts written as ISO-8601 durations, and a workflow module's own defaults file. On Quarkus a misspelled key is asserted as well, because there
 it keeps the application from starting.
 
 Coverage is measured separately per platform for the same reason, and the two numbers are published

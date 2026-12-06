@@ -59,7 +59,7 @@ class UserDirectoryConfigurationTest {
         .withPropertyValues(
             "business-cockpit.user-directory.type=ldap",
             "business-cockpit.user-directory.ldap.url=ldap://localhost:389",
-            "business-cockpit.user-directory.cache-duration=1m")
+            "business-cockpit.user-directory.cache-duration=PT1M")
         .run(context -> {
           assertThat(context)
               .getBean(UserDirectoryConfiguration.LDAP_BEAN)

@@ -44,7 +44,7 @@ import io.vanillabp.cockpit.workflowmodules.api.v1.WorkflowModulesGuiApiMapperIm
 @AutoConfiguration
 @ConditionalOnWebApplication(type = Type.SERVLET)
 @Import({
-    BcUserTaskExceptionHandler.class, CurrentUserApiController.class, GuiApiContentSecurityPolicy.class, GuiApiRequestBodyLimit.class, JsonConfiguration.class, LoginApiController.class, MicroserviceProxyConfiguration.class, NotificationConfigGuiApiController.class, RestfulExceptionHandler.class, SpaNoHandlerFoundExceptionHandler.class, TasklistGuiApiMapperImpl.class, UpdateStreams.class, UserContextConfiguration.class, UserDocumentsWithATypeHintKey.class, UserSettings.class, UserSettingsApiController.class, UserRightsApiController.class, UserTaskStreamAudience.class, WorkflowListGuiApiMapperImpl.class, WorkflowStreamAudience.class, WorkflowModulesGuiApiMapperImpl.class
+    BcUserTaskExceptionHandler.class, CurrentUserApiController.class, GuiApiContentSecurityPolicy.class, GuiApiRequestBodyLimit.class, JsonConfiguration.class, LoginApiController.class, MicroserviceProxyConfiguration.class, MicroserviceProxyConfiguration.EncodedSlashesInTomcat.class, NotificationConfigGuiApiController.class, RestfulExceptionHandler.class, SpaNoHandlerFoundExceptionHandler.class, TasklistGuiApiMapperImpl.class, UpdateStreams.class, UserContextConfiguration.class, UserDocumentsWithATypeHintKey.class, UserSettings.class, UserSettingsApiController.class, UserRightsApiController.class, UserTaskStreamAudience.class, WorkflowListGuiApiMapperImpl.class, WorkflowStreamAudience.class, WorkflowModulesGuiApiMapperImpl.class
 })
 public class BusinessCockpitGuiApiAutoConfiguration {
 

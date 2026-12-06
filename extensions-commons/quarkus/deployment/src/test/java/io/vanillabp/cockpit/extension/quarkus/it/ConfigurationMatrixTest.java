@@ -31,7 +31,7 @@ import jakarta.inject.Inject;
  * The configuration in the shape of version 1 of the Business Cockpit, written the way an
  * application which upgrades already has it. It has a list written as a list and a group
  * hierarchy written as a map of lists. A workflow and one of its user tasks have sections of
- * their own. One timeout is a number of milliseconds, another one has a unit. The workflow
+ * their own. The timeouts are ISO-8601 durations, the one form both platforms read alike. The workflow
  * module's own defaults file sets something the application does not set.
  * <p>
  * This is the twin of the Spring Boot test which checks the same tree. On this platform a
@@ -91,8 +91,8 @@ public class ConfigurationMatrixTest {
   }
 
   @Test
-  @DisplayName("A timeout is read as version 1 wrote it and as this platform writes one")
-  public void bothSpellingsOfATimeoutAreRead() {
+  @DisplayName("A timeout written as an ISO-8601 duration is read")
+  public void anIsoTimeoutIsRead() {
 
     final var rest = configuration().getRest();
 

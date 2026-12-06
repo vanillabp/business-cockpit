@@ -25,7 +25,6 @@ import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.TITLE_SHO
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.WORKER_ID;
 
 import java.time.Duration;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -47,6 +46,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.ClassUtils;
 
 import io.vanillabp.cockpit.bpms.BpmsApiAuthority;
+import io.vanillabp.cockpit.support.configuration.IsoDuration;
 import io.vanillabp.cockpit.support.security.jwt.JwtCookie;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetailsProvider;
 import io.vanillabp.cockpit.support.security.usercontext.UserDirectoryService;
@@ -167,6 +167,7 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
 
     failOnMissingMandatoryValues(environment);
     failOnARemovedProperty(environment);
+    failOnATimeWhichIsNoIsoDuration(environment);
     failOnAnUnusableMapKeyDotReplacement(environment);
     failOnAnUnusableJwtLifetime(environment);
     failOnAJwtCookieABrowserDrops(environment);
@@ -233,6 +234,21 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
     final var removedKeys = RemovedProperties.setIn(environment);
     if (!removedKeys.isEmpty()) {
       throw new RemovedPropertyIsSetException(removedKeys);
+    }
+
+  }
+
+  /**
+   * Most of these times are read by a scheduler or a client which would take any form Spring Boot
+   * knows. A value in another form than ISO-8601 is reported now, with the ISO form of what it
+   * probably meant.
+   */
+  private void failOnATimeWhichIsNoIsoDuration(
+      final Environment environment) {
+
+    final var wrong = TimeKeys.whatIsWrongIn(environment);
+    if (!wrong.isEmpty()) {
+      throw new TimeIsNoIsoDurationException(wrong);
     }
 
   }
@@ -309,22 +325,20 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
       final Environment environment) {
 
     final var unusable = new ArrayList<MissingConfiguration>();
-    if (expiresDurationOf(environment).isEmpty()) {
-      unusable.add(new MissingConfiguration(
-          JWT_EXPIRES_DURATION, "How long a login token lives after its last renewal. The value '"
-              + CockpitConfiguration.valueOf(environment, JWT_EXPIRES_DURATION).orElse("")
-              + "' is no duration greater than zero.", JWT_EXPIRES_DURATION
-                  + ": "
-                  + DEFAULT_JWT_COOKIE.getExpiresDuration()));
-    }
-    if (maxLoginDurationOf(environment).isEmpty()) {
-      unusable.add(new MissingConfiguration(
-          JWT_MAX_LOGIN_DURATION, "How long a login lasts at most, however often its token is renewed. The value '"
-              + CockpitConfiguration.valueOf(environment, JWT_MAX_LOGIN_DURATION).orElse("")
-              + "' is no duration greater than zero.", JWT_MAX_LOGIN_DURATION
-                  + ": "
-                  + DEFAULT_JWT_COOKIE.getMaxLoginDuration()));
-    }
+    TimeKeys
+        .whatIsWrongWith(environment, JWT_EXPIRES_DURATION, IsoDuration.Lowest.ONE_MILLISECOND)
+        .ifPresent(wrong -> unusable.add(new MissingConfiguration(
+            JWT_EXPIRES_DURATION, "How long a login token lives after its last renewal. "
+                + wrong, JWT_EXPIRES_DURATION
+                    + ": "
+                    + DEFAULT_JWT_COOKIE.getExpiresDuration())));
+    TimeKeys
+        .whatIsWrongWith(environment, JWT_MAX_LOGIN_DURATION, IsoDuration.Lowest.ONE_MILLISECOND)
+        .ifPresent(wrong -> unusable.add(new MissingConfiguration(
+            JWT_MAX_LOGIN_DURATION, "How long a login lasts at most, however often its token is renewed. "
+                + wrong, JWT_MAX_LOGIN_DURATION
+                    + ": "
+                    + DEFAULT_JWT_COOKIE.getMaxLoginDuration())));
 
     if (!unusable.isEmpty()) {
       throw new JwtLifetimeIsNotUsableException(List.copyOf(unusable));
@@ -424,21 +438,19 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
 
   /**
    * The configured duration, the default if none is configured, or empty if the configured value
-   * is no duration greater than zero.
+   * is no ISO-8601 duration of one millisecond or longer.
    */
   private static Optional<Duration> durationOf(
       final Environment environment,
       final String propertyName,
       final String defaultValue) {
 
-    try {
-      final var duration = Duration.parse(CockpitConfiguration
-          .valueOf(environment, propertyName)
-          .orElse(defaultValue));
-      return duration.isPositive() ? Optional.of(duration) : Optional.empty();
-    } catch (DateTimeParseException e) {
+    if (TimeKeys.whatIsWrongWith(environment, propertyName, IsoDuration.Lowest.ONE_MILLISECOND).isPresent()) {
       return Optional.empty();
     }
+    return Optional.of(IsoDuration.parse(CockpitConfiguration
+        .valueOf(environment, propertyName)
+        .orElse(defaultValue)));
 
   }
 

@@ -39,9 +39,9 @@ public class ConnectionPoolTest {
       .overrideConfigKey("small-pool.base-url", Stubs.url(STUB, "/api"))
       .overrideConfigKey("small-pool.connection-pool-size", Integer.toString(SMALL_POOL))
       // the default read timeout would end the requests the pool lets wait before the test looks
-      .overrideConfigKey("small-pool.read-timeout", "20s")
+      .overrideConfigKey("small-pool.read-timeout", "PT20S")
       .overrideConfigKey("default-pool.base-url", Stubs.url(STUB, "/api"))
-      .overrideConfigKey("default-pool.read-timeout", "20s");
+      .overrideConfigKey("default-pool.read-timeout", "PT20S");
 
   static final MockWebServer server = new MockWebServer();
 

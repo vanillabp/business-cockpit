@@ -34,7 +34,7 @@ import mockwebserver3.MockWebServer;
     },
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {
-        "spring.http.clients.read-timeout=300ms", "spring.http.serviceclient.retrying.retry.enabled=true", "spring.http.serviceclient.thrice.retry.enabled=true", "spring.http.serviceclient.thrice.retry.max-attempts=3", "spring.http.serviceclient.thrice.retry.period=10ms", "spring.http.serviceclient.thrice.retry.max-period=50ms",
+        "spring.http.clients.read-timeout=PT0.3S", "spring.http.serviceclient.retrying.retry.enabled=true", "spring.http.serviceclient.thrice.retry.enabled=true", "spring.http.serviceclient.thrice.retry.max-attempts=3", "spring.http.serviceclient.thrice.retry.period=PT0.01S", "spring.http.serviceclient.thrice.retry.max-period=PT0.05S",
     })
 @DirtiesContext
 public class RetryTest {

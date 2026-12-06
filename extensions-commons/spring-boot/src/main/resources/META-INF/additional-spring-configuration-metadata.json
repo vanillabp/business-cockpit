@@ -30,14 +30,14 @@
     {
       "name": "vanillabp.cockpit.rest.connect-timeout",
       "type": "java.lang.String",
-      "description": "How long establishing the connection to the cockpit server may take. A span of time: a number of milliseconds ('1500'), ISO-8601 ('PT10S') or a number with a unit ('10s', '1500ms', '2m', '1h').",
-      "defaultValue": "1500ms"
+      "description": "How long establishing the connection to the cockpit server may take. An ISO-8601 duration such as 'PT10S'. A number without a unit or a short form like '10s' ends the start.",
+      "defaultValue": "PT1.5S"
     },
     {
       "name": "vanillabp.cockpit.rest.read-timeout",
       "type": "java.lang.String",
-      "description": "How long the cockpit server may take to answer. A span of time: a number of milliseconds ('1500'), ISO-8601 ('PT10S') or a number with a unit ('10s', '1500ms', '2m', '1h').",
-      "defaultValue": "10000ms"
+      "description": "How long the cockpit server may take to answer. An ISO-8601 duration such as 'PT10S'. A number without a unit or a short form like '10s' ends the start.",
+      "defaultValue": "PT10S"
     },
     {
       "name": "vanillabp.cockpit.rest.verify-ssl",
@@ -60,14 +60,14 @@
     {
       "name": "vanillabp.cockpit.rest.authentication.oauth.connect-timeout",
       "type": "java.lang.String",
-      "description": "How long establishing the connection to the authorization server may take. A span of time: a number of milliseconds ('1500'), ISO-8601 ('PT10S') or a number with a unit ('10s', '1500ms', '2m', '1h').",
-      "defaultValue": "1500ms"
+      "description": "How long establishing the connection to the authorization server may take. An ISO-8601 duration such as 'PT10S'. A number without a unit or a short form like '10s' ends the start.",
+      "defaultValue": "PT1.5S"
     },
     {
       "name": "vanillabp.cockpit.rest.authentication.oauth.read-timeout",
       "type": "java.lang.String",
-      "description": "How long the authorization server may take to answer. A span of time: a number of milliseconds ('1500'), ISO-8601 ('PT10S') or a number with a unit ('10s', '1500ms', '2m', '1h').",
-      "defaultValue": "10000ms"
+      "description": "How long the authorization server may take to answer. An ISO-8601 duration such as 'PT10S'. A number without a unit or a short form like '10s' ends the start.",
+      "defaultValue": "PT10S"
     },
     {
       "name": "vanillabp.cockpit.rest.authentication.oauth.verify-ssl",

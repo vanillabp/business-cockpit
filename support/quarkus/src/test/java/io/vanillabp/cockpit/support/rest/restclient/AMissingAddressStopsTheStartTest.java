@@ -27,7 +27,7 @@ public class AMissingAddressStopsTheStartTest {
       .withApplicationRoot(jar -> TheRestClientsOnQuarkus
           .withTheRestClients(jar)
           .addClasses(Clients.class))
-      .overrideConfigKey("loan-approval.inventory.read-timeout", "2s")
+      .overrideConfigKey("loan-approval.inventory.read-timeout", "PT2S")
       .assertException(failure -> assertThat(failure)
           .hasStackTraceContaining("The REST clients at 'loan-approval.inventory' cannot be built")
           .hasStackTraceContaining("Set 'loan-approval.inventory.base-url'"));

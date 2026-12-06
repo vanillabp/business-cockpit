@@ -35,7 +35,7 @@ import mockwebserver3.MockWebServer;
     },
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {
-        "spring.http.clients.read-timeout=300ms", "spring.http.serviceclient.patient.read-timeout=3s",
+        "spring.http.clients.read-timeout=PT0.3S", "spring.http.serviceclient.patient.read-timeout=PT3S",
     })
 @DirtiesContext
 public class TimeoutTest {

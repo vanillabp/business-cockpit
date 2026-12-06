@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.http.HttpStatus;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -38,7 +39,7 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 class ProxyGatewayTest extends ItestBase {
 
   private record RecordedRequest(String method, String path, String query, String testHeader, String body,
-                                 String upgrade) {
+                                 String upgrade, String encodedPath, String encodedQuery) {
   }
 
   private static final String MANIFEST = "{ \"name\": \"a manifest worth compressing\" }";
@@ -55,7 +56,9 @@ class ProxyGatewayTest extends ItestBase {
           exchange.getRequestMethod(), exchange.getRequestURI().getPath(), exchange.getRequestURI().getQuery(), exchange
               .getRequestHeaders().getFirst(
                   "X-Test-Header"), new String(exchange.getRequestBody()
-                      .readAllBytes(), StandardCharsets.UTF_8), exchange.getRequestHeaders().getFirst("Upgrade")));
+                      .readAllBytes(), StandardCharsets.UTF_8), exchange.getRequestHeaders()
+                          .getFirst("Upgrade"), exchange
+                              .getRequestURI().getRawPath(), exchange.getRequestURI().getRawQuery()));
       if (exchange.getRequestURI().getPath().endsWith("/manifest.json")) {
         answerCompressed(exchange);
         return;
@@ -165,6 +168,122 @@ class ProxyGatewayTest extends ItestBase {
     });
 
     assertThat(lastRequest.get().path()).isEqualTo("/base/sub/resource");
+
+  }
+
+  /**
+   * A business id may hold a slash, and a module may map it as one segment of its path, like
+   * {@code /loan-request/{requestId}}. The browser sends the slash as {@code %2F}, and the module
+   * has to get it that way.
+   */
+  @Test
+  void anEncodedSlashInASegmentReachesTheModuleEncoded() {
+
+    final var moduleId = unique("proxied-module");
+    registerWorkflowModule(moduleId, moduleUri());
+
+    await().untilAsserted(() -> assertThat(send(HttpRequest
+        .newBuilder(URI.create(url("/wm/"
+            + moduleId
+            + "/api/loan-request/this%2Fis%2Fa%2Fslashed%2Furl")))
+        .header("Cookie", cookie)
+        .GET()
+        .build()).statusCode()).isEqualTo(200));
+
+    assertThat(lastRequest.get().encodedPath()).isEqualTo("/api/loan-request/this%2Fis%2Fa%2Fslashed%2Furl");
+
+  }
+
+  @Test
+  void anEncodedSlashReachesTheModuleBelowThePathOfItsUri() {
+
+    final var moduleId = unique("proxied-module");
+    registerWorkflowModule(moduleId, moduleUri()
+        + "/base");
+
+    await().untilAsserted(() -> assertThat(send(HttpRequest
+        .newBuilder(URI.create(url("/wm/"
+            + moduleId
+            + "/api/loan-request/a%2Fb")))
+        .header("Cookie", cookie)
+        .GET()
+        .build()).statusCode()).isEqualTo(200));
+
+    assertThat(lastRequest.get().encodedPath()).isEqualTo("/base/api/loan-request/a%2Fb");
+
+  }
+
+  /**
+   * The path keeps every other escape as it came. The query reaches the module with the same
+   * values, although the gateway writes it anew: a space may come as {@code %20} instead of
+   * {@code +}.
+   */
+  @Test
+  void otherEscapesAndTheQueryReachTheModuleUnchanged() {
+
+    final var moduleId = unique("proxied-module");
+    registerWorkflowModule(moduleId, moduleUri());
+
+    await().untilAsserted(() -> assertThat(send(HttpRequest
+        .newBuilder(URI.create(url("/wm/"
+            + moduleId
+            + "/files/a%20b%2Bc%C3%A4%3Fd?q=a%20b&r=%26%3D%2F%2B&r=second")))
+        .header("Cookie", cookie)
+        .GET()
+        .build()).statusCode()).isEqualTo(200));
+
+    final var recorded = lastRequest.get();
+    assertThat(recorded.encodedPath()).isEqualTo("/files/a%20b%2Bc%C3%A4%3Fd");
+    assertThat(recorded.query()).isEqualTo("q=a b&r=&=/+&r=second");
+
+  }
+
+  /**
+   * An encoded slash with a dot segment around it would climb out of the path of the module on a
+   * server which decodes the slash. The firewall refuses it, and the module never sees it.
+   */
+  @Test
+  void anEncodedSlashNextToADotSegmentDoesNotReachTheModule() {
+
+    final var moduleId = unique("proxied-module");
+    registerWorkflowModule(moduleId, moduleUri()
+        + "/base");
+    await().untilAsserted(() -> assertThat(send(HttpRequest
+        .newBuilder(URI.create(url("/wm/"
+            + moduleId
+            + "/api/ping")))
+        .header("Cookie", cookie)
+        .GET()
+        .build()).statusCode()).isEqualTo(200));
+    lastRequest.set(null);
+
+    final var response = send(HttpRequest
+        .newBuilder(URI.create(url("/wm/"
+            + moduleId
+            + "/api/a%2F..%2F..%2Fsecret")))
+        .header("Cookie", cookie)
+        .GET()
+        .build());
+
+    assertThat(response.statusCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    assertThat(lastRequest.get()).isNull();
+
+  }
+
+  /**
+   * Outside the proxy an encoded slash is refused, as Spring Security does by default. The GUI API
+   * takes no business id in its path.
+   */
+  @Test
+  void anEncodedSlashOutsideTheProxyIsRefused() {
+
+    final var response = send(HttpRequest
+        .newBuilder(URI.create(url("/gui/api/v1/app/info%2Fother")))
+        .header("Cookie", cookie)
+        .GET()
+        .build());
+
+    assertThat(response.statusCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
 
   }
 

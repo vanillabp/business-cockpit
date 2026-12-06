@@ -28,7 +28,7 @@ spring:
       # timeouts of the RestClient which the gateway proxies workflow-module requests with. There
       # is no read timeout on purpose. A proxied server-sent-event stream is idle between events,
       # and any read timeout would tear it down in the middle.
-      connect-timeout: 10s
+      connect-timeout: PT10S
   web:
     resources:
       static-locations: "classpath:/static/"

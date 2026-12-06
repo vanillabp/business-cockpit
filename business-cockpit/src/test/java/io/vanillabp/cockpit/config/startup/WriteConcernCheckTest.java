@@ -302,6 +302,19 @@ class WriteConcernCheckTest {
 
   }
 
+  /** A timeout of zero would make the write wait for the replica set without end. */
+  @Test
+  void aTimeoutShorterThanASecondIsNotRoundedToZero() {
+
+    final var properties = configuredWith("majority", null);
+    properties.setUseTimeout("PT0.5S");
+
+    final var writeConcern = WriteConcernCheck.writeConcernConfigured(properties).orElseThrow();
+
+    assertThat(writeConcern.getWTimeout(TimeUnit.MILLISECONDS)).isEqualTo(500);
+
+  }
+
   /**
    * The driver refuses a journal on a write nobody waits for, so the journal is left off and the
    * value reaches the check, which says in words what is wrong with it.

@@ -200,7 +200,7 @@ public class OAuthTest {
   public void a_token_without_expires_in_is_kept_for_the_configured_lifetime() throws InterruptedException {
 
     stub.tokenAnswer = OAuthTest::tokenWithoutExpiresIn;
-    try (var context = start("warehouse.stock.oauth.lifetime-without-expires-in=2s")) {
+    try (var context = start("warehouse.stock.oauth.lifetime-without-expires-in=PT2S")) {
       final var stock = context.getBean(StockClient.class);
 
       stock.getItem("1");

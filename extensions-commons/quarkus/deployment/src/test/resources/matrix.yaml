@@ -21,8 +21,8 @@ vanillabp:
         client.id: taxi-ride
     rest:
       base-url: http://localhost:1
-      connect-timeout: 2000
-      read-timeout: 20s
+      connect-timeout: PT2S
+      read-timeout: PT20S
       authentication:
         oauth:
           base-url: http://localhost:1/token

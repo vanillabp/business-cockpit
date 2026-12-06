@@ -26,7 +26,7 @@ public class StartupChecksTest {
       .withApplicationRoot(
           root -> TheRestClientsOnQuarkus.withTheRestClients(root).addClasses(InventoryWithItsPath.class,
               InventoryApiPath.class))
-      .overrideConfigKey("no-address.read-timeout", "2s")
+      .overrideConfigKey("no-address.read-timeout", "PT2S")
       .overrideConfigKey("placeholder.base-url", "${INVENTORY_URL_NOBODY_SET}/api")
       .overrideConfigKey("relative.base-url", "inventory/api")
       .overrideConfigKey("with-the-path.base-url", "https://shop.example.com/inventory/v2/")
@@ -52,12 +52,18 @@ public class StartupChecksTest {
       .overrideConfigKey("empty-pool.base-url", "https://inventory.example.com/api")
       .overrideConfigKey("empty-pool.connection-pool-size", "0")
       .overrideConfigKey("wrong-value.base-url", "https://inventory.example.com/api")
-      .overrideConfigKey("wrong-value.read-timeout", "a while")
+      .overrideConfigKey("wrong-value.connection-pool-size", "many")
+      .overrideConfigKey("no-iso-times.base-url", "https://inventory.example.com/api")
+      .overrideConfigKey("no-iso-times.connect-timeout", "1500")
+      .overrideConfigKey("no-iso-times.read-timeout", "10s")
+      .overrideConfigKey("no-iso-times.retry.period", "a while")
+      .overrideConfigKey("zero-timeout.base-url", "https://inventory.example.com/api")
+      .overrideConfigKey("zero-timeout.read-timeout", "PT0S")
       .overrideConfigKey("wrong-value.redirects", "sometimes")
       .overrideConfigKey("incomplete-oauth.base-url", "https://inventory.example.com/api")
       .overrideConfigKey("incomplete-oauth.oauth.token-uri", "login/oauth/token")
       .overrideConfigKey("incomplete-oauth.oauth.client-authentication-method", "private_key_jwt")
-      .overrideConfigKey("incomplete-oauth.oauth.renew-before", "-1s");
+      .overrideConfigKey("incomplete-oauth.oauth.renew-before", "-PT1S");
 
   private static String problemsOf(
       final String prefix) {
@@ -174,8 +180,29 @@ public class StartupChecksTest {
   public void a_value_which_cannot_be_read_is_named() {
 
     assertThat(problemsOf("wrong-value"))
-        .contains("The value of 'wrong-value.read-timeout' cannot be read")
+        .contains("The value of 'wrong-value.connection-pool-size' cannot be read")
         .contains("'wrong-value.redirects' is 'sometimes'. Set one of follow-when-possible, follow, dont-follow.");
+
+  }
+
+  @Test
+  public void a_time_without_a_unit_or_in_the_short_form_stops_the_start_with_its_iso_form() {
+
+    assertThat(problemsOf("no-iso-times"))
+        .contains("'no-iso-times.connect-timeout' is 1500, a number without a unit. Spring Boot would read it as "
+            + "milliseconds and Quarkus as seconds, so it is read as neither. Write an ISO-8601 duration: "
+            + "'PT1.5S' if you meant 1500 milliseconds.")
+        .contains("'no-iso-times.read-timeout' is '10s'. Write it as an ISO-8601 duration: 'PT10S'.")
+        .contains("'no-iso-times.retry.period' is 'a while', which is no ISO-8601 duration. Write one such as "
+            + "'PT5S' for five seconds, 'PT5M' for five minutes or 'P1D' for one day.");
+
+  }
+
+  @Test
+  public void a_timeout_of_zero_stops_the_start_because_it_would_wait_without_end() {
+
+    assertThat(problemsOf("zero-timeout"))
+        .contains("'zero-timeout.read-timeout' is 'PT0S', which is shorter than one millisecond.");
 
   }
 
@@ -187,7 +214,7 @@ public class StartupChecksTest {
         .contains("no client id. Set 'incomplete-oauth.oauth.client-id'.")
         .contains("no client secret. Set 'incomplete-oauth.oauth.client-secret'.")
         .contains("'incomplete-oauth.oauth.client-authentication-method: private_key_jwt'")
-        .contains("a negative 'incomplete-oauth.oauth.renew-before'");
+        .contains("'incomplete-oauth.oauth.renew-before' is '-PT1S', which is negative.");
 
   }
 

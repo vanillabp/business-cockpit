@@ -246,8 +246,8 @@ the ones `support` adds.
 |                 Key                  |                       Default                        |                                                                                                                                                                                              Meaning                                                                                                                                                                                              |
 |--------------------------------------|------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `base-url`                           | none                                                 | The address all requests start with, for example `https://inventory.example.com/api`. Required: without it the start stops.                                                                                                                                                                                                                                                                       |
-| `connect-timeout`                    | `spring.http.clients.connect-timeout`, else `1500ms` | How long the client waits for a connection. A duration, for example `1500ms` or `2s`.                                                                                                                                                                                                                                                                                                             |
-| `read-timeout`                       | `spring.http.clients.read-timeout`, else `10s`       | How long the client waits for the answer.                                                                                                                                                                                                                                                                                                                                                         |
+| `connect-timeout`                    | `spring.http.clients.connect-timeout`, else `PT1.5S` | How long the client waits for a connection. An ISO-8601 duration, for example `PT1.5S` or `PT2S`.                                                                                                                                                                                                                                                                                                 |
+| `read-timeout`                       | `spring.http.clients.read-timeout`, else `PT10S`     | How long the client waits for the answer.                                                                                                                                                                                                                                                                                                                                                         |
 | `redirects`                          | `follow`                                             | Whether redirects are followed: `follow-when-possible`, `follow` or `dont-follow`. `spring.http.clients.redirects` does not apply.                                                                                                                                                                                                                                                                |
 | `ssl.bundle`                         | none                                                 | The name of a Spring Boot SSL bundle with the certificates the client trusts and its own certificate. Without it, the JVM's defaults apply.                                                                                                                                                                                                                                                       |
 | `default-header.<name>`              | none                                                 | A header sent with every request, for example `default-header.Authorization: Basic c2NvdHQ6dGlnZXI=` for HTTP basic authentication.                                                                                                                                                                                                                                                               |
@@ -262,15 +262,20 @@ the ones `support` adds.
 | `connection-pool-size`               | the HTTP library's                                   | How many connections to the server the group opens at most at the same time. Apache HttpClient 5 opens five without it. The JDK's `HttpClient` has no limit, so the key changes nothing there.                                                                                                                                                                                                    |
 | `retry.enabled`                      | `false`                                              | Sends a request again which got no answer. Without it, a request is sent once.                                                                                                                                                                                                                                                                                                                    |
 | `retry.max-attempts`                 | `5`                                                  | How often a request is sent at most, the first attempt included.                                                                                                                                                                                                                                                                                                                                  |
-| `retry.period`                       | `100ms`                                              | The pause before the first retry. Each further pause is one and a half times longer.                                                                                                                                                                                                                                                                                                              |
-| `retry.max-period`                   | `1s`                                                 | The longest pause between two attempts.                                                                                                                                                                                                                                                                                                                                                           |
+| `retry.period`                       | `PT0.1S`                                             | The pause before the first retry. Each further pause is one and a half times longer.                                                                                                                                                                                                                                                                                                              |
+| `retry.max-period`                   | `PT1S`                                               | The longest pause between two attempts.                                                                                                                                                                                                                                                                                                                                                           |
 | `oauth.token-uri`                    | none                                                 | The token endpoint of the OAuth server. OAuth is used only if it is set.                                                                                                                                                                                                                                                                                                                          |
 | `oauth.client-id`                    | none                                                 | The id of the OAuth client. Required with `oauth.token-uri`.                                                                                                                                                                                                                                                                                                                                      |
 | `oauth.client-secret`                | none                                                 | The secret of the OAuth client. Required with `oauth.token-uri`.                                                                                                                                                                                                                                                                                                                                  |
 | `oauth.client-authentication-method` | `client_secret_post`                                 | Where client id and secret go: `client_secret_post` in the form, `client_secret_basic` in an HTTP basic authentication header. Servers differ here.                                                                                                                                                                                                                                               |
 | `oauth.scope`                        | none                                                 | The scopes asked for, a list. Without it, the server gives its default scope.                                                                                                                                                                                                                                                                                                                     |
-| `oauth.renew-before`                 | `30s`                                                | A token is replaced when a tenth of its lifetime is left, but at most this long before it expires.                                                                                                                                                                                                                                                                                                |
-| `oauth.lifetime-without-expires-in`  | `1h`                                                 | How long a token is used if the token endpoint does not say (no `expires_in`). A `401` drops it earlier.                                                                                                                                                                                                                                                                                          |
+| `oauth.renew-before`                 | `PT30S`                                              | A token is replaced when a tenth of its lifetime is left, but at most this long before it expires.                                                                                                                                                                                                                                                                                                |
+| `oauth.lifetime-without-expires-in`  | `PT1H`                                               | How long a token is used if the token endpoint does not say (no `expires_in`). A `401` drops it earlier.                                                                                                                                                                                                                                                                                          |
+
+The keys which hold a time, the timeouts, the pauses of `retry.*` and the two of `oauth.*`, take an
+ISO-8601 duration only, such as `PT2S`. A number without a unit stops the start, because Spring Boot
+reads it as milliseconds and Quarkus as seconds. A short form like `2s` stops it as well. The message
+shows the ISO form to write instead. The REST clients on Quarkus read the same keys the same way.
 
 The SSL bundle is Spring Boot's: `spring.ssl.bundle.jks.<name>.truststore.*` for the certificates
 to trust, `...keystore.*` for the client's own certificate. One PKCS12 file can be both, like the
@@ -388,7 +393,7 @@ public class LoanApprovalClients {
 
 ```properties
 loan-approval.inventory.base-url=https://inventory.example.com/api
-loan-approval.inventory.read-timeout=2s
+loan-approval.inventory.read-timeout=PT2S
 loan-approval.inventory.oauth.token-uri=https://login.example.com/oauth/token
 loan-approval.inventory.oauth.client-id=loan-approval
 loan-approval.inventory.oauth.client-secret=${INVENTORY_CLIENT_SECRET}
@@ -410,7 +415,7 @@ What differs from Spring Boot, because the platforms differ:
 - `cookie-handling` and `apiversion.*` do not exist. A key nobody reads stops the start, and for
   these and `ssl.bundle` the message says what to do instead.
 - The timeouts have no default for all clients, like `spring.http.clients.*`. Without the keys
-  they are `1500ms` and `10s`.
+  they are `PT1.5S` and `PT10S`.
 - Without `connection-pool-size` the clients at a prefix open up to 50 connections at the same
   time, the default of Quarkus. Further requests wait for a free connection.
 - Only a method which waits for its answer is retried. A method which returns a `Uni` or a
@@ -546,7 +551,7 @@ the interface:
 inventory:
   client:
     base-url: https://inventory.example.com/api
-    read-timeout: 2s
+    read-timeout: PT2S
     retry:
       enabled: true
     oauth:
@@ -610,11 +615,11 @@ class BillingInventoryClient {
 orders:
   inventory:
     base-url: https://inventory.example.com/api
-    read-timeout: 300ms
+    read-timeout: PT0.3S
 billing:
   inventory:
     base-url: https://inventory.example.com/api
-    read-timeout: 3s
+    read-timeout: PT3S
 ```
 
 The orders module injects `OrdersInventory`, the billing module `BillingInventory`. The group of

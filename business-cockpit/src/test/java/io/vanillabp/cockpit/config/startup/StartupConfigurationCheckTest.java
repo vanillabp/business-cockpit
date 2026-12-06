@@ -601,13 +601,119 @@ class StartupConfigurationCheckTest {
 
     assertThatThrownBy(() -> check.checkConfigurationOf(environment))
         .isInstanceOf(JwtLifetimeIsNotUsableException.class)
-        .hasMessageContaining("The value '"
+        .hasMessageContaining("'"
+            + CockpitConfiguration.JWT_EXPIRES_DURATION
+            + "' is '"
             + lifetime
-            + "' is no duration greater than zero")
+            + "'")
         .hasMessageContaining("Example: "
             + CockpitConfiguration.JWT_EXPIRES_DURATION
             + ": PT12H")
         .hasMessageNotContaining(CockpitConfiguration.JWT_MAX_LOGIN_DURATION);
+
+  }
+
+  @Test
+  void aTokenLifetimeInTheShortFormIsToldItsIsoForm() {
+
+    final var environment = configurationWithout()
+        .withProperty(CockpitConfiguration.JWT_MAX_LOGIN_DURATION, "7d");
+
+    assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+        .isInstanceOf(JwtLifetimeIsNotUsableException.class)
+        .hasMessageContaining("'"
+            + CockpitConfiguration.JWT_MAX_LOGIN_DURATION
+            + "' is '7d'. Write it as an ISO-8601 duration: 'P7D'.");
+
+  }
+
+  /**
+   * Spring Boot would read a number without a unit as milliseconds and a short form like
+   * {@code 5s} in its own way, while a workflow module on Quarkus reads a number as seconds. So
+   * both stop the start, and the message shows the ISO form to copy.
+   */
+  @Test
+  void aTimeWithoutAUnitOrInTheShortFormStopsTheStart() {
+
+    final var environment = configurationWithout()
+        .withProperty("business-cockpit.notification.interval", "60000")
+        .withProperty("business-cockpit.gui-sse.collecting-interval", "250ms")
+        .withProperty("mongodb.use-timeout", "5s");
+
+    assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+        .isInstanceOf(TimeIsNoIsoDurationException.class)
+        .hasMessageContaining("'business-cockpit.notification.interval' is 60000, a number without a unit. "
+            + "Spring Boot would read it as milliseconds and Quarkus as seconds, so it is read as neither. "
+            + "Write an ISO-8601 duration: 'PT1M' if you meant 60000 milliseconds.")
+        .hasMessageContaining("'business-cockpit.gui-sse.collecting-interval' is '250ms'. "
+            + "Write it as an ISO-8601 duration: 'PT0.25S'.")
+        .hasMessageContaining("'mongodb.use-timeout' is '5s'. Write it as an ISO-8601 duration: 'PT5S'.");
+
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "business-cockpit.notification.interval", "business-cockpit.notification.cleanup-interval", "business-cockpit.notification.cleanup-sent-older-than", "business-cockpit.notification.recipients-active-within", "business-cockpit.follow-up.check-rate", "business-cockpit.gui-sse.update-interval", "business-cockpit.gui-sse.collecting-interval", "business-cockpit.gui-sse.filtering-interval", "mongodb.use-timeout", "mongodb.change-stream-max-await-time"
+  })
+  void everyKeyWhichHoldsATimeRefusesANumberWithoutAUnit(
+      final String key) {
+
+    final var environment = configurationWithout().withProperty(key, "5");
+
+    assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+        .isInstanceOf(TimeIsNoIsoDurationException.class)
+        .hasMessageContaining("'"
+            + key
+            + "' is 5, a number without a unit.");
+
+  }
+
+  @Test
+  void aSchedulerIntervalOfZeroStopsTheStart() {
+
+    final var environment = configurationWithout()
+        .withProperty("business-cockpit.follow-up.check-rate", "PT0S");
+
+    assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+        .isInstanceOf(TimeIsNoIsoDurationException.class)
+        .hasMessageContaining(
+            "'business-cockpit.follow-up.check-rate' is 'PT0S', which is shorter than one millisecond.");
+
+  }
+
+  @Test
+  void timesWrittenAsIsoDurationsAreAccepted() {
+
+    final var environment = configurationWithout()
+        .withProperty("business-cockpit.notification.interval", "PT30S")
+        .withProperty("business-cockpit.notification.cleanup-sent-older-than", "PT0S")
+        .withProperty("business-cockpit.gui-sse.update-interval", "PT0S")
+        .withProperty("business-cockpit.gui-sse.filtering-interval", "PT0.1S")
+        .withProperty("mongodb.change-stream-max-await-time", "PT2S");
+
+    check.checkConfigurationOf(environment);
+
+    assertThat(warnings()).isEmpty();
+
+  }
+
+  @Test
+  void aTimeWhichIsNoIsoDurationIsShownAsTheFailureReport() {
+
+    final var environment = configurationWithout()
+        .withProperty("business-cockpit.notification.recipients-active-within", "90d");
+    final var failure = catchThrowableOfType(
+        TimeIsNoIsoDurationException.class,
+        () -> check.checkConfigurationOf(environment));
+
+    final var analysis = new TimeIsNoIsoDurationFailureAnalyzer().analyze(failure);
+
+    assertThat(analysis.getDescription())
+        .contains("'business-cockpit.notification.recipients-active-within' is '90d'. "
+            + "Write it as an ISO-8601 duration: 'P90D'.");
+    assertThat(analysis.getAction())
+        .contains("ISO-8601 duration")
+        .contains("leave the key out");
 
   }
 

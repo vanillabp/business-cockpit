@@ -39,7 +39,7 @@ import mockwebserver3.MockWebServer;
     },
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {
-        "orders.inventory.read-timeout=300ms", "billing.inventory.read-timeout=3s",
+        "orders.inventory.read-timeout=PT0.3S", "billing.inventory.read-timeout=PT3S",
     })
 @ImportAutoConfiguration(InventoryClientAutoConfiguration.class)
 @DirtiesContext

@@ -51,7 +51,7 @@
         -->
     <version.protoc>4.31.1</version.protoc>
     <protobuf.lowest-platform-runtime>4.34.2</protobuf.lowest-platform-runtime>
-    <protoc-jar-maven-plugin.version>3.11.4</protoc-jar-maven-plugin.version>
+    <protobuf-maven-plugin.version>5.1.13</protobuf-maven-plugin.version>
   </properties>
 
   <dependencies>
@@ -89,27 +89,28 @@
   <build>
     <plugins>
       <plugin>
-        <groupId>com.github.os72</groupId>
-        <artifactId>protoc-jar-maven-plugin</artifactId>
-        <version>${protoc-jar-maven-plugin.version}</version>
+        <!--
+          Gets protoc as a Maven artifact, com.google.protobuf:protoc:<version>:exe:<platform>. So
+          protoc comes from the local repository and the CI cache, and Maven's own retries apply
+          when Maven Central is slow to answer. It also finds the platform by itself, without an
+          extension.
+
+          v1.proto imports google/protobuf/timestamp.proto. The plugin puts the .proto files of
+          the dependencies on the proto path, and protobuf-java carries the well-known types. It is
+          the artifact the generated code runs on anyway.
+        -->
+        <groupId>io.github.ascopes</groupId>
+        <artifactId>protobuf-maven-plugin</artifactId>
+        <version>${protobuf-maven-plugin.version}</version>
         <executions>
           <execution>
             <goals>
-              <goal>run</goal>
+              <goal>generate</goal>
             </goals>
-            <phase>generate-sources</phase>
             <configuration>
-              <optimizeCodegen>false</optimizeCodegen>
-              <protocVersion>${version.protoc}</protocVersion>
-              <!--
-                              v1.proto imports google/protobuf/timestamp.proto, so the well-known
-                              types have to be on the proto path. includeStdTypes reads them from a
-                              protoc bundled with the plugin, and the plugin bundles none as new as
-                              the one asked for here, which ends the build with a null pointer and
-                              no hint. protobuf-java carries the same files, and it is the artifact
-                              the generated code runs on anyway.
-                            -->
-              <includeMavenTypes>direct</includeMavenTypes>
+              <protoc>${version.protoc}</protoc>
+              <!-- the jar carries the generated classes only, as it did before -->
+              <embedSourcesInClassOutputs>false</embedSourcesInClassOutputs>
             </configuration>
           </execution>
         </executions>
@@ -119,7 +120,7 @@
         <configuration>
           <systemPropertyVariables>
             <protobuf.lowest-platform-runtime>${protobuf.lowest-platform-runtime}</protobuf.lowest-platform-runtime>
-            <protobuf.generated-sources>${project.build.directory}/generated-sources</protobuf.generated-sources>
+            <protobuf.generated-sources>${project.build.directory}/generated-sources/protobuf</protobuf.generated-sources>
           </systemPropertyVariables>
         </configuration>
       </plugin>

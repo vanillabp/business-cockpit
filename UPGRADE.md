@@ -20,7 +20,9 @@ stays the reference.
    [its BOM](#your-application-chooses-spring-boot-the-cockpits-bom-names-only-the-cockpit), and let a workflow module depend on [`support` instead of `commons`](#commons-is-gone-support-and-the-library-module-take-its-classes).
 2. Build, and fix what the compiler names. The biggest part is [Spring MVC instead of WebFlux](#the-backend-runs-on-spring-mvc-instead-of-webflux).
 3. Start the application and follow its errors and warnings until it comes up without any. Each
-   message names the key or the bean to write.
+   message names the key or the bean to write. One of them is about times: a key which holds a time
+   takes [an ISO-8601 duration only](#every-key-which-holds-a-time-takes-an-iso-8601-duration),
+   such as `PT10S`.
 
 No start shows you the way for these.
 
@@ -236,6 +238,37 @@ The wiki page
 [Connecting a workflow module](https://github.com/vanillabp/business-cockpit/wiki/Connecting-a-workflow-module#the-headers-a-module-gets-from-the-proxy)
 shows what a module receives with each value, and why.
 
+### Every key which holds a time takes an ISO-8601 duration
+
+The start tells you, with the value to write.
+
+Spring Boot reads a number without a unit as milliseconds, and Quarkus reads it as seconds. Each of
+them also has a short form of its own, such as `10s`. So the same line could mean a thousand times
+more or less, depending on the platform. Every key of the cockpit which holds a time now takes an
+ISO-8601 duration only, on every platform: `PT0.5S`, `PT10S`, `PT5M`, `PT12H`, `P7D`.
+
+A number without a unit or a short form ends the start. The message names the key and the ISO form
+of what you probably meant. For a number it assumes milliseconds, which is what version 1 counted:
+
+```
+'vanillabp.cockpit.rest.connect-timeout' is 1500, a number without a unit. Spring Boot would read it as milliseconds and Quarkus as seconds, so it is read as neither. Write an ISO-8601 duration: 'PT1.5S' if you meant 1500 milliseconds.
+```
+
+The keys are:
+
+- in the cockpit: `business-cockpit.gui-sse.update-interval`, `.collecting-interval` and
+  `.filtering-interval`, which counted milliseconds in 0.4.x, the four times below
+  `business-cockpit.notification`, `business-cockpit.follow-up.check-rate`,
+  `business-cockpit.user-directory.cache-duration`, `business-cockpit.jwt.cookie.expires-duration`
+  and `.max-login-duration`, `mongodb.use-timeout` and `mongodb.change-stream-max-await-time`;
+- in a workflow module: `vanillabp.cockpit.rest.connect-timeout` and `.read-timeout`, and the two
+  below `vanillabp.cockpit.rest.authentication.oauth`, which counted milliseconds in version 1;
+- in a REST client of `support`, on both platforms: `connect-timeout`, `read-timeout`,
+  `retry.period`, `retry.max-period`, `oauth.renew-before` and `oauth.lifetime-without-expires-in`.
+
+A value of zero is refused where it would not work, for example a timeout, which would wait without
+end. The defaults stay the same.
+
 ## Up to 1.0.0
 
 ### `commons` is gone: `support` and the library module take its classes
@@ -364,8 +397,8 @@ To move a client which extended `ClientsConfigurationBase`:
 |                  Key of `Client`                   |                                    Key of an HTTP service group                                     |
 |----------------------------------------------------|-----------------------------------------------------------------------------------------------------|
 | `base-url`                                         | `base-url`. It has no placeholder default; a missing one stops the start                            |
-| `connect-timeout: 1500`                            | `connect-timeout: 1500ms`, a duration                                                               |
-| `read-timeout: 10000`                              | `read-timeout: 10s`, a duration                                                                     |
+| `connect-timeout: 1500`                            | `connect-timeout: PT1.5S`, an ISO-8601 duration                                                     |
+| `read-timeout: 10000`                              | `read-timeout: PT10S`, an ISO-8601 duration                                                         |
 | `log`, `verify-ssl`                                | the same                                                                                            |
 | `connection-pool-size`, the idle connections kept  | `connection-pool-size`, the connections open at most. Only Apache HttpClient 5 has a limit to raise |
 | `proxy.*`, `retry.*`                               | the same. `proxy.port` has no default                                                               |

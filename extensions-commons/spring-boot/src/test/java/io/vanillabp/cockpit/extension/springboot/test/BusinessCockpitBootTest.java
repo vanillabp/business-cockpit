@@ -501,6 +501,25 @@ public class BusinessCockpitBootTest {
   }
 
   @Test
+  @DisplayName("A timeout without a unit or in Spring Boot's short form ends the boot, as on Quarkus")
+  public void aTimeoutWhichIsNoIsoDurationIsRefused() {
+
+    final var message = failureOfBooting(
+        "cockpit-timeout-no-iso-duration",
+        new String[]{
+            "vanillabp.cockpit.rest.connect-timeout=1500", "vanillabp.cockpit.rest.read-timeout=10s"
+        },
+        TestApplication.class);
+
+    assertTrue(message.contains(
+        "'vanillabp.cockpit.rest.connect-timeout' is 1500, a number without a unit."), message);
+    assertTrue(message.contains("Write an ISO-8601 duration: 'PT1.5S' if you meant 1500 milliseconds."), message);
+    assertTrue(message.contains(
+        "'vanillabp.cockpit.rest.read-timeout' is '10s'. Write it as an ISO-8601 duration: 'PT10S'."), message);
+
+  }
+
+  @Test
   @DisplayName("A cockpit server which is down does not keep the application from starting")
   public void anUnreachableCockpitServerStillLetsTheApplicationStart() {
 

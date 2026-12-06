@@ -6,11 +6,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.function.Function;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cloud.gateway.server.mvc.common.MvcUtils;
 import org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions;
 import org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctions;
 import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions;
@@ -20,6 +20,7 @@ import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Serves every workflow module registered at the cockpit under {@code /wm/<module-id>/**} by
@@ -32,6 +33,12 @@ import org.springframework.web.servlet.function.ServerResponse;
  * function which it swaps out on every registration. {@code RouterFunctionMapping} calls
  * {@link #route(ServerRequest)} for every request and caches no outcome, which is what makes the
  * swap take effect at once.
+ * <p>
+ * The path reaches the module as the browser sent it, still encoded. A business id with a slash,
+ * written as {@code %2F} in one segment of the path, stays one segment. The rewrite of the gateway
+ * decodes the path before it replaces the prefix, which turned {@code %2F} into a slash, so the
+ * route rewrites the path itself. The server lets an encoded slash in only below the proxy, see
+ * {@link EncodedSlashesBelowTheProxyFirewall}.
  */
 public class MicroserviceProxyRegistry implements RouterFunction<ServerResponse> {
 
@@ -122,23 +129,50 @@ public class MicroserviceProxyRegistry implements RouterFunction<ServerResponse>
     final var uri = URI.create(uriAsString);
     // the target URI contributes scheme, host and port only, so whatever path it carries has to
     // become part of the rewritten path
-    final var targetPath = (uri.getPath() == null) || uri.getPath().isEmpty()
+    final var targetPath = (uri.getRawPath() == null) || uri.getRawPath().isEmpty()
         ? "/"
-        : uri.getPath().endsWith("/")
-            ? uri.getPath()
-            : uri.getPath()
+        : uri.getRawPath().endsWith("/")
+            ? uri.getRawPath()
+            : uri.getRawPath()
                 + "/";
 
     return GatewayRouterFunctions
         .route(id)
         .route(RequestPredicates.path(proxyPath
             + "**"), HandlerFunctions.http())
-        .before(BeforeFilterFunctions.rewritePath(
-            "^"
-                + Pattern.quote(proxyPath),
-            Matcher.quoteReplacement(targetPath)))
+        .before(replaceThePrefixOfTheEncodedPath(proxyPath, targetPath))
         .before(BeforeFilterFunctions.uri(uri))
         .build();
+
+  }
+
+  /**
+   * Replaces the prefix {@code /wm/<id>/} of the path with the path of the module's URI. Every
+   * other part of the path stays as the browser sent it, still encoded.
+   *
+   * @param proxyPath The prefix of the module below the cockpit, with a slash at the end
+   * @param targetPath The encoded path of the module's URI, with a slash at the end
+   * @return The filter which rewrites the URI of the request
+   */
+  static Function<ServerRequest, ServerRequest> replaceThePrefixOfTheEncodedPath(
+      final String proxyPath,
+      final String targetPath) {
+
+    return request -> {
+      final var encodedPath = request.requestPath().pathWithinApplication().value();
+      if (!encodedPath.startsWith(proxyPath)) {
+        return request;
+      }
+      // the gateway's forwarded headers read where the request came from
+      MvcUtils.addOriginalRequestUrl(request, request.uri());
+      final var rewrittenUri = UriComponentsBuilder
+          .fromUri(request.uri())
+          .replacePath(targetPath + encodedPath.substring(proxyPath.length()))
+          // the path is still encoded, so it is taken as it is and not encoded a second time
+          .build(true)
+          .toUri();
+      return ServerRequest.from(request).uri(rewrittenUri).build();
+    };
 
   }
 

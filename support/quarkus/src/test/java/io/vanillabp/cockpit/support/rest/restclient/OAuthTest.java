@@ -46,7 +46,7 @@ public class OAuthTest {
       .withApplicationRoot(TheRestClientsOnQuarkus::withTheRestClients)
       .overrideConfigKey("stock-basic.oauth.client-authentication-method", "client_secret_basic")
       .overrideConfigKey("stock-basic.oauth.scope", "stock.read,stock.write")
-      .overrideConfigKey("stock-short-lifetime.oauth.lifetime-without-expires-in", "2s")
+      .overrideConfigKey("stock-short-lifetime.oauth.lifetime-without-expires-in", "PT2S")
       .overrideConfigKey("stock-retry.retry.enabled", "true")
       .overrideConfigKey("stock-unreachable.oauth.token-uri", "http://127.0.0.1:1/oauth/token"));
 
