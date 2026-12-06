@@ -122,6 +122,14 @@
       <!-- use embedded Kafka meant to be used for tests -->
     </dependency>
     <dependency>
+      <!-- the embedded Kafka above brings the JUnit API and launcher in compile scope, which
+        would lift the JUnit engine of spring-boot-starter-test to runtime. Named here so it
+        stays in the tests. -->
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
       <scope>test</scope>
