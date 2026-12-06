@@ -208,7 +208,7 @@ public class StartupChecksTest {
   public void keys_in_spring_boots_place_of_a_group_with_a_prefix_are_named() {
 
     final var problems = Starts.problemsOf(ORDERS_MODULE, ORDERS_URL,
-        "spring.http.serviceclient.orders-inventory.read-timeout=2s");
+        "spring.http.serviceclient.orders-inventory.read-timeout=PT2S");
 
     assertThat(problems).singleElement().asString()
         .contains("reads its keys below 'orders.inventory'")
@@ -282,11 +282,40 @@ public class StartupChecksTest {
   public void a_value_which_cannot_be_read_is_named() {
 
     final var problems = Starts.problemsOf(ORDERS_MODULE, ORDERS_URL,
-        "orders.inventory.read-timeout=a while");
+        "orders.inventory.connection-pool-size=many");
 
     assertThat(problems).singleElement().asString()
         .contains("below 'orders.inventory' cannot be read")
-        .contains("orders.inventory.read-timeout");
+        .contains("orders.inventory.connection-pool-size");
+
+  }
+
+  @Test
+  public void a_time_without_a_unit_or_in_the_short_form_stops_the_start_with_its_iso_form() {
+
+    final var problems = Starts.problemsOf(ORDERS_MODULE, ORDERS_URL,
+        "orders.inventory.connect-timeout=1500",
+        "orders.inventory.read-timeout=10s",
+        "orders.inventory.retry.period=a while");
+
+    assertThat(problems).containsExactlyInAnyOrder(
+        "'orders.inventory.connect-timeout' is 1500, a number without a unit. Spring Boot would read it as "
+            + "milliseconds and Quarkus as seconds, so it is read as neither. Write an ISO-8601 duration: "
+            + "'PT1.5S' if you meant 1500 milliseconds.",
+        "'orders.inventory.read-timeout' is '10s'. Write it as an ISO-8601 duration: 'PT10S'.",
+        "'orders.inventory.retry.period' is 'a while', which is no ISO-8601 duration. Write one such as "
+            + "'PT5S' for five seconds, 'PT5M' for five minutes or 'P1D' for one day.");
+
+  }
+
+  @Test
+  public void a_timeout_of_zero_stops_the_start_because_it_would_wait_without_end() {
+
+    final var problems = Starts.problemsOf(ORDERS_MODULE, ORDERS_URL,
+        "orders.inventory.read-timeout=PT0S");
+
+    assertThat(problems).singleElement().asString()
+        .contains("'orders.inventory.read-timeout' is 'PT0S', which is shorter than one millisecond.");
 
   }
 
@@ -296,13 +325,13 @@ public class StartupChecksTest {
     final var problems = Starts.problemsOf(ORDERS_MODULE, ORDERS_URL,
         "orders.inventory.oauth.token-uri=http://localhost:1/token",
         "orders.inventory.oauth.client-authentication-method=private_key_jwt",
-        "orders.inventory.oauth.renew-before=-1s");
+        "orders.inventory.oauth.renew-before=-PT1S");
 
     assertThat(problems).hasSize(4)
         .anyMatch(problem -> problem.contains("no client id. Set 'orders.inventory.oauth.client-id'"))
         .anyMatch(problem -> problem.contains("no client secret. Set 'orders.inventory.oauth.client-secret'"))
         .anyMatch(problem -> problem.contains("'orders.inventory.oauth.client-authentication-method: private_key_jwt'"))
-        .anyMatch(problem -> problem.contains("negative 'orders.inventory.oauth.renew-before'"));
+        .anyMatch(problem -> problem.contains("'orders.inventory.oauth.renew-before' is '-PT1S', which is negative."));
 
   }
 

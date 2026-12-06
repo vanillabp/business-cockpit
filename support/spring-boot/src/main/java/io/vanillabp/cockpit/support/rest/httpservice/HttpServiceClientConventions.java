@@ -40,6 +40,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer;
 import org.springframework.web.service.registry.HttpServiceGroup;
 
+import io.vanillabp.cockpit.support.configuration.IsoDuration;
+
 /**
  * Configures every HTTP service group of the application from the keys below the group's prefix
  * (see {@link HttpServiceGroupPrefix}), and adds what Spring Boot has no key for:
@@ -91,6 +93,21 @@ public class HttpServiceClientConventions implements RestClientHttpServiceGroupC
       .withTimeouts(Duration.ofMillis(1500), Duration.ofSeconds(10));
 
   private static final Logger logger = LoggerFactory.getLogger(HttpServiceClientConventions.class);
+
+  /**
+   * The keys of a group which hold a time, and what each accepts at its lower end. A timeout of
+   * zero would wait without end, and a token without a lifetime would be fetched for every
+   * request. A pause of zero between retries and a token renewed only when it expires both work.
+   */
+  static final Map<String, IsoDuration.Lowest> TIME_KEYS = Map
+      .of(
+          "connect-timeout", IsoDuration.Lowest.ONE_MILLISECOND,
+          "read-timeout", IsoDuration.Lowest.ONE_MILLISECOND,
+          "retry.period", IsoDuration.Lowest.ZERO,
+          "retry.max-period", IsoDuration.Lowest.ZERO,
+          "oauth.renew-before", IsoDuration.Lowest.ZERO,
+          "oauth.lifetime-without-expires-in", IsoDuration.Lowest.ONE_MILLISECOND);
+
 
   private static final String OAUTH_CLASS = "org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor";
 
@@ -266,15 +283,23 @@ public class HttpServiceClientConventions implements RestClientHttpServiceGroupC
           .formatted(name, prefix, springBootPrefix, prefix));
     }
 
+    // read as text first, because Spring Boot's binding would take 1500 as milliseconds and 5s
+    // as five seconds, while Quarkus reads the same text differently
+    final var timesWhichAreNoIsoDuration = timesWhichAreNoIsoDuration(prefix);
+    problems.addAll(timesWhichAreNoIsoDuration);
+
     final HttpServiceGroupProperties keys;
     try {
       keys = Binder.get(environment)
           .bind(prefix, Bindable.of(HttpServiceGroupProperties.class))
           .orElseGet(HttpServiceGroupProperties::new);
     } catch (RuntimeException e) {
-      problems.add("""
-          The keys of the HTTP service group '%s' below '%s' cannot be read: %s"""
-          .formatted(name, prefix, messagesOf(e)));
+      // a time the binding cannot read was named above already, with what to write instead
+      if (timesWhichAreNoIsoDuration.isEmpty()) {
+        problems.add("""
+            The keys of the HTTP service group '%s' below '%s' cannot be read: %s"""
+            .formatted(name, prefix, messagesOf(e)));
+      }
       return problems;
     }
 
@@ -334,6 +359,29 @@ public class HttpServiceClientConventions implements RestClientHttpServiceGroupC
       builder.requestInterceptor(new LoggingInterceptor(name));
     }
     return problems;
+
+  }
+
+  /** Says what is wrong with each key of the group which holds a time and is set. */
+  private List<String> timesWhichAreNoIsoDuration(
+      final String prefix) {
+
+    final var binder = Binder.get(environment);
+    return TIME_KEYS
+        .entrySet()
+        .stream()
+        .sorted(Map.Entry.comparingByKey())
+        .flatMap(timeKey -> {
+          final var key = prefix
+              + "."
+              + timeKey.getKey();
+          return binder
+              .bind(key, Bindable.of(String.class))
+              .map(text -> IsoDuration.whatIsWrongWith(key, text, timeKey.getValue()))
+              .orElse(Optional.empty())
+              .stream();
+        })
+        .toList();
 
   }
 
@@ -552,14 +600,6 @@ public class HttpServiceClientConventions implements RestClientHttpServiceGroupC
           authentication header."""
           .formatted(name, prefix, method, HttpServiceGroupProperties.OAuth.CLIENT_SECRET_POST,
               HttpServiceGroupProperties.OAuth.CLIENT_SECRET_BASIC));
-    }
-    if (oauth.getRenewBefore().isNegative() || oauth.getLifetimeWithoutExpiresIn().isNegative() || oauth
-        .getLifetimeWithoutExpiresIn().isZero()) {
-      problems.add("""
-          The HTTP service group '%s' has a negative '%s.oauth.renew-before' or no positive \
-          '%s.oauth.lifetime-without-expires-in'. Remove them to use the defaults of 30 seconds \
-          and one hour."""
-          .formatted(name, prefix, prefix));
     }
 
   }

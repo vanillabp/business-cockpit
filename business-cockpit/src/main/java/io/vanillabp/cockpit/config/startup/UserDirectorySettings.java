@@ -1,6 +1,5 @@
 package io.vanillabp.cockpit.config.startup;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -15,6 +14,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.util.ClassUtils;
 
+import io.vanillabp.cockpit.support.configuration.IsoDuration;
 import io.vanillabp.cockpit.users.directory.KeycloakUserId;
 import io.vanillabp.cockpit.users.directory.UserDirectoryProperties;
 import io.vanillabp.cockpit.users.directory.UserDirectoryType;
@@ -126,27 +126,14 @@ final class UserDirectorySettings {
   private static Optional<MissingConfiguration> cacheDurationProblem(
       final Environment environment) {
 
-    final var configured = CockpitConfiguration.valueOf(environment, CACHE_DURATION);
-    if (configured.isEmpty()) {
-      return Optional.empty();
-    }
-    try {
-      final var duration = Binder
-          .get(environment)
-          .bind(ConfigurationPropertyName.adapt(CACHE_DURATION, '.'), Bindable.of(Duration.class))
-          .get();
-      if (!duration.isNegative()) {
-        return Optional.empty();
-      }
-    } catch (RuntimeException e) {
-      // not a duration, reported below
-    }
-    return Optional.of(new MissingConfiguration(
-        CACHE_DURATION, "How long the directory keeps a user with its groups before it asks again. The value '"
-            + configured.get()
-            + "' is no duration of zero or more. Zero switches the cache off.", CACHE_DURATION
-                + ": "
-                + UserDirectoryProperties.DEFAULT_CACHE_DURATION));
+    return TimeKeys
+        .whatIsWrongWith(environment, CACHE_DURATION, IsoDuration.Lowest.ZERO)
+        .map(wrong -> new MissingConfiguration(
+            CACHE_DURATION, "How long the directory keeps a user with its groups before it asks again. "
+                + wrong
+                + " 'PT0S' switches the cache off.", CACHE_DURATION
+                    + ": "
+                    + UserDirectoryProperties.DEFAULT_CACHE_DURATION));
 
   }
 

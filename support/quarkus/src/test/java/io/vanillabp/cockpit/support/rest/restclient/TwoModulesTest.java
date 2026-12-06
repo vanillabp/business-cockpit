@@ -40,9 +40,9 @@ public class TwoModulesTest {
           .withTheRestClients(jar)
           .addClasses(LoanApproval.class, Onboarding.class, LoanApprovalClients.class, OnboardingClients.class))
       .overrideConfigKey("loan-approval.inventory.base-url", Stubs.url(STUB, "/loans"))
-      .overrideConfigKey("loan-approval.inventory.read-timeout", "300ms")
+      .overrideConfigKey("loan-approval.inventory.read-timeout", "PT0.3S")
       .overrideConfigKey("onboarding.inventory.base-url", Stubs.url(STUB, "/onboarding"))
-      .overrideConfigKey("onboarding.inventory.read-timeout", "5s");
+      .overrideConfigKey("onboarding.inventory.read-timeout", "PT5S");
 
   /** The clients of the workflow module 'loan-approval'. */
   @Qualifier

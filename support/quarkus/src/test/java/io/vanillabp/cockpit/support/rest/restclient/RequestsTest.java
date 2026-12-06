@@ -36,7 +36,7 @@ public class RequestsTest {
   static final QuarkusExtensionTest application = new QuarkusExtensionTest()
       .withApplicationRoot(TheRestClientsOnQuarkus::withTheRestClients)
       .overrideConfigKey("inventory.base-url", Stubs.url(STUB, "/api"))
-      .overrideConfigKey("inventory.read-timeout", "300ms")
+      .overrideConfigKey("inventory.read-timeout", "PT0.3S")
       .overrideConfigKey("inventory.default-header.X-Tenant", "north")
       .overrideConfigKey("not-following.base-url", Stubs.url(STUB, "/api"))
       .overrideConfigKey("not-following.redirects", "dont-follow");

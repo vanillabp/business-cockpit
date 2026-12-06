@@ -37,7 +37,7 @@ public class UpdateEmitter {
 
   private final Object memoryLock = new Object();
 
-  private int updateInterval;
+  private long updateInterval;
 
   private int maxItemsPerUpdate;
 
@@ -138,7 +138,7 @@ public class UpdateEmitter {
    * @return This stream
    */
   public UpdateEmitter updateInterval(
-      int updateInterval) {
+      long updateInterval) {
     this.updateInterval = updateInterval;
     return this;
   }

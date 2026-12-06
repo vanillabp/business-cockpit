@@ -31,16 +31,16 @@ public class RetryTest {
   static final QuarkusExtensionTest application = new QuarkusExtensionTest()
       .withApplicationRoot(TheRestClientsOnQuarkus::withTheRestClients)
       .overrideConfigKey("retrying.base-url", Stubs.url(STUB, "/api"))
-      .overrideConfigKey("retrying.read-timeout", "300ms")
+      .overrideConfigKey("retrying.read-timeout", "PT0.3S")
       .overrideConfigKey("retrying.retry.enabled", "true")
       .overrideConfigKey("once.base-url", Stubs.url(STUB, "/api"))
-      .overrideConfigKey("once.read-timeout", "300ms")
+      .overrideConfigKey("once.read-timeout", "PT0.3S")
       .overrideConfigKey("thrice.base-url", Stubs.url(STUB, "/api"))
-      .overrideConfigKey("thrice.read-timeout", "300ms")
+      .overrideConfigKey("thrice.read-timeout", "PT0.3S")
       .overrideConfigKey("thrice.retry.enabled", "true")
       .overrideConfigKey("thrice.retry.max-attempts", "3")
-      .overrideConfigKey("thrice.retry.period", "10ms")
-      .overrideConfigKey("thrice.retry.max-period", "20ms");
+      .overrideConfigKey("thrice.retry.period", "PT0.01S")
+      .overrideConfigKey("thrice.retry.max-period", "PT0.02S");
 
   static final MockWebServer server = new MockWebServer();
 

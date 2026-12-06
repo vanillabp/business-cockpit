@@ -7,6 +7,7 @@ io.vanillabp.cockpit.config.startup.JwtCookieIsNotUsableFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.SortIndexLimitIsNotUsableFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.RemovedPropertyIsSetFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.UserDetailsProviderIsMissingFailureAnalyzer,\
-io.vanillabp.cockpit.config.startup.UserDirectoryIsNotUsableFailureAnalyzer
+io.vanillabp.cockpit.config.startup.UserDirectoryIsNotUsableFailureAnalyzer,\
+io.vanillabp.cockpit.config.startup.TimeIsNoIsoDurationFailureAnalyzer
 org.springframework.boot.EnvironmentPostProcessor=\
 io.vanillabp.cockpit.config.web.JsonStringLengthDefault

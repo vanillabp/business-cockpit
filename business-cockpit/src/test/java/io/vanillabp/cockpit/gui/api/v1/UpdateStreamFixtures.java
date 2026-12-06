@@ -1,5 +1,6 @@
 package io.vanillabp.cockpit.gui.api.v1;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -72,7 +73,7 @@ final class UpdateStreamFixtures {
 
     final var properties = new ApplicationProperties();
     // every call of consumeEvents delivers, so a test needs no clock
-    properties.getGuiSse().setUpdateInterval(-1);
+    properties.getGuiSse().setUpdateInterval(Duration.ofMillis(-1));
     properties.getGuiSse().setMaxItemsPerUpdate(Integer.MAX_VALUE);
     properties.getGuiSse().setMaxKnownIdsPerStream(maxKnownIdsPerStream);
     return new UpdateStreams(

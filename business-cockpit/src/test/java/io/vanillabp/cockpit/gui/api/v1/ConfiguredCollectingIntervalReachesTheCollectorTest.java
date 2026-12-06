@@ -42,7 +42,7 @@ class ConfiguredCollectingIntervalReachesTheCollectorTest {
   /**
    * Any value which is not the default and not a round number, so it cannot pass by accident.
    */
-  private static final int A_CONFIGURED_INTERVAL = 777;
+  private static final Duration A_CONFIGURED_INTERVAL = Duration.ofMillis(777);
 
   private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
       .withUserConfiguration(SchedulingAsTheApplicationHasIt.class);
@@ -56,7 +56,7 @@ class ConfiguredCollectingIntervalReachesTheCollectorTest {
             "business-cockpit.gui-sse.collecting-interval="
                 + A_CONFIGURED_INTERVAL)
         .run(context -> assertThat(collectingIntervalOf(context))
-            .isEqualTo(Duration.ofMillis(A_CONFIGURED_INTERVAL)));
+            .isEqualTo(A_CONFIGURED_INTERVAL));
 
   }
 
@@ -70,8 +70,7 @@ class ConfiguredCollectingIntervalReachesTheCollectorTest {
 
     contextRunner
         .run(context -> assertThat(collectingIntervalOf(context))
-            .isEqualTo(Duration.ofMillis(
-                new GuiSseProperties().getCollectingInterval())));
+            .isEqualTo(new GuiSseProperties().getCollectingInterval()));
 
   }
 
@@ -84,7 +83,7 @@ class ConfiguredCollectingIntervalReachesTheCollectorTest {
             "business-cockpit.gui-sse.filtering-interval="
                 + A_CONFIGURED_INTERVAL)
         .run(context -> assertThat(intervalOf(context, "filterCollectedChanges"))
-            .isEqualTo(Duration.ofMillis(A_CONFIGURED_INTERVAL)));
+            .isEqualTo(A_CONFIGURED_INTERVAL));
 
   }
 
@@ -94,8 +93,7 @@ class ConfiguredCollectingIntervalReachesTheCollectorTest {
 
     contextRunner
         .run(context -> assertThat(intervalOf(context, "filterCollectedChanges"))
-            .isEqualTo(Duration.ofMillis(
-                new GuiSseProperties().getFilteringInterval())));
+            .isEqualTo(new GuiSseProperties().getFilteringInterval()));
 
   }
 

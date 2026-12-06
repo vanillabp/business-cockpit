@@ -4,7 +4,6 @@ import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.MONGODB_W
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.MONGODB_WRITE_CONCERN_JOURNAL;
 
 import java.time.Duration;
-import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -82,9 +81,10 @@ public final class WriteConcernCheck {
     if (properties.getWriteConcernJournal() != null && !isUnacknowledged(writeConcern)) {
       writeConcern = writeConcern.withJournal(properties.getWriteConcernJournal());
     }
+    // in milliseconds, because whole seconds would turn PT0.5S into 0, which waits without end
     return Optional.of(writeConcern.withWTimeout(
-        Duration.parse(properties.getUseTimeout()).get(ChronoUnit.SECONDS),
-        TimeUnit.SECONDS));
+        Duration.parse(properties.getUseTimeout()).toMillis(),
+        TimeUnit.MILLISECONDS));
 
   }
 

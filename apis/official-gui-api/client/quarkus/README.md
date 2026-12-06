@@ -66,7 +66,7 @@ public class LoanApprovalCockpit {
 
 ```properties
 loan-approval.cockpit.base-url=https://cockpit.example.com
-loan-approval.cockpit.read-timeout=2s
+loan-approval.cockpit.read-timeout=PT2S
 ```
 
 `base-url` is the address of the cockpit, with its context path if it has one, for example

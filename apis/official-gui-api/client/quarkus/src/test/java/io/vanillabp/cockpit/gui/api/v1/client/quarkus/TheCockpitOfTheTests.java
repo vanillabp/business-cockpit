@@ -40,7 +40,7 @@ public class TheCockpitOfTheTests implements QuarkusTestResourceLifecycleManager
         // the mistake the start refuses: the path of the API in the address
         "with-the-path.cockpit.base-url", cockpit
             + "/gui/api/v1",
-        "onboarding.cockpit.read-timeout", "300ms",
+        "onboarding.cockpit.read-timeout", "PT0.3S",
         "another-service.base-url", cockpit
             + "/another-service");
 

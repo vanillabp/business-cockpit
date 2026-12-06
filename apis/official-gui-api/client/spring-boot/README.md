@@ -38,7 +38,7 @@ spring:
     serviceclient:
       official-gui-api:
         base-url: https://cockpit.example.com
-        read-timeout: 2s
+        read-timeout: PT2S
 ```
 
 `base-url` is the address of the cockpit, with its context path if it has one, for example

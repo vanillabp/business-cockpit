@@ -29,8 +29,8 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 /**
  * The configuration in the shape it had in version 1 of the Business Cockpit, written the way an
  * application which upgrades already has it. A list is written as a list, and a group hierarchy
- * as a map of lists. A workflow and one of its user tasks have sections of their own. One timeout
- * is a number of milliseconds and another one has a unit. The defaults file of the workflow
+ * as a map of lists. A workflow and one of its user tasks have sections of their own. The timeouts
+ * are ISO-8601 durations, the one form both platforms read alike. The defaults file of the workflow
  * module says something the application does not.
  * <p>
  * Only a booted application shows that the binding of this platform carries each of these shapes
@@ -83,8 +83,8 @@ public class ConfigurationMatrixTest {
   }
 
   @Test
-  @DisplayName("A timeout is read as version 1 wrote it and as this platform writes one")
-  public void bothSpellingsOfATimeoutAreRead() {
+  @DisplayName("A timeout written as an ISO-8601 duration is read")
+  public void anIsoTimeoutIsRead() {
 
     final var rest = configuration().getRest();
 

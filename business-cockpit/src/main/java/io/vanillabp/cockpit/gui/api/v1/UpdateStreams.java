@@ -138,7 +138,7 @@ public class UpdateStreams {
         .withEmitter(sseEmitter)
         .user(user)
         .maxItemsPerUpdate(properties.getMaxItemsPerUpdate())
-        .updateInterval(properties.getUpdateInterval());
+        .updateInterval(properties.getUpdateInterval().toMillis());
     audiences.forEach((
         kind,
         audience) -> {
@@ -224,7 +224,7 @@ public class UpdateStreams {
    * <p>The placeholder spells the key the way the configuration spells it, see decision 30 in
    * the repository's DECISIONS.md.
    */
-  @Scheduled(fixedDelayString = "${business-cockpit.gui-sse.filtering-interval:250}")
+  @Scheduled(fixedDelayString = "${business-cockpit.gui-sse.filtering-interval:PT0.25S}")
   public void filterCollectedChanges() {
 
     final Map<String, List<GuiEvent>> changes;
@@ -327,7 +327,7 @@ public class UpdateStreams {
    * annotation. That one is looked up by its exact name. A camel-case name found nothing, so the
    * default of 250 milliseconds was the only value which ever counted.
    */
-  @Scheduled(fixedDelayString = "${business-cockpit.gui-sse.collecting-interval:250}")
+  @Scheduled(fixedDelayString = "${business-cockpit.gui-sse.collecting-interval:PT0.25S}")
   public void deliverMatchedChanges() {
 
     final var toBeRemoved = new LinkedList<String>();

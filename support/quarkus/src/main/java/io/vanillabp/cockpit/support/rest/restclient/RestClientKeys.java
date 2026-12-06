@@ -10,6 +10,8 @@ import java.util.function.Supplier;
 
 import org.eclipse.microprofile.config.Config;
 
+import io.vanillabp.cockpit.support.configuration.IsoDuration;
+
 /**
  * All keys of the REST clients at one prefix, for example {@code loan-approval.cockpit}. They are
  * the keys of the HTTP service clients of the Spring Boot module, with the same names and the same
@@ -124,8 +126,9 @@ final class RestClientKeys {
     this.problems = problems;
 
     baseUrl = text("base-url");
-    connectTimeout = duration("connect-timeout", DEFAULT_CONNECT_TIMEOUT);
-    readTimeout = duration("read-timeout", DEFAULT_READ_TIMEOUT);
+    // a timeout of zero would wait without end
+    connectTimeout = duration("connect-timeout", DEFAULT_CONNECT_TIMEOUT, IsoDuration.Lowest.ONE_MILLISECOND);
+    readTimeout = duration("read-timeout", DEFAULT_READ_TIMEOUT, IsoDuration.Lowest.ONE_MILLISECOND);
     followRedirects = redirects();
     verifySsl = value("verify-ssl", Boolean.class).orElse(true);
     tlsConfigurationName = text("tls-configuration-name");
@@ -137,12 +140,14 @@ final class RestClientKeys {
     retry = new Retry(
         value("retry.enabled", Boolean.class).orElse(false), value("retry.max-attempts", Integer.class)
             .orElse(DEFAULT_MAX_ATTEMPTS), duration("retry.period",
-                DEFAULT_PERIOD), duration("retry.max-period", DEFAULT_MAX_PERIOD));
+                DEFAULT_PERIOD, IsoDuration.Lowest.ZERO), duration("retry.max-period", DEFAULT_MAX_PERIOD,
+                    IsoDuration.Lowest.ZERO));
     oauth = new OAuth(
         text("oauth.token-uri"), text("oauth.client-id"), text(
             "oauth.client-secret"), text("oauth.client-authentication-method").orElse(CLIENT_SECRET_POST), values(
-                "oauth.scope"), duration("oauth.renew-before", DEFAULT_RENEW_BEFORE), duration(
-                    "oauth.lifetime-without-expires-in", DEFAULT_LIFETIME_WITHOUT_EXPIRES_IN));
+                "oauth.scope"), duration("oauth.renew-before", DEFAULT_RENEW_BEFORE, IsoDuration.Lowest.ZERO), duration(
+                    "oauth.lifetime-without-expires-in", DEFAULT_LIFETIME_WITHOUT_EXPIRES_IN,
+                    IsoDuration.Lowest.ONE_MILLISECOND));
 
   }
 
@@ -205,11 +210,25 @@ final class RestClientKeys {
 
   }
 
+  /**
+   * Reads a key which holds a time as text. Quarkus would read <code>1500</code> as seconds where
+   * Spring Boot reads milliseconds, so only an ISO-8601 duration is accepted, on both platforms.
+   */
   private Duration duration(
       final String name,
-      final Duration defaultValue) {
+      final Duration defaultValue,
+      final IsoDuration.Lowest lowest) {
 
-    return value(name, Duration.class).orElse(defaultValue);
+    final var text = value(name, String.class);
+    if (text.isEmpty()) {
+      return defaultValue;
+    }
+    final var wrong = IsoDuration.whatIsWrongWith(key(name), text.get(), lowest);
+    if (wrong.isPresent()) {
+      problems.add(wrong.get());
+      return defaultValue;
+    }
+    return IsoDuration.parse(text.get());
 
   }
 
@@ -384,13 +403,6 @@ final class RestClientKeys {
           form, or '%s' to send them in an HTTP basic authentication header."""
           .formatted(prefix, key("oauth.client-authentication-method"), method, CLIENT_SECRET_POST,
               CLIENT_SECRET_BASIC));
-    }
-    if (oauth.renewBefore().isNegative() || oauth.lifetimeWithoutExpiresIn().isNegative() || oauth
-        .lifetimeWithoutExpiresIn().isZero()) {
-      problems.add("""
-          The REST clients at '%s' have a negative '%s' or no positive '%s'. Remove them to use the \
-          defaults of 30 seconds and one hour."""
-          .formatted(prefix, key("oauth.renew-before"), key("oauth.lifetime-without-expires-in")));
     }
 
   }

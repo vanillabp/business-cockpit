@@ -848,9 +848,10 @@ public final class BusinessCockpitConfiguration {
   }
 
   /**
-   * A span of time as both platforms let one be written: the number of milliseconds version 1
-   * expected (<code>1500</code>), ISO-8601 (<code>PT1.5S</code>) and the shorter spelling a
-   * developer expects from Spring Boot and from Quarkus (<code>1500ms</code>, <code>10s</code>).
+   * A span of time, which is written as an ISO-8601 duration (<code>PT1.5S</code>) on both
+   * platforms. A number without a unit ends the start with the ISO form of that many milliseconds,
+   * which is what version 1 counted. A short form such as <code>10s</code> ends it with its ISO
+   * form.
    *
    * @param whenNothingIsConfigured What version 1 waited, which an application saying nothing
    *          keeps
@@ -864,51 +865,14 @@ public final class BusinessCockpitConfiguration {
     if ((value == null) || value.isBlank()) {
       return whenNothingIsConfigured;
     }
-    try {
-      final var span = parseDuration(value.trim());
-      if (span.isNegative() || span.isZero()) {
-        defects
-            .add(
-                """
-                    '%s' is '%s'. A client which waits no time at all reaches nothing, so write a span \
-                    of time greater than zero or remove the key."""
-                    .formatted(ConfigurationKeys.globalKey(key), value));
-        return whenNothingIsConfigured;
-      }
-      return span;
-    } catch (final RuntimeException e) {
-      defects
-          .add(
-              """
-                  '%s' is '%s', which is no span of time. Write it as a number of milliseconds \
-                  ('1500'), as ISO-8601 ('PT10S') or with a unit ('10s', '1500ms', '2m')."""
-                  .formatted(ConfigurationKeys.globalKey(key), value));
+    // a client which waits no time at all reaches nothing, so zero is refused as well
+    final var wrong = IsoDuration
+        .whatIsWrongWith(ConfigurationKeys.globalKey(key), value, IsoDuration.Lowest.ONE_MILLISECOND);
+    if (wrong.isPresent()) {
+      defects.add(wrong.get());
       return whenNothingIsConfigured;
     }
-
-  }
-
-  private static Duration parseDuration(
-      final String value) {
-
-    final var lower = value.toLowerCase(Locale.ROOT);
-    if (lower.startsWith("p")) {
-      return Duration.parse(lower);
-    }
-    for (final var unit : new String[]{
-        "ms", "s", "m", "h"
-    }) {
-      if (lower.endsWith(unit)) {
-        final var amount = Long.parseLong(lower.substring(0, lower.length() - unit.length()).trim());
-        return switch (unit) {
-          case "ms" -> Duration.ofMillis(amount);
-          case "s" -> Duration.ofSeconds(amount);
-          case "m" -> Duration.ofMinutes(amount);
-          default -> Duration.ofHours(amount);
-        };
-      }
-    }
-    return Duration.ofMillis(Long.parseLong(lower));
+    return IsoDuration.parse(value);
 
   }
 

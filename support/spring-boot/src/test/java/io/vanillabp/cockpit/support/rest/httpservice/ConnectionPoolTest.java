@@ -76,7 +76,7 @@ public class ConnectionPoolTest {
     allProperties.add("load-driver.client.base-url="
         + Stubs.apiUrl(server));
     // the default read timeout would end the requests the pool lets wait before the test looks
-    allProperties.add("load-driver.client.read-timeout=20s");
+    allProperties.add("load-driver.client.read-timeout=PT20S");
 
     try (var context = new SpringApplicationBuilder(LOAD_DRIVER_MODULE)
         .web(WebApplicationType.NONE)
