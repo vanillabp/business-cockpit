@@ -38,11 +38,10 @@
           an application has, and that runtime is the one its platform manages, not ours.
 
           That is why protoc has a version of its own and does not follow protobuf-java, which comes
-          from the platform BOMs (Spring Boot 4.1 manages it in the build). It stays at or below the
-          lowest protobuf-java a supported platform manages, written down in
-          protobuf.lowest-platform-runtime: Quarkus 3.40 manages 4.35.0, Spring Boot 4.1 manages
-          4.34.2 and newer, Spring Boot 4.0 manages none. Raise the floor when the oldest platform
-          moves, and protoc only up to it. ProtocIsNotNewerThanThePlatformsTest fails the build when
+          from the platform BOMs. It stays at or below the lowest protobuf-java the supported
+          platforms manage, written down in protobuf.lowest-platform-runtime. That value comes from
+          the platforms, not from us: look it up in the Spring Boot and Quarkus BOMs this repository
+          supports. Raise the floor when the oldest platform moves, and protoc only up to it. ProtocIsNotNewerThanThePlatformsTest fails the build when
           protoc is above the floor. renovate.json keeps both values away from Renovate.
 
           protoc 23 wrote classes extending GeneratedMessageV3, which protobuf-java 4 marks for
