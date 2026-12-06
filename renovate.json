@@ -13,8 +13,13 @@
       "enabled": false
     },
     {
-      "description": "protoc writes the classes of bpms-protobuf-api, and a generated class refuses to load on a protobuf-java older than the protoc which wrote it. Those classes run in other applications, on the protobuf-java their platform manages. So protoc stays at or below the oldest protobuf-java a supported platform manages, and it moves by hand when that platform moves. The POM of apis/bpms-api/protobuf says how. Renovate reads neither 'version.protoc' nor 'protobuf.lowest-platform-runtime' today, because no dependency names them; this rule keeps it so if protoc ever becomes a dependency of the build. protobuf-java itself, 'version.protobuf', is raised as usual: a runtime newer than the generated classes is fine.",
+      "description": "protoc writes the classes of bpms-protobuf-api, and a generated class refuses to load on a protobuf-java older than the protoc which wrote it. Those classes run in other applications, on the protobuf-java their platform manages. So protoc stays at or below the oldest protobuf-java a supported platform manages, and it moves by hand when that platform moves. The POM of apis/bpms-api/protobuf says how. Renovate reads neither 'version.protoc' nor 'protobuf.lowest-platform-runtime' today, because no dependency names them; this rule keeps it so if protoc ever becomes a dependency of the build. protobuf-java itself has no pin here: the Spring Boot and Quarkus BOMs manage it, and a runtime newer than the generated classes is fine.",
       "matchPackageNames": ["com.google.protobuf:protoc"],
+      "enabled": false
+    },
+    {
+      "description": "Nimbus in support/core stays on the older of the two versions Spring Security (through the Spring Boot BOM) and the Quarkus BOM bring. A newer version here would win in every Spring Boot application, ahead of the one Spring Security asks for. It moves by hand when the platforms move. The comment at 'version.nimbus-jose-jwt' in pom.xml says how.",
+      "matchPackageNames": ["com.nimbusds:nimbus-jose-jwt"],
       "enabled": false
     }
   ]
