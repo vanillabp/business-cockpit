@@ -6629,3 +6629,44 @@ hold.
 - `support/quarkus`: `RestClientKeys.duration`.
 - `UPGRADE.md`, section "Every key which holds a time takes an ISO-8601 duration".
 
+### 140. A version which a platform BOM manages gets no pin here, and each platform module takes its own BOM
+
+Spring Boot and Quarkus each publish a BOM (bill of materials) with the versions of the libraries
+they bring. That BOM answers a question nobody here should have to ask: does this version of a
+library fit the Spring Boot or Quarkus version in use? The platform has already answered it.
+
+**What a platform manages gets no version of ours.** A library which the Spring Boot BOM or the
+Quarkus BOM manages, or which a Spring Boot starter or a Quarkus extension brings along, gets no
+version property and no pin in this repository. Renovate raises the BOM, and the library moves with
+it.
+
+**Each platform has its own versions.** A Spring Boot module imports the Spring Boot BOM. A Quarkus
+module imports the Quarkus BOM. No module imports both. Where both are imported, the first import
+wins for every library the two have in common, and the other platform gets a version it was not
+built for. This happened with H2: the Spring Boot BOM was imported first, so the Quarkus half got H2
+2.4, but Quarkus 3.40.2 needs 2.5.
+
+**A pin of our own is an exception, and its comment says why and when it goes.** There are three
+reasons for such a pin. Neither BOM manages the library. A security fix is needed before the BOM has
+it. Or a BOM brings a broken version. The comment stands right at the pin. It gives the reason and
+says what has to happen before the pin can go, for example "until Spring Boot manages Nimbus" or
+"until the Quarkus BOM has 2.5.252 or later". Whoever takes a framework update (Spring Boot,
+Quarkus, the BOM of the BPMS) reads these comments, and removes in that same update every pin whose
+condition is now met.
+
+**When the two platforms want different versions.** Quarkus may already want a newer version of a
+library while Spring Boot still wants the older one, or the other way round. An application runs on
+one platform only, so at run time the BOM of its platform wins. The platform modules build and test
+with the version of their own platform. A shared module holds code which both halves use (here
+`support/core`, `extensions-commons/core` and `spi-for-java`). It sets no version of its own,
+compiles against the older of the two versions, and uses only API which both versions have. The
+tests of each platform module prove that the shared code works with the version of that platform. If
+the two APIs drift apart, the part which differs moves out of the shared module into the two
+platform modules.
+
+**A pin without such a comment is not one of the platform's.** It names a library which neither
+BOM brings. It is still checked at every framework update, because a BOM may have taken the
+library on since.
+
+POMs written before this entry may still pin what a BOM manages. They are cleaned up in a change of
+their own. A new pin follows this entry from now on.
