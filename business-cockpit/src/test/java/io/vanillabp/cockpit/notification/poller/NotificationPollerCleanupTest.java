@@ -30,7 +30,7 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 class NotificationPollerCleanupTest {
 
   @Test
-  void runCleanup_removesSentEntriesOlderThanRetention() {
+  void runCleanup_removesSentAndDroppedEntriesOlderThanRetention() {
     final var mongoTemplate = mock(MongoTemplate.class);
     final var deleteResult = mock(DeleteResult.class);
     when(deleteResult.getDeletedCount()).thenReturn(3L);
@@ -48,11 +48,19 @@ class NotificationPollerCleanupTest {
 
     final ArgumentCaptor<Query> query = ArgumentCaptor.forClass(Query.class);
     verify(mongoTemplate).remove(query.capture(), eq(NotificationOutboxEntry.class));
-    // only sent entries (sentAt set) older than the threshold are removed
+    // only entries which were sent (sentAt set) or dropped (droppedAt set) before the threshold
+    // are removed
     final var queryObject = query.getValue().getQueryObject();
-    assertTrue(queryObject.containsKey("sentAt"), queryObject.toString());
-    final var sentAtCriteria = (org.bson.Document) queryObject.get("sentAt");
-    assertTrue(sentAtCriteria.containsKey("$lt"), queryObject.toString());
+    final var eitherOf = (List<?>) queryObject.get("$or");
+    assertTrue(eitherOf != null && eitherOf.size() == 2, queryObject.toString());
+    for (final var field : List.of("sentAt", "droppedAt")) {
+      assertTrue(eitherOf
+          .stream()
+          .map(org.bson.Document.class::cast)
+          .anyMatch(
+              criteria -> criteria.containsKey(field) && ((org.bson.Document) criteria.get(field)).containsKey("$lt")),
+          queryObject.toString());
+    }
   }
 
 }

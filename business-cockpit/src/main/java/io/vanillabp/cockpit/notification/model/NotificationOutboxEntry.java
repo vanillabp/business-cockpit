@@ -59,6 +59,17 @@ public class NotificationOutboxEntry {
   private OffsetDateTime sentAt;
 
   /**
+   * {@code null} unless the entry was dropped: right before sending, it no longer fitted the task
+   * or the recipient, or the task was gone. A dropped entry is never sent and never retried. Its
+   * {@code sentAt} stays {@code null}, so the collection does not claim a mail which never went
+   * out. A document stored before this field existed has none, which reads as not dropped.
+   */
+  private OffsetDateTime droppedAt;
+
+  /** Why the entry was dropped, in words for operations, or {@code null} if it was not dropped. */
+  private String droppedBecause;
+
+  /**
    * The cockpit instance which is sending this entry right now, or {@code null}. Two instances
    * may drain the outbox at the same time, and the claim keeps them from sending one entry twice.
    */
@@ -264,6 +275,44 @@ public class NotificationOutboxEntry {
   public void setSentAt(
       OffsetDateTime sentAt) {
     this.sentAt = sentAt;
+  }
+
+  /**
+   * When the entry was dropped instead of sent.
+   *
+   * @return The time it was dropped, or {@code null} if it was not dropped
+   */
+  public OffsetDateTime getDroppedAt() {
+    return droppedAt;
+  }
+
+  /**
+   * When the entry was dropped instead of sent.
+   *
+   * @param droppedAt The time it was dropped
+   */
+  public void setDroppedAt(
+      OffsetDateTime droppedAt) {
+    this.droppedAt = droppedAt;
+  }
+
+  /**
+   * Why the entry was dropped.
+   *
+   * @return Which check it failed, in words, or {@code null} if it was not dropped
+   */
+  public String getDroppedBecause() {
+    return droppedBecause;
+  }
+
+  /**
+   * Why the entry was dropped.
+   *
+   * @param droppedBecause Which check it failed, in words
+   */
+  public void setDroppedBecause(
+      String droppedBecause) {
+    this.droppedBecause = droppedBecause;
   }
 
   /**

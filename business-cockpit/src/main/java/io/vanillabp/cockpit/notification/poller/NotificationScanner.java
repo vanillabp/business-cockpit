@@ -40,6 +40,24 @@ import io.vanillabp.spi.cockpit.usertask.NotificationDelivery;
  */
 public class NotificationScanner {
 
+  /** Why a waiting notification is dropped: the user directory or the activity rules out the user. */
+  public static final String NO_LONGER_A_RECIPIENT = "the user is no longer a recipient: unknown to the user directory or not active recently";
+
+  /** Why a waiting notification is dropped: the task or the setting of the user rules out the medium. */
+  public static final String MEDIUM_NO_LONGER_ALLOWED = "the task or the setting of the user no longer allows this medium";
+
+  /** Why a waiting notification about a new task or a candidate is dropped. */
+  public static final String TASK_HAS_ENDED = "the task has ended";
+
+  /** Why a waiting notification about a new task is dropped. */
+  public static final String NO_LONGER_SEES_THE_TASK = "the user no longer sees the task";
+
+  /** Why a waiting notification about a candidate is dropped. */
+  public static final String NO_LONGER_A_CANDIDATE = "the user is no longer a candidate of the task";
+
+  /** Why a waiting notification about the end of a task is dropped. */
+  public static final String NO_LONGER_THE_ASSIGNEE = "the user is no longer the assignee of the task";
+
   /**
    * Creates a scanner. It keeps no state, so the poller uses one for all cycles.
    */
@@ -183,10 +201,10 @@ public class NotificationScanner {
   }
 
   /**
-   * Whether a notification which waits in the outbox still fits the task as it is now. The poller
-   * asks this right before it sends. Between planning and sending the task may have changed, and
-   * so may the user: the recipient may have left, lost the right to see the task, or switched the
-   * medium off. A notification which no longer fits is dropped.
+   * Tells why a notification which waits in the outbox no longer fits the task as it is now. The
+   * poller asks this right before it sends. Between planning and sending the task may have changed,
+   * and so may the user: the recipient may have left, lost the right to see the task, or switched
+   * the medium off. A notification which no longer fits is dropped.
    * <p>
    * The rules are the ones of the planning, applied to the task of now. What the planning reads
    * from the moment of the change is not checked again: whether the change was new since the last
@@ -198,9 +216,10 @@ public class NotificationScanner {
    * @param medium           the medium it waits for
    * @param recipientUserId  the user it waits for
    * @param dir              the recipient directory as it is now
-   * @return {@code true} if the notification is still to be sent
+   * @return the check the notification fails, in words for operations, or nothing if it is still to
+   *         be sent
    */
-  public boolean isStillDue(
+  public Optional<String> whyNoLongerDue(
       final UserTask task,
       final CaseProcess caseProcess,
       final NotificationType notificationType,
@@ -209,17 +228,27 @@ public class NotificationScanner {
       final RecipientDirectory dir) {
 
     if (!dir.isRecipient(recipientUserId)) {
-      return false;
+      return Optional.of(NO_LONGER_A_RECIPIENT);
     }
     if (!wantsToBeToldBy(task, caseProcess, recipientUserId, medium, dir)) {
-      return false;
+      return Optional.of(MEDIUM_NO_LONGER_ALLOWED);
     }
     final var stillOpen = task.getEndedAt() == null;
     return switch (notificationType) {
-      case CREATED -> stillOpen && isToldAboutTheNewTask(task, recipientUserId, dir);
-      case CANDIDATE_USER -> stillOpen && candidateUserIds(task)
-          .contains(recipientUserId) && !excludedCandidateUserIds(task).contains(recipientUserId);
-      case COMPLETED, CANCELED -> Objects.equals(recipientUserId, assigneeId(task));
+      case CREATED -> !stillOpen
+          ? Optional.of(TASK_HAS_ENDED)
+          : isToldAboutTheNewTask(task, recipientUserId, dir)
+              ? Optional.empty()
+              : Optional.of(NO_LONGER_SEES_THE_TASK);
+      case CANDIDATE_USER -> !stillOpen
+          ? Optional.of(TASK_HAS_ENDED)
+          : candidateUserIds(task)
+              .contains(recipientUserId) && !excludedCandidateUserIds(task).contains(recipientUserId)
+                  ? Optional.empty()
+                  : Optional.of(NO_LONGER_A_CANDIDATE);
+      case COMPLETED, CANCELED -> Objects.equals(recipientUserId, assigneeId(task))
+          ? Optional.empty()
+          : Optional.of(NO_LONGER_THE_ASSIGNEE);
     };
 
   }

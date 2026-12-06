@@ -57,7 +57,8 @@ import io.vanillabp.spi.cockpit.usertask.NotificationDelivery;
  * A notification waits in the outbox until the next cycle sends it. In between the task can
  * change, and so can the recipient. Right before it sends, the poller checks each waiting
  * notification against the task and the recipient as they are now. One which no longer fits is
- * dropped: it is not sent, and it is marked as sent, so it is not retried either.
+ * dropped: it is not sent and not retried, and the entry records when and why it was dropped. It
+ * is not marked as sent, because it never was.
  * <p>
  * Each test puts a notification into the outbox the way the planning does, changes the task or the
  * recipient, and then lets the poller send. It runs against a real MongoDB, because the poller asks
@@ -189,12 +190,76 @@ class AQueuedNotificationIsCheckedAgainBeforeItIsSentTest {
 
   }
 
-  private void assertDropped() {
+  /**
+   * Asserts that the waiting notification was dropped and not sent: no mail went out, and the
+   * stored entry says when and why it was dropped, while it does not claim to be sent.
+   */
+  private void assertDropped(
+      final String because) {
 
     assertThat(mailed).isEmpty();
     assertThat(outbox.findAll())
-        .as("a dropped notification is marked as sent, so it is not retried")
-        .allSatisfy(entry -> assertThat(entry.getSentAt()).isNotNull());
+        .singleElement()
+        .satisfies(entry -> {
+          assertThat(entry.getSentAt()).as("a dropped notification was never sent").isNull();
+          assertThat(entry.getDroppedAt()).isAtSameInstantAs(now);
+          assertThat(entry.getDroppedBecause()).isEqualTo(because);
+          assertThat(entry.getClaimedBy()).isNull();
+        });
+
+  }
+
+  /** A dropped notification is not read again, so it is neither sent nor retried later. */
+  @Test
+  void aDroppedNotificationIsNotTriedAgain() {
+
+    knownToTheDirectory.remove(ALICE);
+    mongoTemplate.save(taskForAccounting());
+    queued(NotificationType.CREATED);
+    poller.drainOutbox(now);
+    knownToTheDirectory.add(ALICE);
+
+    poller.drainOutbox(now.plusMinutes(1));
+
+    assertDropped(NotificationScanner.NO_LONGER_A_RECIPIENT);
+
+  }
+
+  /** A dropped notification is removed after the same time as a sent one, and a waiting one stays. */
+  @Test
+  void aDroppedNotificationIsCleanedUpLikeASentOne() {
+
+    mongoTemplate.save(taskForAccounting());
+    queued(NotificationType.CREATED);
+    final var droppedLongAgo = outbox.findAll().getFirst();
+    droppedLongAgo.setDroppedAt(now.minusDays(3));
+    droppedLongAgo.setDroppedBecause(NotificationScanner.TASK_HAS_ENDED);
+    outbox.save(droppedLongAgo);
+    final var waiting = new NotificationOutboxEntry();
+    waiting.setUserTaskId("task-1");
+    waiting.setNotificationType(NotificationType.CANDIDATE_USER);
+    waiting.setMedium(EMAIL);
+    waiting.setRecipientUserId(ALICE);
+    waiting.setCreatedAt(now.minusDays(3));
+    outbox.insert(waiting);
+
+    poller.runCleanup();
+
+    assertThat(outbox.findAll())
+        .extracting(NotificationOutboxEntry::getNotificationType)
+        .containsExactly(NotificationType.CANDIDATE_USER);
+
+  }
+
+  /** The entries of a task which no longer exists are dropped as well. */
+  @Test
+  void aNotificationAboutATaskWhichIsGoneIsDropped() {
+
+    queued(NotificationType.CREATED);
+
+    poller.drainOutbox(now);
+
+    assertDropped(NotificationPoller.TASK_IS_GONE);
 
   }
 
@@ -220,7 +285,7 @@ class AQueuedNotificationIsCheckedAgainBeforeItIsSentTest {
 
     poller.drainOutbox(now);
 
-    assertDropped();
+    assertDropped(NotificationScanner.NO_LONGER_SEES_THE_TASK);
 
   }
 
@@ -233,7 +298,7 @@ class AQueuedNotificationIsCheckedAgainBeforeItIsSentTest {
 
     poller.drainOutbox(now);
 
-    assertDropped();
+    assertDropped(NotificationScanner.NO_LONGER_A_RECIPIENT);
 
   }
 
@@ -246,7 +311,7 @@ class AQueuedNotificationIsCheckedAgainBeforeItIsSentTest {
 
     poller.drainOutbox(now);
 
-    assertDropped();
+    assertDropped(NotificationScanner.MEDIUM_NO_LONGER_ALLOWED);
 
   }
 
@@ -260,7 +325,7 @@ class AQueuedNotificationIsCheckedAgainBeforeItIsSentTest {
 
     poller.drainOutbox(now);
 
-    assertDropped();
+    assertDropped(NotificationScanner.MEDIUM_NO_LONGER_ALLOWED);
 
   }
 
@@ -275,7 +340,7 @@ class AQueuedNotificationIsCheckedAgainBeforeItIsSentTest {
 
     poller.drainOutbox(now);
 
-    assertDropped();
+    assertDropped(NotificationScanner.TASK_HAS_ENDED);
 
   }
 
@@ -290,7 +355,7 @@ class AQueuedNotificationIsCheckedAgainBeforeItIsSentTest {
 
     poller.drainOutbox(now);
 
-    assertDropped();
+    assertDropped(NotificationScanner.NO_LONGER_A_CANDIDATE);
 
   }
 

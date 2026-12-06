@@ -118,7 +118,7 @@ class NotificationPollerDeliveryTest {
 
   private void pending(
       final NotificationOutboxEntry... entries) {
-    when(outbox.findBySentAtIsNullAndAttemptsLessThanOrderByCreatedAtAsc(120))
+    when(outbox.findBySentAtIsNullAndDroppedAtIsNullAndAttemptsLessThanOrderByCreatedAtAsc(120))
         .thenReturn(List.of(entries));
     claimable.addAll(List.of(entries));
   }

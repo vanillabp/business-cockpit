@@ -14,13 +14,14 @@ public interface NotificationOutboxRepository extends MongoRepository<Notificati
 
   /**
    * Every entry which is still waiting to be sent and has not used up its delivery attempts,
-   * oldest first. The poller reads it to drain the bulks. Setting {@code attempts} back below
-   * the maximum in MongoDB brings a stale entry back into this list.
+   * oldest first. A sent entry and a dropped entry wait no longer. The poller reads it to drain the
+   * bulks. Setting {@code attempts} back below the maximum in MongoDB brings a stale entry back into
+   * this list.
    *
    * @param maxAttempts the number of delivery attempts after which an entry counts as stale
    * @return the entries still to be sent, oldest first
    */
-  List<NotificationOutboxEntry> findBySentAtIsNullAndAttemptsLessThanOrderByCreatedAtAsc(
+  List<NotificationOutboxEntry> findBySentAtIsNullAndDroppedAtIsNullAndAttemptsLessThanOrderByCreatedAtAsc(
       int maxAttempts);
 
 }
