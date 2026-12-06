@@ -49,7 +49,7 @@
           newer write GeneratedMessage instead, so protoc stays at 4.26 or newer.
         -->
     <version.protoc>4.31.1</version.protoc>
-    <protobuf.lowest-platform-runtime>4.34.2</protobuf.lowest-platform-runtime>
+    <protobuf.lowest-platform-runtime>4.35.0</protobuf.lowest-platform-runtime>
     <protobuf-maven-plugin.version>5.1.13</protobuf-maven-plugin.version>
   </properties>
 
