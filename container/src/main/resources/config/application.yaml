@@ -19,6 +19,10 @@ spring:
       enabled: true
   mvc:
     static-path-pattern: "/**"
+  # spring.cloud.gateway.server.webmvc.trusted-proxies is not set on purpose. So a workflow module
+  # behind /wm/<id>/ gets no X-Forwarded-* header. Set it to the addresses of your ingress if a
+  # module needs them, never to ".*":
+  # https://github.com/vanillabp/business-cockpit/wiki/Connecting-a-workflow-module#the-headers-a-module-gets-from-the-proxy
   http:
     clients:
       # timeouts of the RestClient which the gateway proxies workflow-module requests with. There

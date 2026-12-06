@@ -1,7 +1,9 @@
 package io.vanillabp.cockpit.notification.poller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -9,6 +11,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -38,11 +41,14 @@ import io.vanillabp.cockpit.mongo.converters.OffsetDateTimeWriteConverter;
 import io.vanillabp.cockpit.notification.NotificationService;
 import io.vanillabp.cockpit.notification.NotificationType;
 import io.vanillabp.cockpit.notification.RecipientConfiguration;
+import io.vanillabp.cockpit.notification.model.NotificationConfiguration;
 import io.vanillabp.cockpit.notification.model.NotificationOutboxEntry;
 import io.vanillabp.cockpit.notification.model.NotificationOutboxRepository;
+import io.vanillabp.cockpit.support.security.usercontext.UserDetailsImpl;
 import io.vanillabp.cockpit.support.security.usercontext.UserDirectoryService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskRepository;
+import io.vanillabp.cockpit.users.model.User;
 import io.vanillabp.cockpit.workflowmodules.GroupHierarchyService;
 import io.vanillabp.integration.test.utils.ContainerImages;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
@@ -124,6 +130,16 @@ class TwoCockpitInstancesSendANotificationOnceTest {
     userTasks = repositories.getRepository(UserTaskRepository.class);
     final var earlier = OffsetDateTime.now().minusHours(1).truncatedTo(ChronoUnit.MILLIS);
 
+    // the poller checks each notification again before it sends it, so the recipients have to
+    // be users who switched mails on
+    for (final var recipient : RECIPIENTS) {
+      final var user = new User();
+      user.setId(recipient);
+      user.setLastLoggedIn(OffsetDateTime.now().minusDays(1));
+      user.setNotificationConfiguration(new NotificationConfiguration(Map.of(EMAIL, true), Map.of()));
+      mongoTemplate.save(user);
+    }
+
     for (final var taskId : TASKS) {
       final var task = new UserTask();
       task.setId(taskId);
@@ -179,9 +195,13 @@ class TwoCockpitInstancesSendANotificationOnceTest {
   private NotificationPoller poller(
       final NotificationService medium) {
 
+    final var directory = mock(UserDirectoryService.class);
+    when(directory.getUser(any()))
+        .thenAnswer(invocation -> Optional
+            .of(new UserDetailsImpl(invocation.getArgument(0), null, null, null, List.of())));
     return new NotificationPoller(
-        mongoTemplate, userTasks, outbox, List.of(medium), mock(
-            UserDirectoryService.class), new GroupHierarchyService(), 3, Duration.ofHours(48), Duration.ofDays(90));
+        mongoTemplate, userTasks, outbox, List.of(medium), directory, new GroupHierarchyService(), 3, Duration
+            .ofHours(48), Duration.ofDays(90));
 
   }
 

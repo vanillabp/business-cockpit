@@ -32,6 +32,7 @@ No start shows you the way for these.
 - Your `UserDirectoryService` is asked [on every request](#the-groups-of-a-user-come-from-the-directory-not-from-the-login-token), so let it cache.
 - An OpenID Connect login of your own needs the [post processor of the login filter](#the-runnable-jar-logs-a-person-in-at-the-simulator), or no cookie `bc` is written.
 - A report [no longer changes who sees a user task](#a-report-no-longer-changes-who-sees-a-user-task).
+- A module behind the proxy gets [no `X-Forwarded-*` headers](#a-module-behind-the-proxy-gets-no-forwarded-headers-until-you-trust-a-proxy) until you trust your ingress.
 - With `by-application`, a report [without an initiator](#every-report-names-an-initiator-and-one-new-key-says-who-answers-it) fails together with the engine's work.
 - A module [renders its templates](#a-workflow-module-keeps-its-templates-in-its-own-directory) from `<moduleId>/business-cockpit-templates` now.
 - A group hierarchy bean publishes an [event after each change](#group-hierarchy-bean-name-becomes-a-bean).
@@ -211,6 +212,29 @@ If your application publishes a `GuiEvent` of its own, the constructor changed. 
 first value is the name of the event in the stream, for example `UserTask`. The cockpit decides who
 gets an event of the kinds `UserTask` and `Workflow` by the id, with the visibility of the lists.
 An event of another kind, and an event without an id, reaches every stream.
+
+### A module behind the proxy gets no forwarded headers until you trust a proxy
+
+No start shows you this.
+
+The proxy of 0.4.x added `X-Forwarded-*` headers to every request it sent on to a workflow module
+under `/wm/<id>/`, among them `X-Forwarded-Prefix: /wm/<id>`. The proxy of 1.0 runs on Spring MVC.
+It removes these headers as long as no proxy is trusted, and the cockpit trusts none by default. The
+forwarding itself works as before. Two kinds of module break without a word:
+
+- A module which reads its own id from `X-Forwarded-Prefix` no longer finds it.
+- A module which builds links or redirects with `server.forward-headers-strategy` points to its own
+  path instead of `/wm/<id>/`.
+
+If none of your modules reads these headers, nothing changes for you. The modules and blueprints of
+VanillaBP do not read them. Otherwise set
+`spring.cloud.gateway.server.webmvc.trusted-proxies` in your application to a pattern of the
+addresses of your ingress, for example `10\.0\.0\.5|10\.0\.0\.6`. Do not set it to `.*`: then
+every client which reaches the cockpit directly can put the prefix of another module in front of
+the real one. A module should know its id from its own configuration and not take it from a header.
+The wiki page
+[Connecting a workflow module](https://github.com/vanillabp/business-cockpit/wiki/Connecting-a-workflow-module#the-headers-a-module-gets-from-the-proxy)
+shows what a module receives with each value, and why.
 
 ## Up to 1.0.0
 

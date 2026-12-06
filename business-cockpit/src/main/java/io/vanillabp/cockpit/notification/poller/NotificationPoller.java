@@ -43,7 +43,10 @@ import io.vanillabp.cockpit.workflowmodules.GroupHierarchyService;
  * therefore claims an entry before it sends it, and only one node gets the claim. A stored
  * {@link NotificationOutboxEntry}, with its unique index, makes the enqueue idempotent and has the
  * delivery retried until it is sent. That happens per recipient, as long as the medium says which
- * recipients it failed to reach ({@link NotificationDeliveryException}). The poller is registered
+ * recipients it failed to reach ({@link NotificationDeliveryException}). Right before a bulk is
+ * sent, each of its entries is checked again against the task and the recipient as they are then.
+ * An entry which no longer fits is dropped: it keeps {@code sentAt} empty and records when and why
+ * in {@code droppedAt} and {@code droppedBecause}. The poller is registered
  * only where at least one {@link NotificationService} bean exists, so an installation which does
  * not notify anybody behaves exactly as it did.
  */
@@ -60,6 +63,9 @@ public class NotificationPoller {
    * sent lets a second node send it again.
    */
   private static final Duration CLAIM_TTL = Duration.ofMinutes(10);
+
+  /** Why the entries of a task which no longer exists are dropped. */
+  static final String TASK_IS_GONE = "the task no longer exists";
 
   /** The field of the user document the planning reads. */
   private static final String NOTIFICATION_CONFIGURATION = "notificationConfiguration";
@@ -166,12 +172,15 @@ public class NotificationPoller {
   void runCleanup() {
 
     final var threshold = OffsetDateTime.now().minus(cleanupSentOlderThan);
-    // sentAt is only set on successful delivery; a date comparison never matches pending (null)
-    // entries, so this removes exactly the sent entries older than the retention threshold
-    final var query = Query.query(Criteria.where("sentAt").lt(threshold));
+    // sentAt is set on successful delivery and droppedAt when an entry was dropped. A date
+    // comparison never matches a pending entry, where both are missing, so this removes exactly
+    // the entries which are done and older than the retention threshold
+    final var query = Query.query(new Criteria().orOperator(
+        Criteria.where("sentAt").lt(threshold),
+        Criteria.where("droppedAt").lt(threshold)));
     final var deleted = mongoTemplate.remove(query, NotificationOutboxEntry.class);
     if (deleted.getDeletedCount() > 0) {
-      logger.info("Cleaned up {} sent notification outbox entries older than {}",
+      logger.info("Cleaned up {} sent or dropped notification outbox entries older than {}",
           deleted.getDeletedCount(), cleanupSentOlderThan);
     }
 
@@ -337,7 +346,7 @@ public class NotificationPoller {
       final OffsetDateTime now) {
 
     final var pending = outboxRepository
-        .findBySentAtIsNullAndAttemptsLessThanOrderByCreatedAtAsc(maxDeliveryAttempts);
+        .findBySentAtIsNullAndDroppedAtIsNullAndAttemptsLessThanOrderByCreatedAtAsc(maxDeliveryAttempts);
     if (pending.isEmpty()) {
       return;
     }
@@ -351,8 +360,18 @@ public class NotificationPoller {
         .collect(Collectors.groupingBy(e -> new BulkKey(
             e.getMedium(), e.getUserTaskId(), e.getNotificationType(), e.isForced())));
 
+    // the recipients as they are now, and not as they were when the notifications were planned
+    final RecipientDirectory directory;
+    try {
+      directory = buildDirectory(now);
+    } catch (RuntimeException e) {
+      // without the recipients nothing can be checked. The entries wait as they are, and no
+      // attempt is counted, because no delivery was tried
+      logger.warn("Sending no notifications in this cycle: the recipients cannot be read", e);
+      return;
+    }
     for (final var bulk : bulks.entrySet()) {
-      sendBulk(bulk.getKey(), bulk.getValue(), serviceByType, now);
+      sendBulk(bulk.getKey(), bulk.getValue(), serviceByType, directory, now);
     }
 
   }
@@ -361,16 +380,17 @@ public class NotificationPoller {
       final BulkKey key,
       final List<NotificationOutboxEntry> pending,
       final Map<String, NotificationService> serviceByType,
+      final RecipientDirectory directory,
       final OffsetDateTime now) {
 
-    final var entries = claim(pending, OffsetDateTime.now());
-    if (entries.isEmpty()) {
+    final var claimed = claim(pending, OffsetDateTime.now());
+    if (claimed.isEmpty()) {
       return; // another node sends them
     }
 
     final var service = serviceByType.get(key.medium());
     if (service == null) {
-      recordFailure(entries, key, "no NotificationService for medium '"
+      recordFailure(claimed, key, "no NotificationService for medium '"
           + key.medium()
           + "'", null);
       return;
@@ -379,7 +399,32 @@ public class NotificationPoller {
     final var task = userTaskRepository.findById(key.userTaskId()).orElse(null);
     if (task == null) {
       // the task is gone, so these entries are dropped and not retried forever
-      markSent(entries, now);
+      claimed.forEach(entry -> drop(entry, TASK_IS_GONE, now));
+      outboxRepository.saveAll(claimed);
+      return;
+    }
+
+    // a notification waits in the outbox for a while, and the task or the recipient may have
+    // changed since it was planned. One which no longer fits is dropped like the ones of a task
+    // which is gone: it is neither sent nor retried, and the entry says when and why
+    final var caseProcess = CaseProcess.of(mongoTemplate, List.of(task)).apply(task);
+    final var entries = new ArrayList<NotificationOutboxEntry>();
+    final var dropped = new ArrayList<NotificationOutboxEntry>();
+    for (final var entry : claimed) {
+      final var reason = scanner.whyNoLongerDue(
+          task, caseProcess, key.notificationType(), key.medium(), entry.getRecipientUserId(), directory);
+      if (reason.isPresent()) {
+        logger.debug("Dropping notification {} for '{}': {}", key, entry.getRecipientUserId(), reason.get());
+        drop(entry, reason.get(), now);
+        dropped.add(entry);
+      } else {
+        entries.add(entry);
+      }
+    }
+    if (!dropped.isEmpty()) {
+      outboxRepository.saveAll(dropped);
+    }
+    if (entries.isEmpty()) {
       return;
     }
 
@@ -436,6 +481,7 @@ public class NotificationPoller {
       final var query = Query.query(new Criteria().andOperator(
           Criteria.where("_id").is(entry.getId()),
           Criteria.where("sentAt").is(null),
+          Criteria.where("droppedAt").is(null),
           new Criteria().orOperator(
               Criteria.where("claimedUntil").is(null),
               Criteria.where("claimedUntil").lt(now))));
@@ -499,6 +545,17 @@ public class NotificationPoller {
       giveBackTheClaim(e);
     });
     outboxRepository.saveAll(entries);
+
+  }
+
+  private static void drop(
+      final NotificationOutboxEntry entry,
+      final String reason,
+      final OffsetDateTime now) {
+
+    entry.setDroppedAt(now);
+    entry.setDroppedBecause(reason);
+    giveBackTheClaim(entry);
 
   }
 

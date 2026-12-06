@@ -686,7 +686,8 @@ components:
             two things. Search and sorting find such a key only by its stored form, like
             'details.order~id' for the replacement '~'. And a key which holds the replacement
             already comes back with a dot in its place. A whole number beyond the range of a
-            64-bit integer cannot be stored either, and such a report is answered with 422 as well.
+            64-bit integer is stored as a decimal of up to 34 digits. One which needs more digits
+            cannot be stored, and such a report is answered with 422 as well.
             A decimal number is stored as a double.
           additionalProperties: true
           example: '{ "customer": "passanger A" }'
@@ -851,7 +852,8 @@ components:
             two things. Search and sorting find such a key only by its stored form, like
             'details.order~id' for the replacement '~'. And a key which holds the replacement
             already comes back with a dot in its place. A whole number beyond the range of a
-            64-bit integer cannot be stored either, and such a report is answered with 422 as well.
+            64-bit integer is stored as a decimal of up to 34 digits. One which needs more digits
+            cannot be stored, and such a report is answered with 422 as well.
             A decimal number is stored as a double.
           additionalProperties: true
           example: '{ "ride-request": "4711" }'

@@ -111,7 +111,10 @@ public class BpmsApiV1_1Controller implements BpmsApi {
       throw new IllegalArgumentException("Event cannot be null!");
     }
 
-    taskService.cancelTask(userTaskId, userTask -> mapper.ontoModel(userTask, event));
+    taskService.cancelTask(userTaskId, userTask -> {
+      mapper.ontoModel(userTask, event);
+      startsWhereTheEndCreatesIt(userTask, event.getCreatedAt(), event.getTimestamp());
+    });
 
     return ResponseEntity.ok().build();
 
@@ -135,7 +138,10 @@ public class BpmsApiV1_1Controller implements BpmsApi {
       throw new IllegalArgumentException("Event cannot be null!");
     }
 
-    taskService.completeTask(userTaskId, userTask -> mapper.ontoModel(userTask, event));
+    taskService.completeTask(userTaskId, userTask -> {
+      mapper.ontoModel(userTask, event);
+      startsWhereTheEndCreatesIt(userTask, event.getCreatedAt(), event.getTimestamp());
+    });
 
     return ResponseEntity.ok().build();
 
@@ -330,6 +336,21 @@ public class BpmsApiV1_1Controller implements BpmsApi {
     log.info("Received WorkflowActivatedEvent v1.1: {}", event);
     workflowService.changeSuspension(workflowId, null, event.getInitiator());
     return ResponseEntity.ok().build();
+
+  }
+
+  /**
+   * Gives a user task which an end creates its start, the way the cockpit does: the start the end
+   * reports, or else the time of the end. A stored task keeps its start.
+   */
+  private static void startsWhereTheEndCreatesIt(
+      final io.vanillabp.cockpit.devshell.simulator.businesscockpit.model.UserTask userTask,
+      final java.time.OffsetDateTime reportedStart,
+      final java.time.OffsetDateTime endedAt) {
+
+    if (userTask.getCreatedAt() == null) {
+      userTask.setCreatedAt(reportedStart != null ? reportedStart : endedAt);
+    }
 
   }
 

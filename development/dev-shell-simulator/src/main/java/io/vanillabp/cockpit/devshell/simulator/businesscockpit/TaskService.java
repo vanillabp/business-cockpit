@@ -264,12 +264,14 @@ public class TaskService {
   }
 
   /**
-   * Updates a user task which is stored already.
+   * Lays an update report onto the stored user task. Like the cockpit, the simulator creates a user
+   * task it does not hold from the report. The creation may still be on its way, or the simulator
+   * was started after the task was created. The report says everything the creation would have
+   * said, and the task starts at the time of the report.
    *
-   * @param userTaskId The ID of the UserTask to update.
-   * @param mapOnto      Mapper.
-   * @throws IllegalArgumentException If the task ID is null.
-   * @throws IllegalStateException    If the task does not exist.
+   * @param userTaskId The id of the user task
+   * @param mapOnto Lays the report onto the stored user task, or onto an empty one
+   * @throws IllegalArgumentException If the task id is null
    */
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public void updateTask(
@@ -280,31 +282,40 @@ public class TaskService {
       throw new IllegalArgumentException("UserTask ID or event cannot be null!");
     }
 
-    layOntoTheStoredTask(userTaskId, mapOnto);
+    layOntoTheStoredTaskOrANewOne(userTaskId, mapOnto);
 
   }
 
-  private void layOntoTheStoredTask(
+  private void layOntoTheStoredTaskOrANewOne(
       final String userTaskId,
       final Consumer<UserTask> mapOnto) {
 
     changes.runAndRepeatOnConflict(() -> {
-      final var userTaskFound = userTasks
+      final var userTask = userTasks
           .findById(userTaskId)
-          .orElseThrow(() -> new IllegalStateException("User task with ID "
-              + userTaskId
-              + " not found"));
-      mapOnto.accept(userTaskFound);
-      return userTasks.saveAndFlush(userTaskFound);
+          .orElseGet(() -> {
+            final var unknown = new UserTask();
+            unknown.setId(userTaskId);
+            return unknown;
+          });
+      mapOnto.accept(userTask);
+      if (userTask.getCreatedAt() == null) {
+        // a task created by this report starts with it, unless the report says otherwise
+        userTask.setCreatedAt(userTask.getUpdatedAt());
+      }
+      return userTasks.saveAndFlush(userTask);
     });
 
   }
 
   /**
-   * Method that gets called when the user task is to be completed. The Main Purpose is to set the end date.
+   * Lays a completion report onto the stored user task, which ends it. Like the cockpit, the
+   * simulator creates a user task it does not hold from the report, as an ended task. Otherwise a
+   * creation which arrives after the end would show the task as open for good.
    *
-   * @param userTaskId The ID of the UserTask to be completed.
-   * @param mapOnto      Mapper.
+   * @param userTaskId The id of the user task
+   * @param mapOnto Lays the report onto the stored user task, or onto an empty one
+   * @throws IllegalArgumentException If the task id is null
    */
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public void completeTask(
@@ -315,15 +326,18 @@ public class TaskService {
       throw new IllegalArgumentException("UserTask ID or event cannot be null!");
     }
 
-    layOntoTheStoredTask(userTaskId, mapOnto);
+    layOntoTheStoredTaskOrANewOne(userTaskId, mapOnto);
 
   }
 
   /**
-   * Method that gets called when the user task is to be cancelled. The Main Purpose is to set the end date.
+   * Lays a cancellation report onto the stored user task, which ends it. A user task the simulator
+   * does not hold is created from the report, as an ended task, the same way
+   * {@link #completeTask(String, Consumer)} does it.
    *
-   * @param userTaskId The ID of the UserTask to be completed.
-   * @param mapOnto      Mapper.
+   * @param userTaskId The id of the user task
+   * @param mapOnto Lays the report onto the stored user task, or onto an empty one
+   * @throws IllegalArgumentException If the task id is null
    */
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public void cancelTask(
@@ -334,14 +348,7 @@ public class TaskService {
       throw new IllegalArgumentException("UserTask ID cannot be null!");
     }
 
-    changes.runAndRepeatOnConflict(() -> {
-      final var userTaskFound = userTasks.findById(userTaskId);
-      userTaskFound.ifPresent(userTask -> {
-        mapOnto.accept(userTask);
-        userTasks.saveAndFlush(userTask);
-      });
-      return userTaskFound;
-    });
+    layOntoTheStoredTaskOrANewOne(userTaskId, mapOnto);
 
   }
 
@@ -377,8 +384,9 @@ public class TaskService {
 
   /**
    * Marks a user task as suspended, or removes the mark. A user task the simulator does not hold stays
-   * unknown, like in the cockpit. An ended one takes the report as well, because only the reports
-   * of a suspension and an activation change the mark.
+   * unknown, like in the cockpit: the report names nothing but a moment and a person, so it cannot
+   * create the task. The creation brings the task. An ended one takes the report as well, because
+   * only the reports of a suspension and an activation change the mark.
    *
    * @param userTaskId The id
    * @param suspendedAt When the process instance was suspended, or {@code null} where it was

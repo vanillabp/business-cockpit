@@ -19,23 +19,28 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
 import io.vanillabp.cockpit.notification.NotificationDeliveryException;
 import io.vanillabp.cockpit.notification.NotificationService;
 import io.vanillabp.cockpit.notification.NotificationType;
+import io.vanillabp.cockpit.notification.model.NotificationConfiguration;
 import io.vanillabp.cockpit.notification.model.NotificationOutboxEntry;
 import io.vanillabp.cockpit.notification.model.NotificationOutboxRepository;
+import io.vanillabp.cockpit.support.security.usercontext.UserDetailsImpl;
 import io.vanillabp.cockpit.support.security.usercontext.UserDirectoryService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskRepository;
+import io.vanillabp.cockpit.users.model.User;
 import io.vanillabp.cockpit.workflowmodules.GroupHierarchyService;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
@@ -75,9 +80,28 @@ class NotificationPollerDeliveryTest {
     when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
         eq(NotificationOutboxEntry.class))).thenAnswer(invocation -> claimable.poll());
 
+    // u1 and u2 are recipients who switched mails on. The poller checks that again before it
+    // sends, so they have to be known to MongoDB and to the user directory
+    final var directory = mock(UserDirectoryService.class);
+    final var users = new ArrayList<Document>();
+    for (final var userId : List.of("u1", "u2")) {
+      users.add(new Document("_id", userId));
+      when(directory.getUser(userId))
+          .thenReturn(java.util.Optional.of(new UserDetailsImpl(userId, null, null, null, List.of())));
+    }
+    when(mongoTemplate.find(any(Query.class), eq(Document.class), eq(User.COLLECTION_NAME))).thenReturn(users);
+    final var converter = mock(MongoConverter.class);
+    when(mongoTemplate.getConverter()).thenReturn(converter);
+    when(converter.read(eq(User.class), any(Document.class))).thenAnswer(invocation -> {
+      final var user = new User();
+      user.setId(invocation.<Document>getArgument(1).getString("_id"));
+      user.setNotificationConfiguration(new NotificationConfiguration(Map.of(EMAIL, true), Map.of()));
+      return user;
+    });
+
     poller = new NotificationPoller(
         mongoTemplate, userTasks, outbox, List
-            .of(service), mock(UserDirectoryService.class), new GroupHierarchyService(), 120, Duration
+            .of(service), directory, new GroupHierarchyService(), 120, Duration
                 .ofHours(48), Duration.ofDays(90));
   }
 
@@ -94,7 +118,7 @@ class NotificationPollerDeliveryTest {
 
   private void pending(
       final NotificationOutboxEntry... entries) {
-    when(outbox.findBySentAtIsNullAndAttemptsLessThanOrderByCreatedAtAsc(120))
+    when(outbox.findBySentAtIsNullAndDroppedAtIsNullAndAttemptsLessThanOrderByCreatedAtAsc(120))
         .thenReturn(List.of(entries));
     claimable.addAll(List.of(entries));
   }

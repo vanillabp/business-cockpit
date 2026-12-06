@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -190,11 +191,12 @@ class OneUserDocumentWhichCannotBeReadStopsNoNotificationTest {
   }
 
   /**
-   * What waits in the outbox was planned in an earlier cycle. It is sent even when planning the
-   * changes of this cycle fails, here because the user directory cannot be reached.
+   * What waits in the outbox was planned in an earlier cycle, and it is checked against the
+   * recipients again before it is sent. While the user directory cannot be reached, nothing can be
+   * checked. The notification waits, without a failed attempt, and the next cycle sends it.
    */
   @Test
-  void theOutboxIsSentEvenWhenPlanningFails() {
+  void theOutboxWaitsWhileTheDirectoryCannotBeReached() {
 
     final var waiting = new NotificationOutboxEntry();
     waiting.setUserTaskId("task-1");
@@ -203,9 +205,23 @@ class OneUserDocumentWhichCannotBeReadStopsNoNotificationTest {
     waiting.setRecipientUserId("alice");
     waiting.setCreatedAt(cursor);
     outbox.insert(waiting);
+    final var reachable = directory.getUser("alice");
     when(directory.getUser(any())).thenThrow(new IllegalStateException("the directory cannot be reached"));
 
     poller.runCycle();
+
+    verify(email, never()).sendNotification(any(), any());
+    assertThat(outbox.findAll())
+        .singleElement()
+        .satisfies(entry -> {
+          assertThat(entry.getSentAt()).isNull();
+          assertThat(entry.getAttempts()).isZero();
+        });
+
+    org.mockito.Mockito.reset(directory);
+    when(directory.getUser(any())).thenReturn(reachable);
+
+    poller.drainOutbox(OffsetDateTime.now());
 
     verify(email).sendNotification(eq(List.of("alice")), any());
 
