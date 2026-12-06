@@ -27,6 +27,7 @@ class EachConverterIsNamedForItsDirectionTest {
 
   private static final List<Class<?>> WRITING = List.of(
       BigDecimalWriteConverter.class,
+      BigIntegerWriteConverter.class,
       OffsetDateTimeWriteConverter.class);
 
   @Test

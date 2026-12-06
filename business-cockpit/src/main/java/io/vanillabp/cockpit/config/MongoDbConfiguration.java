@@ -21,6 +21,7 @@ import io.vanillabp.cockpit.config.startup.WriteConcernCheck;
 import io.vanillabp.cockpit.mongo.MongoDbProperties;
 import io.vanillabp.cockpit.mongo.converters.BigDecimalReadConverter;
 import io.vanillabp.cockpit.mongo.converters.BigDecimalWriteConverter;
+import io.vanillabp.cockpit.mongo.converters.BigIntegerWriteConverter;
 import io.vanillabp.cockpit.mongo.converters.OffsetDateTimeReadConverter;
 import io.vanillabp.cockpit.mongo.converters.OffsetDateTimeWriteConverter;
 
@@ -63,7 +64,7 @@ public class MongoDbConfiguration {
 
   /**
    * Reads and writes an OffsetDateTime the way MongoDB stores a date, and a BigDecimal the way
-   * MongoDB stores a decimal number.
+   * MongoDB stores a decimal number. A BigInteger is written as a decimal number as well.
    *
    * @return The conversions
    */
@@ -74,7 +75,8 @@ public class MongoDbConfiguration {
         new OffsetDateTimeReadConverter(),
         new OffsetDateTimeWriteConverter(),
         new BigDecimalReadConverter(),
-        new BigDecimalWriteConverter());
+        new BigDecimalWriteConverter(),
+        new BigIntegerWriteConverter());
 
     return new MongoCustomConversions(converters);
 

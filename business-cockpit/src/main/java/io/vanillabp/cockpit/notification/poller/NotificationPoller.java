@@ -43,7 +43,9 @@ import io.vanillabp.cockpit.workflowmodules.GroupHierarchyService;
  * therefore claims an entry before it sends it, and only one node gets the claim. A stored
  * {@link NotificationOutboxEntry}, with its unique index, makes the enqueue idempotent and has the
  * delivery retried until it is sent. That happens per recipient, as long as the medium says which
- * recipients it failed to reach ({@link NotificationDeliveryException}). The poller is registered
+ * recipients it failed to reach ({@link NotificationDeliveryException}). Right before a bulk is
+ * sent, each of its entries is checked again against the task and the recipient as they are then,
+ * and an entry which no longer fits is dropped. The poller is registered
  * only where at least one {@link NotificationService} bean exists, so an installation which does
  * not notify anybody behaves exactly as it did.
  */
@@ -351,8 +353,18 @@ public class NotificationPoller {
         .collect(Collectors.groupingBy(e -> new BulkKey(
             e.getMedium(), e.getUserTaskId(), e.getNotificationType(), e.isForced())));
 
+    // the recipients as they are now, and not as they were when the notifications were planned
+    final RecipientDirectory directory;
+    try {
+      directory = buildDirectory(now);
+    } catch (RuntimeException e) {
+      // without the recipients nothing can be checked. The entries wait as they are, and no
+      // attempt is counted, because no delivery was tried
+      logger.warn("Sending no notifications in this cycle: the recipients cannot be read", e);
+      return;
+    }
     for (final var bulk : bulks.entrySet()) {
-      sendBulk(bulk.getKey(), bulk.getValue(), serviceByType, now);
+      sendBulk(bulk.getKey(), bulk.getValue(), serviceByType, directory, now);
     }
 
   }
@@ -361,16 +373,17 @@ public class NotificationPoller {
       final BulkKey key,
       final List<NotificationOutboxEntry> pending,
       final Map<String, NotificationService> serviceByType,
+      final RecipientDirectory directory,
       final OffsetDateTime now) {
 
-    final var entries = claim(pending, OffsetDateTime.now());
-    if (entries.isEmpty()) {
+    final var claimed = claim(pending, OffsetDateTime.now());
+    if (claimed.isEmpty()) {
       return; // another node sends them
     }
 
     final var service = serviceByType.get(key.medium());
     if (service == null) {
-      recordFailure(entries, key, "no NotificationService for medium '"
+      recordFailure(claimed, key, "no NotificationService for medium '"
           + key.medium()
           + "'", null);
       return;
@@ -379,7 +392,30 @@ public class NotificationPoller {
     final var task = userTaskRepository.findById(key.userTaskId()).orElse(null);
     if (task == null) {
       // the task is gone, so these entries are dropped and not retried forever
-      markSent(entries, now);
+      markSent(claimed, now);
+      return;
+    }
+
+    // a notification waits in the outbox for a while, and the task or the recipient may have
+    // changed since it was planned. One which no longer fits is dropped like the ones of a task
+    // which is gone: marked as sent, so it is neither sent nor retried
+    final var caseProcess = CaseProcess.of(mongoTemplate, List.of(task)).apply(task);
+    final var entries = new ArrayList<NotificationOutboxEntry>();
+    final var noLongerDue = new ArrayList<NotificationOutboxEntry>();
+    for (final var entry : claimed) {
+      if (scanner.isStillDue(task, caseProcess, key.notificationType(), key.medium(), entry.getRecipientUserId(),
+          directory)) {
+        entries.add(entry);
+      } else {
+        noLongerDue.add(entry);
+      }
+    }
+    if (!noLongerDue.isEmpty()) {
+      logger.debug("Dropping notification bulk {} for {}, because it no longer fits the task or the recipient",
+          key, noLongerDue.stream().map(NotificationOutboxEntry::getRecipientUserId).toList());
+      markSent(noLongerDue, now);
+    }
+    if (entries.isEmpty()) {
       return;
     }
 

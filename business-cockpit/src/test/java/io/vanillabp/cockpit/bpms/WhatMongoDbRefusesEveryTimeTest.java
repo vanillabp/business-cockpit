@@ -6,13 +6,11 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import org.bson.BsonMaximumSizeExceededException;
 import org.bson.Document;
-import org.bson.codecs.configuration.CodecConfigurationException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -28,7 +26,6 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 import org.springframework.data.mongodb.core.convert.DefaultDbRefResolver;
 import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
-import org.springframework.data.mongodb.core.convert.MongoCustomConversions;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 import org.springframework.data.mongodb.core.validation.Validator;
@@ -40,12 +37,9 @@ import org.testcontainers.mongodb.MongoDBContainer;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 
+import io.vanillabp.cockpit.config.MongoDbConfiguration;
 import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
 import io.vanillabp.cockpit.config.startup.MapKeyDotReplacement;
-import io.vanillabp.cockpit.mongo.converters.BigDecimalReadConverter;
-import io.vanillabp.cockpit.mongo.converters.BigDecimalWriteConverter;
-import io.vanillabp.cockpit.mongo.converters.OffsetDateTimeReadConverter;
-import io.vanillabp.cockpit.mongo.converters.OffsetDateTimeWriteConverter;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskRepository;
@@ -116,11 +110,8 @@ class WhatMongoDbRefusesEveryTimeTest {
 
     final var factory = new SimpleMongoClientDatabaseFactory(mongoClient, "cockpit-"
         + UUID.randomUUID());
-    final var conversions = new MongoCustomConversions(List.of(
-        new OffsetDateTimeReadConverter(),
-        new OffsetDateTimeWriteConverter(),
-        new BigDecimalReadConverter(),
-        new BigDecimalWriteConverter()));
+    // the conversions the cockpit registers, so that a converter which is missing there fails here
+    final var conversions = new MongoDbConfiguration().customConversions();
     final var mappingContext = new MongoMappingContext();
     mappingContext.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
     mappingContext.afterPropertiesSet();
@@ -258,7 +249,7 @@ class WhatMongoDbRefusesEveryTimeTest {
     assertThat(outcome.failsEveryTime()).isTrue();
     assertThat(outcome.reason())
         .isEqualTo("The user task 'task-1' cannot be stored: it holds a value which MongoDB cannot store, "
-            + "like a decimal number with more than 34 digits or a whole number beyond the range of a long.")
+            + "like a number with more than 34 digits.")
         .as("the reason never repeats a value of the report")
         .doesNotContain("1000000000000000055511151231257827021181583404541015625");
 
@@ -287,14 +278,14 @@ class WhatMongoDbRefusesEveryTimeTest {
   /**
    * What a report over REST carries: Jackson reads a decimal number of the JSON body as a double,
    * which MongoDB stores rounded, and a whole number beyond the range of a long as a
-   * {@link BigInteger}. The driver of MongoDB cannot store a {@code BigInteger}, so such a report
-   * fails every time.
+   * {@link BigInteger}. The cockpit stores a {@code BigInteger} as a {@code Decimal128}, which keeps
+   * 34 digits, and reads it back as a decimal number without fraction digits.
    */
   @Test
-  void aWholeNumberOfAJsonBodyBeyondTheRangeOfALongFailsEveryTime() {
+  void aWholeNumberOfAJsonBodyWith34DigitsIsStored() {
 
-    final var mongoTemplate = cockpitLikeTemplate();
-    final var service = serviceOn(mongoTemplate);
+    final var service = serviceOn(cockpitLikeTemplate());
+    final var digits = "9".repeat(34);
     final Map<String, Object> decimal = JsonMapper
         .builder()
         .build()
@@ -302,7 +293,9 @@ class WhatMongoDbRefusesEveryTimeTest {
     final Map<String, Object> whole = JsonMapper
         .builder()
         .build()
-        .readValue("{\"amount\": 10000000000000000000000000000000000}", A_JSON_OBJECT);
+        .readValue("{\"amount\": "
+            + digits
+            + "}", A_JSON_OBJECT);
 
     final var decimalOutcome = service.reportCreatedUserTask("task-1", CREATED_AT,
         () -> reportedTask("task-1", decimal));
@@ -311,12 +304,43 @@ class WhatMongoDbRefusesEveryTimeTest {
     assertThat(decimal.get("amount")).isInstanceOf(Double.class);
     assertThat(decimalOutcome.isUpToDate()).isTrue();
     assertThat(whole.get("amount")).isInstanceOf(BigInteger.class);
-    assertThat(wholeOutcome.isUpToDate()).isFalse();
-    assertThat(wholeOutcome.failure())
-        .as("the driver has no codec for a BigInteger, whatever its size")
-        .isInstanceOf(CodecConfigurationException.class);
-    assertThat(wholeOutcome.failsEveryTime()).isTrue();
-    assertThat(wholeOutcome.reason()).doesNotContain("10000000000000000000000000000000000");
+    assertThat(wholeOutcome.isUpToDate()).isTrue();
+    assertThat(service.getUserTask("task-2").getDetails().get("amount")).hasToString(digits);
+
+  }
+
+  /**
+   * A whole number with more digits than a {@code Decimal128} keeps is not rounded. The report is
+   * refused, and it is refused again however often it comes. Zeros at the end do not count, because
+   * the exponent of a {@code Decimal128} takes them without a loss, so the number here ends with a 1.
+   */
+  @Test
+  void aWholeNumberOfAJsonBodyWithMoreThan34DigitsFailsEveryTime() {
+
+    final var service = serviceOn(cockpitLikeTemplate());
+    final var digits = "1"
+        + "0".repeat(33)
+        + "1";
+    final Map<String, Object> whole = JsonMapper
+        .builder()
+        .build()
+        .readValue("{\"amount\": "
+            + digits
+            + "}", A_JSON_OBJECT);
+
+    final var outcome = service.reportCreatedUserTask("task-1", CREATED_AT, () -> reportedTask("task-1", whole));
+
+    assertThat(whole.get("amount")).isInstanceOf(BigInteger.class);
+    assertThat(outcome.isUpToDate()).isFalse();
+    assertThat(outcome.failure())
+        .as("Spring wraps what the converter throws")
+        .isInstanceOf(ConversionFailedException.class)
+        .hasRootCauseInstanceOf(NumberFormatException.class);
+    assertThat(outcome.failsEveryTime()).isTrue();
+    assertThat(outcome.reason())
+        .isEqualTo("The user task 'task-1' cannot be stored: it holds a value which MongoDB cannot store, "
+            + "like a number with more than 34 digits.")
+        .doesNotContain(digits);
 
   }
 

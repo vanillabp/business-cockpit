@@ -139,34 +139,114 @@ public class NotificationScanner {
       final List<PlannedNotification> planned) {
 
     final var personalCandidates = candidateUserIds(task);
-    final var excluded = excludedCandidateUserIds(task);
-    final var assignee = assigneeId(task);
-    final var targetGroups = task.getTargetGroups();
-    // when the workflow module already knows who is to do the work, it names these people. The
-    // rest of the candidate groups still see the task in their task list, but a mail to each of
-    // them would only be noise
-    final var namesItsPeople = personalCandidates
-        .stream()
-        .anyMatch(candidate -> !excluded.contains(candidate));
     for (final var userId : dir.recipientIds()) {
       if (personalCandidates.contains(userId)) {
         continue; // already handled as CANDIDATE_USER
       }
-      if (excluded.contains(userId)) {
-        continue; // excluded candidates do not see the task in their task list
-      }
       if (Objects.equals(userId, task.getInitiator())) {
         continue; // nobody is told about a task they caused, however they see it
       }
-      // the assignee of a task reported as taken over sees it whatever authorities the user
-      // directory reports for them, because only some directories report a personal
-      // 'USER_<id>' authority
-      final var isAssignee = Objects.equals(userId, assignee);
-      final var seesItWithoutBeingNamed = !namesItsPeople && isVisibleTo(task, targetGroups, dir.authoritiesOf(userId));
-      if (isAssignee || seesItWithoutBeingNamed) {
+      if (isToldAboutTheNewTask(task, userId, dir)) {
         planForRecipient(task, caseProcess, userId, NotificationType.CREATED, dir, planned);
       }
     }
+
+  }
+
+  /**
+   * Whether a user hears about a new task: as its assignee, or because they see it and the task
+   * names no people of its own. Excluded candidates never hear about it.
+   */
+  private static boolean isToldAboutTheNewTask(
+      final UserTask task,
+      final String userId,
+      final RecipientDirectory dir) {
+
+    final var excluded = excludedCandidateUserIds(task);
+    if (excluded.contains(userId)) {
+      return false; // excluded candidates do not see the task in their task list
+    }
+    // when the workflow module already knows who is to do the work, it names these people. The
+    // rest of the candidate groups still see the task in their task list, but a mail to each of
+    // them would only be noise
+    final var namesItsPeople = candidateUserIds(task)
+        .stream()
+        .anyMatch(candidate -> !excluded.contains(candidate));
+    // the assignee of a task reported as taken over sees it whatever authorities the user
+    // directory reports for them, because only some directories report a personal
+    // 'USER_<id>' authority
+    final var isAssignee = Objects.equals(userId, assigneeId(task));
+    final var seesItWithoutBeingNamed = !namesItsPeople && isVisibleTo(task, task.getTargetGroups(),
+        dir.authoritiesOf(userId));
+    return isAssignee || seesItWithoutBeingNamed;
+
+  }
+
+  /**
+   * Whether a notification which waits in the outbox still fits the task as it is now. The poller
+   * asks this right before it sends. Between planning and sending the task may have changed, and
+   * so may the user: the recipient may have left, lost the right to see the task, or switched the
+   * medium off. A notification which no longer fits is dropped.
+   * <p>
+   * The rules are the ones of the planning, applied to the task of now. What the planning reads
+   * from the moment of the change is not checked again: whether the change was new since the last
+   * scan, and who caused it.
+   *
+   * @param task             the user task as it is stored now
+   * @param caseProcess      the process of the case the task belongs to
+   * @param notificationType the kind of the notification which waits
+   * @param medium           the medium it waits for
+   * @param recipientUserId  the user it waits for
+   * @param dir              the recipient directory as it is now
+   * @return {@code true} if the notification is still to be sent
+   */
+  public boolean isStillDue(
+      final UserTask task,
+      final CaseProcess caseProcess,
+      final NotificationType notificationType,
+      final String medium,
+      final String recipientUserId,
+      final RecipientDirectory dir) {
+
+    if (!dir.isRecipient(recipientUserId)) {
+      return false;
+    }
+    if (!wantsToBeToldBy(task, caseProcess, recipientUserId, medium, dir)) {
+      return false;
+    }
+    final var stillOpen = task.getEndedAt() == null;
+    return switch (notificationType) {
+      case CREATED -> stillOpen && isToldAboutTheNewTask(task, recipientUserId, dir);
+      case CANDIDATE_USER -> stillOpen && candidateUserIds(task)
+          .contains(recipientUserId) && !excludedCandidateUserIds(task).contains(recipientUserId);
+      case COMPLETED, CANCELED -> Objects.equals(recipientUserId, assigneeId(task));
+    };
+
+  }
+
+  /**
+   * Whether the delivery the task asks for, and else the setting of the user, lets a notification
+   * through this medium. The order is FORCE, then SUPPRESS, then the setting of the user.
+   */
+  private static boolean wantsToBeToldBy(
+      final UserTask task,
+      final CaseProcess caseProcess,
+      final String userId,
+      final String medium,
+      final RecipientDirectory dir) {
+
+    final var delivery = task.getNotificationDelivery(); // null == USER_CONFIG
+    if (delivery == NotificationDelivery.FORCE) {
+      return true;
+    }
+    if (delivery == NotificationDelivery.SUPPRESS) {
+      return false;
+    }
+    return NotificationConfigurationResolver.shouldNotify(
+        dir.configOf(userId),
+        caseProcess.workflowModuleId(),
+        caseProcess.bpmnProcessId(),
+        medium);
 
   }
 
@@ -198,17 +278,9 @@ public class NotificationScanner {
       final RecipientDirectory dir,
       final List<PlannedNotification> planned) {
 
-    final var delivery = task.getNotificationDelivery(); // null == USER_CONFIG
-    if (delivery == NotificationDelivery.SUPPRESS) {
-      return; // force > suppress > user-config
-    }
-    final var forced = delivery == NotificationDelivery.FORCE;
+    final var forced = task.getNotificationDelivery() == NotificationDelivery.FORCE;
     for (final var medium : dir.mediaTypes()) {
-      if (forced || NotificationConfigurationResolver.shouldNotify(
-          dir.configOf(userId),
-          caseProcess.workflowModuleId(),
-          caseProcess.bpmnProcessId(),
-          medium)) {
+      if (wantsToBeToldBy(task, caseProcess, userId, medium, dir)) {
         planned.add(new PlannedNotification(task.getId(), type, medium, userId, forced));
       }
     }
