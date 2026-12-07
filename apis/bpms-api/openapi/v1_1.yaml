@@ -1,6 +1,8 @@
 openapi: 3.0.3
 info:
-  description: Business Cockpit API
+  description: >-
+    Business Cockpit API. A field which names a user takes an id which is missing, empty or blank
+    for nobody, the same as the Kafka transport, where a string cannot be null.
   version: '1.0'
   title: BC-API
 servers:

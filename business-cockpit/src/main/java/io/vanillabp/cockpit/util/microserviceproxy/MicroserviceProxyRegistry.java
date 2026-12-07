@@ -113,6 +113,29 @@ public class MicroserviceProxyRegistry implements RouterFunction<ServerResponse>
 
   }
 
+  /**
+   * Removes the route of a workflow module whose registration was deleted. A module without a route
+   * is left as it is.
+   *
+   * @param id The id of the workflow module
+   */
+  public synchronized void unregisterMicroservice(
+      final String id) {
+
+    if (routes.remove(id) == null) {
+      return;
+    }
+    builtRoutes.remove(id);
+    logger.info("Unregister microservice proxy for workflow module: {}", id);
+
+    currentRoutes.set(builtRoutes
+        .values()
+        .stream()
+        .reduce(RouterFunction::and)
+        .orElse(NO_ROUTES));
+
+  }
+
   private RouterFunction<ServerResponse> buildRoute(
       final String id,
       final String uriAsString) {

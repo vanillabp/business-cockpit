@@ -656,12 +656,8 @@ public class WorkflowlistService {
             visibility,
             endedSince,
             mode,
-            SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds),
+            withFilters(SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds), searchQueries),
             businessIds));
-    final var searchCriteria = filterCriteria(searchQueries);
-    if (searchCriteria != null) {
-      searchCriteria.forEach(query::addCriteria);
-    }
 
     // build index before retrieving data if necessary
     sortIndexes.ensureIndex(orderBySort.indexName(), orderBySort.toBeIndexed());
@@ -711,12 +707,8 @@ public class WorkflowlistService {
             visibility,
             endedSince,
             mode,
-            SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds),
+            withFilters(SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds), searchQueries),
             businessIds));
-    final var searchCriteria = filterCriteria(searchQueries);
-    if (searchCriteria != null) {
-      searchCriteria.forEach(query::addCriteria);
-    }
     return mongoTemplate.count(query, Workflow.class);
 
   }
@@ -812,12 +804,8 @@ public class WorkflowlistService {
             visibility,
             initialTimestamp,
             effectiveMode,
-            SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds),
+            withFilters(SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds), searchQueries),
             businessIds));
-    final var searchCriteria = filterCriteria(searchQueries);
-    if (searchCriteria != null) {
-      searchCriteria.forEach(query::addCriteria);
-    }
     final var numberOfWorkflows = mongoTemplate
         .count(Query.of(query).limit(-1).skip(-1), Workflow.class);
 
@@ -1003,16 +991,19 @@ public class WorkflowlistService {
   }
 
   /**
-   * The conditions of the filters of a list request, after their paths are checked.
+   * The conditions of a list together with the conditions of its filters, after the paths of the
+   * filters are checked. They all go into one {@code andOperator}, see
+   * {@link SearchCriteriaHelper#buildSearchCriteria(Collection)}.
    *
    * @throws io.vanillabp.cockpit.exceptions.BcInvalidRequestException if a path breaks
    *         the rule of {@link ListPaths}
    */
-  private List<? extends CriteriaDefinition> filterCriteria(
+  private List<Criteria> withFilters(
+      final List<Criteria> conditions,
       final Collection<SearchQuery> searchQueries) {
 
     listPaths.checkFilters(searchQueries);
-    return SearchCriteriaHelper.buildSearchCriteria(searchQueries);
+    return SearchCriteriaHelper.withFilters(conditions, searchQueries);
 
   }
 

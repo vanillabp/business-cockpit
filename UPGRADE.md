@@ -28,7 +28,6 @@ No start shows you the way for these.
 
 - Write the [five list controllers](#the-five-list-controllers-are-yours-to-write), or every list stays empty, and the workflow list now shows a user only what is addressed to them.
 - The [jar carries no user interface](#the-cockpit-jar-carries-no-user-interface), so bring your own.
-- An old class name in [`spring.autoconfigure.exclude`](#read-your-springautoconfigureexclude) is ignored, and the migration runs.
 - A bean which [waits for the migration](#a-bean-which-waits-for-the-migration-asks-for-another-type) takes a `ChangesetApplier`.
 - A field `@Autowired Logger` [ends the start](#the-cockpit-no-longer-injects-a-logger) with a message which does not say what to write.
 - Your `UserDirectoryService` is asked [on every request](#the-groups-of-a-user-come-from-the-directory-not-from-the-login-token), so let it cache.
@@ -42,7 +41,7 @@ No start shows you the way for these.
 - The profile `local` of `container` [logs in at the simulator](#the-runnable-jar-logs-a-person-in-at-the-simulator), so start the simulator first.
 - In the data, you may drop a [table of the version 1 Camunda 8 adapter](#a-table-of-the-version-1-camunda-8-adapter-stays-behind), check the guessed [`endReason`](#a-task-and-a-case-say-why-they-ended), and set [`latestChange`](#an-event-of-the-update-stream-names-who-made-the-change) in code which writes the collections directly.
 - The first start builds new indexes, which takes a while on a large database: see [count endpoints](#two-count-endpoints) and [workflow modules](#a-list-can-be-limited-to-workflow-modules).
-- A user interface of your own follows the GUI API: [update stream](#the-update-stream-tells-each-tab-only-what-it-may-see), [`uiUri`](#uiuritype-is-a-string-and-the-address-is-the-user-interfaces-business), [`mode`](#opentasks-is-gone), [ended tasks](#an-ended-user-task-refuses-claim-and-assign), [giving back](#giving-back-somebody-elses-task-answers-400), [suspended tasks](#nobody-can-work-on-a-suspended-task-through-the-gui-api), [literal search](#the-search-takes-the-text-literally) and [suggestions](#the-suggestions-of-a-search-field-are-the-most-frequent-words).
+- A user interface of your own follows the GUI API: [update stream](#the-update-stream-tells-each-tab-only-what-it-may-see), [`uiUri`](#uiuritype-is-a-string-and-the-address-is-the-user-interfaces-business), [`mode`](#opentasks-is-gone), [ended tasks](#an-ended-user-task-refuses-claim-and-assign), [giving back](#giving-back-somebody-elses-task-answers-400), [suspended tasks](#nobody-can-work-on-a-suspended-task-through-the-gui-api), [literal search](#the-search-takes-the-text-literally), [two filters on one path](#two-filters-on-one-path-are-joined-with-or) and [suggestions](#the-suggestions-of-a-search-field-are-the-most-frequent-words).
 
 Every other entry says at its top whether the start or the build tells you, or that nothing has to
 change.
@@ -488,16 +487,21 @@ it, nothing writes it, and dropping it costs no data.
 
 ### Read your `spring.autoconfigure.exclude`
 
+The start tells you this.
+
 The auto-configuration has a new fully qualified name.
 
 |                                   before                                   |                             now                             |
 |----------------------------------------------------------------------------|-------------------------------------------------------------|
 | `io.vanillabp.cockpit.commons.mongo.changesets.ChangesetAutoConfiguration` | `com.phactum.mongodb.changesets.ChangesetAutoConfiguration` |
 
-An application which switched the migration off by the old name switches nothing off any more, and
-it starts anyway. Spring Boot refuses an exclude entry only while the class it names is on the
-class path. The old class is gone, so the entry is read and ignored, and the migration runs in an
-application which had it switched off. Replace the name.
+Spring Boot refuses an exclude entry only while the class it names is on the class path. The old
+class is gone, so Spring Boot reads the entry and ignores it. An application which switched the
+migration off by the old name would run it without a word. So the cockpit ends the start for every
+entry of `spring.autoconfigure.exclude` which starts with `io.vanillabp.cockpit.commons.`. The
+message names the new class, also for the two auto-configurations of the MongoDB package in
+[`commons` is gone](#commons-is-gone-support-and-the-library-module-take-its-classes). Replace the
+name. The other entries are left alone.
 
 ### A changeset bean of your own changes two imports
 
@@ -966,6 +970,22 @@ it gets no result for it any more. Send the plain text instead.
 `SearchQuery.query()` is plain text now. If code of your own builds a regular expression from what
 a user typed, call `SearchCriteriaHelper.literally(...)` the same way.
 
+### Two filters on one path are joined with OR
+
+Nothing to change.
+
+A list request may carry several `searchQueries`. Filters on different paths are joined with AND,
+as before. Filters on the same path are joined with OR now, and so are filters without a path. So
+two filters on `details.name`, one for `Anna` and one for `Bert`, find the entries of Anna and the
+entries of Bert. Before, such a request was answered with `500 Internal Server Error`, in the list,
+in its update and in the count. The suggestions of a search field answered, but took both filters
+at once, so they found nothing. They join the filters the same way as the list now.
+
+A caller of `SearchCriteriaHelper.buildSearchCriteria` gets one criterion per path. Join them with
+the other conditions of the query in one `andOperator`, or pass them to
+`SearchCriteriaHelper.withFilters`. Do not add them to a query one by one: Spring Data refuses a
+second criterion with the same key.
+
 ### The suggestions of a search field are the most frequent words
 
 `OPTIONS /usertask` and `OPTIONS /workflow` answer with the 21 words found most often, the most
@@ -1148,8 +1168,9 @@ A user interface which shows "give back" only for the user's own tasks sees no d
 which offers it for every task reads the task again after a 400, redraws the row and tells the user
 that somebody else holds the task.
 
-The forms of a workflow module answer a task another user claimed with 409, see "A task which is
-not open any more answers 404" above. The two APIs answer different questions. A form refuses an
+The forms of a workflow module answer a task another user claimed with 409, see
+[`support` answers for a user task a workflow module cannot serve](#support-answers-for-a-user-task-a-workflow-module-cannot-serve)
+above. The two APIs answer different questions. A form refuses an
 answer for a task that is not the user's, and that is a conflict of two users. Giving back a task
 that is not yours is a request which cannot work, whatever the state of the task.
 

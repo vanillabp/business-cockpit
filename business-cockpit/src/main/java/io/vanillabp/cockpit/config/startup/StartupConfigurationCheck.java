@@ -167,6 +167,7 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
 
     failOnMissingMandatoryValues(environment);
     failOnARemovedProperty(environment);
+    failOnAnOldAutoConfigurationNameInTheExcludes(environment);
     failOnATimeWhichIsNoIsoDuration(environment);
     failOnAnUnusableMapKeyDotReplacement(environment);
     failOnAnUnusableJwtLifetime(environment);
@@ -234,6 +235,21 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
     final var removedKeys = RemovedProperties.setIn(environment);
     if (!removedKeys.isEmpty()) {
       throw new RemovedPropertyIsSetException(removedKeys);
+    }
+
+  }
+
+  /**
+   * An entry which names a class of the module {@code commons} is meant to switch something off and
+   * now switches nothing off, because Spring Boot ignores a name it cannot find. So it ends the
+   * start like a key the cockpit does not read, and the message names the new class.
+   */
+  private void failOnAnOldAutoConfigurationNameInTheExcludes(
+      final Environment environment) {
+
+    final var oldNames = OldAutoConfigurationNames.excludedIn(environment);
+    if (!oldNames.isEmpty()) {
+      throw new OldAutoConfigurationIsExcludedException(oldNames);
     }
 
   }

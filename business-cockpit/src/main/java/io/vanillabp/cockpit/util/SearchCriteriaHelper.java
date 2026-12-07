@@ -2,17 +2,27 @@ package io.vanillabp.cockpit.util;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 
-import org.bson.Document;
 import org.springframework.data.mongodb.core.query.Criteria;
-import org.springframework.data.mongodb.core.query.CriteriaDefinition;
 import org.springframework.util.StringUtils;
 
 /**
  * Turns the filters of a list request into MongoDB criteria.
  */
 public class SearchCriteriaHelper {
+
+  /**
+   * The field of the full text, which a filter without a path searches together with the note.
+   */
+  private static final String FULL_TEXT = "detailsFulltextSearch";
+
+  /**
+   * Groups the filters without a path. No real path is empty, so a filter with the path
+   * {@value #FULL_TEXT} stays in a group of its own.
+   */
+  private static final String NO_PATH = "";
 
   /**
    * Only static methods, so nobody needs an instance.
@@ -22,25 +32,58 @@ public class SearchCriteriaHelper {
   }
 
   /**
-   * Creates one criterion per filter. The query of a filter is plain text: a field matches if it
+   * Creates one criterion per path. The query of a filter is plain text: a field matches if it
    * contains the text. A filter without a path searches the full text and the note.
+   * <p>
+   * Filters on the same path are joined with OR, and so are the filters without a path. The
+   * criteria of different paths are meant to be joined with AND, together with the rest of the
+   * query. So a caller puts them into one {@code andOperator}, and never adds them to a query one
+   * by one: a query of Spring Data refuses a second criterion with the same key.
    *
    * @param searchQueries The filters, or {@code null}
-   * @return The criteria, an empty list if there are no filters
+   * @return One criterion per path, in the order the paths first turn up. An empty list if there
+   *         are no filters.
    */
-  public static List<? extends CriteriaDefinition> buildSearchCriteria(
+  public static List<Criteria> buildSearchCriteria(
       final Collection<SearchQuery> searchQueries) {
 
     if ((searchQueries == null) || searchQueries.isEmpty()) {
       return List.of();
     }
 
-    final List<CriteriaDefinition> list = new ArrayList<>(searchQueries
-        .stream()
-        .map(SearchCriteriaHelper::criterionOf)
-        .toList());
+    final var filtersByPath = new LinkedHashMap<String, List<Criteria>>();
+    searchQueries.forEach(query -> filtersByPath
+        .computeIfAbsent(StringUtils.hasText(query.path()) ? query.path() : NO_PATH, path -> new ArrayList<>())
+        .add(criterionOf(query)));
 
-    return list;
+    return filtersByPath
+        .values()
+        .stream()
+        .map(filtersOfOnePath -> filtersOfOnePath.size() == 1
+            ? filtersOfOnePath.getFirst()
+            : new Criteria().orOperator(filtersOfOnePath))
+        .toList();
+
+  }
+
+  /**
+   * The conditions of a list together with its filters, see {@link #buildSearchCriteria(Collection)}.
+   *
+   * @param conditions The conditions of the list, which do not depend on the filters, or
+   *        {@code null}
+   * @param searchQueries The filters, or {@code null}
+   * @return All of them in one list, for one {@code andOperator}
+   */
+  public static List<Criteria> withFilters(
+      final List<Criteria> conditions,
+      final Collection<SearchQuery> searchQueries) {
+
+    final var result = new ArrayList<Criteria>();
+    if (conditions != null) {
+      result.addAll(conditions);
+    }
+    result.addAll(buildSearchCriteria(searchQueries));
+    return result;
 
   }
 
@@ -66,16 +109,16 @@ public class SearchCriteriaHelper {
    * A filter with a path matches that path. A filter without one searches the full text: the
    * words the workflow module reported, and the note the users keep about the entry.
    */
-  private static CriteriaDefinition criterionOf(
+  private static Criteria criterionOf(
       final SearchQuery query) {
 
     final var options = query.caseInsensitive() ? "i" : "";
     if (StringUtils.hasText(query.path())) {
       return Criteria.where(query.path()).regex(literally(query.query()), options);
     }
-    return new FullText(new Criteria().orOperator(
-        Criteria.where("detailsFulltextSearch").regex(literally(query.query()), options),
-        Criteria.where(NotesOfTheCockpit.FIELD).regex(literally(query.query()), options)));
+    return new Criteria().orOperator(
+        Criteria.where(FULL_TEXT).regex(literally(query.query()), options),
+        Criteria.where(NotesOfTheCockpit.FIELD).regex(literally(query.query()), options));
 
   }
 
@@ -122,26 +165,6 @@ public class SearchCriteriaHelper {
       return false;
     }
     return !Character.isWhitespace(character) && !Character.isISOControl(character);
-
-  }
-
-  /**
-   * The "or" of the full-text filter. A query refuses a second criterion without a key, and the
-   * visibility of a list is one already. So the "or" carries the key the full-text filter had
-   * before it read the note as well. A second filter without a path is refused the same way as
-   * before.
-   */
-  private record FullText(Criteria or) implements CriteriaDefinition {
-
-    @Override
-    public Document getCriteriaObject() {
-      return or.getCriteriaObject();
-    }
-
-    @Override
-    public String getKey() {
-      return "detailsFulltextSearch";
-    }
 
   }
 

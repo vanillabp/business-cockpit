@@ -31,7 +31,6 @@ import org.springframework.data.mongodb.core.aggregation.ConditionalOperators;
 import org.springframework.data.mongodb.core.messaging.Message;
 import org.springframework.data.mongodb.core.messaging.Subscription;
 import org.springframework.data.mongodb.core.query.Criteria;
-import org.springframework.data.mongodb.core.query.CriteriaDefinition;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.data.support.PageableExecutionUtils;
@@ -1140,16 +1139,12 @@ public class UserTaskService {
 
     // build query
     final var query = new Query();
-    final var searchCriteria = filterCriteria(searchQueries);
     query.addCriteria(
         buildUserTasksCriteria(
             visibility,
             initialTimestamp,
             mode,
-            predefinedCriterias));
-    if (searchCriteria != null) {
-      searchCriteria.forEach(query::addCriteria);
-    }
+            withFilters(predefinedCriterias, searchQueries)));
 
     // build index before retrieving data if necessary
     sortIndexes.ensureIndex(orderBySort.indexName(), orderBySort.toBeIndexed());
@@ -1190,11 +1185,8 @@ public class UserTaskService {
 
     final var query = new Query();
     query.addCriteria(buildUserTasksCriteria(
-        visibility, initialTimestamp, mode, SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds)));
-    final var searchCriteria = filterCriteria(searchQueries);
-    if (searchCriteria != null) {
-      searchCriteria.forEach(query::addCriteria);
-    }
+        visibility, initialTimestamp, mode, withFilters(
+            SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds), searchQueries)));
     return mongoTemplate.count(query, UserTask.class);
 
   }
@@ -1324,11 +1316,7 @@ public class UserTaskService {
             visibility,
             initialTimestamp,
             effectiveMode,
-            SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds)));
-    final var searchCriteria = filterCriteria(searchQueries);
-    if (searchCriteria != null) {
-      searchCriteria.forEach(query::addCriteria);
-    }
+            withFilters(SearchCriteriaHelper.onlyTheWorkflowModules(workflowModuleIds), searchQueries)));
     final var numberOfUserTasks = mongoTemplate
         .count(Query.of(query).limit(-1).skip(-1), UserTask.class);
 
@@ -1906,16 +1894,19 @@ public class UserTaskService {
   }
 
   /**
-   * The conditions of the filters of a list request, after their paths are checked.
+   * The conditions of a list together with the conditions of its filters, after the paths of the
+   * filters are checked. They all go into one {@code andOperator}, see
+   * {@link SearchCriteriaHelper#buildSearchCriteria(Collection)}.
    *
    * @throws io.vanillabp.cockpit.exceptions.BcInvalidRequestException if a path breaks
    *         the rule of {@link ListPaths}
    */
-  private List<? extends CriteriaDefinition> filterCriteria(
+  private List<Criteria> withFilters(
+      final List<Criteria> conditions,
       final Collection<SearchQuery> searchQueries) {
 
     listPaths.checkFilters(searchQueries);
-    return SearchCriteriaHelper.buildSearchCriteria(searchQueries);
+    return SearchCriteriaHelper.withFilters(conditions, searchQueries);
 
   }
 

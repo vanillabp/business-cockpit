@@ -121,7 +121,11 @@ public class OAuthTokens {
       request.header("Proxy-Authorization", proxyAuthorization);
     }
     if (oauth.clientInAuthorizationHeader()) {
-      request.header("Authorization", RestClientSetup.basic(oauth.clientId(), oauth.clientSecret()));
+      // RFC 6749, section 2.3.1: id and secret are form encoded before they are joined. Without
+      // it, a ':' in the id or a '%' in the secret reaches the authorization server as something
+      // else
+      request.header("Authorization", RestClientSetup.basic(
+          formEncoded(oauth.clientId()), formEncoded(oauth.clientSecret())));
     }
     final HttpResponse<byte[]> answer;
     try {
@@ -178,11 +182,18 @@ public class OAuthTokens {
     if (!oauth.clientInAuthorizationHeader()) {
       body
           .append("&client_id=")
-          .append(URLEncoder.encode(oauth.clientId(), StandardCharsets.UTF_8))
+          .append(formEncoded(oauth.clientId()))
           .append("&client_secret=")
-          .append(URLEncoder.encode(oauth.clientSecret(), StandardCharsets.UTF_8));
+          .append(formEncoded(oauth.clientSecret()));
     }
     return body.toString();
+
+  }
+
+  private static String formEncoded(
+      final String value) {
+
+    return value == null ? "" : URLEncoder.encode(value, StandardCharsets.UTF_8);
 
   }
 

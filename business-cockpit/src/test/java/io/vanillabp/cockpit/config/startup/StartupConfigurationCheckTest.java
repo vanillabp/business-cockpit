@@ -882,4 +882,89 @@ class StartupConfigurationCheckTest {
 
   }
 
+
+  /**
+   * An old name of an auto-configuration is meant to switch something off, and Spring Boot ignores
+   * it because the class is gone. So the start stops and names the new class.
+   */
+  @Test
+  void anOldNameInTheExcludesStopsTheStartAndNamesTheNewClass() {
+
+    final var environment = configurationWithout()
+        .withProperty(OldAutoConfigurationNames.EXCLUDE,
+            "org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration, "
+                + "io.vanillabp.cockpit.commons.mongo.changesets.ChangesetAutoConfiguration");
+
+    assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+        .isInstanceOf(OldAutoConfigurationIsExcludedException.class)
+        .hasMessageContaining("'io.vanillabp.cockpit.commons.mongo.changesets.ChangesetAutoConfiguration'")
+        .hasMessageContaining("'com.phactum.mongodb.changesets.ChangesetAutoConfiguration'");
+
+  }
+
+  /**
+   * Every old name is reported in one start. An old name without a new one is reported as gone. The entries which are
+   * not old names are left alone.
+   */
+  @Test
+  void allOldNamesInTheExcludesAreReportedAndTheOthersAreLeftAlone() {
+
+    final var environment = configurationWithout()
+        .withProperty(OldAutoConfigurationNames.EXCLUDE
+            + "[0]",
+            "org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration")
+        .withProperty(OldAutoConfigurationNames.EXCLUDE
+            + "[1]",
+            "io.vanillabp.cockpit.commons.mongo.BusinessCockpitMongoDbAutoConfiguration")
+        .withProperty(OldAutoConfigurationNames.EXCLUDE
+            + "[2]",
+            "io.vanillabp.cockpit.commons.mongo.ChangesetPropertiesAutoConfiguration")
+        .withProperty(OldAutoConfigurationNames.EXCLUDE
+            + "[3]",
+            "io.vanillabp.cockpit.commons.something.Unknown");
+
+    final var failure = catchThrowableOfType(
+        OldAutoConfigurationIsExcludedException.class,
+        () -> check.checkConfigurationOf(environment));
+
+    assertThat(failure.getMessage())
+        .contains("'io.vanillabp.cockpit.mongo.BusinessCockpitMongoDbAutoConfiguration'")
+        .contains("'io.vanillabp.cockpit.mongo.ChangesetPropertiesAutoConfiguration'")
+        .contains("'io.vanillabp.cockpit.commons.something.Unknown': this class is gone")
+        .doesNotContain("KafkaAutoConfiguration");
+
+  }
+
+  @Test
+  void excludesWithoutAnOldNameStartAsBefore() {
+
+    final var environment = configurationWithout()
+        .withProperty(OldAutoConfigurationNames.EXCLUDE,
+            "com.phactum.mongodb.changesets.ChangesetAutoConfiguration,"
+                + "io.vanillabp.cockpit.mongo.BusinessCockpitMongoDbAutoConfiguration");
+
+    assertThatCode(() -> check.checkConfigurationOf(environment)).doesNotThrowAnyException();
+
+  }
+
+  @Test
+  void anOldNameInTheExcludesIsShownAsTheFailureReport() {
+
+    final var environment = configurationWithout()
+        .withProperty(OldAutoConfigurationNames.EXCLUDE,
+            "io.vanillabp.cockpit.commons.mongo.changesets.ChangesetAutoConfiguration");
+    final var failure = catchThrowableOfType(
+        OldAutoConfigurationIsExcludedException.class,
+        () -> check.checkConfigurationOf(environment));
+
+    final var analysis = new OldAutoConfigurationIsExcludedFailureAnalyzer().analyze(failure);
+
+    assertThat(analysis.getDescription())
+        .contains("'com.phactum.mongodb.changesets.ChangesetAutoConfiguration'");
+    assertThat(analysis.getAction())
+        .contains(OldAutoConfigurationNames.EXCLUDE
+            + ": com.phactum.mongodb.changesets.ChangesetAutoConfiguration");
+
+  }
+
 }

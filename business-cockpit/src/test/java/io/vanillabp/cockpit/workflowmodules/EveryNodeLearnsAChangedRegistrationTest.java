@@ -281,6 +281,33 @@ class EveryNodeLearnsAChangedRegistrationTest {
 
   }
 
+  /**
+   * A registration is deleted only by hand. The nodes forget the route and the hierarchy of the
+   * module then, and do not keep them until their next restart.
+   */
+  @Test
+  void aModuleDeletedByHandLosesItsRouteAndItsHierarchyOnEveryNode() {
+
+    final var node = aNode();
+    final var id = aModuleId();
+    final var module = WorkflowModule.withId(id);
+    module.setUri("http://module:8080");
+    module.setGroupHierarchy(List.of(new GroupHierarchy("LEADS", List.of("MEMBERS"))));
+    template().save(module);
+    await()
+        .atMost(ARRIVAL)
+        .untilAsserted(() -> assertThat(isRouted(node, id)).isTrue());
+    assertThat(hierarchyOf(id)).isEqualTo(Map.of("LEADS", List.of("MEMBERS")));
+
+    template().remove(Query.query(Criteria.where("_id").is(id)), WorkflowModule.class);
+
+    await()
+        .atMost(ARRIVAL)
+        .untilAsserted(() -> assertThat(isRouted(node, id)).isFalse());
+    assertThat(hierarchyOf(id)).isNull();
+
+  }
+
   @Test
   void aStoredModuleWhichCannotBeRoutedDoesNotStopTheOthers() {
 
