@@ -720,8 +720,8 @@ class StartupConfigurationCheckTest {
 
     assertThatThrownBy(() -> check.checkConfigurationOf(environment))
         .isInstanceOf(TimeIsNoIsoDurationException.class)
-        .hasMessageContaining(emptyMessageOf("business-cockpit.notification.interval"))
-        .hasMessageContaining(emptyMessageOf("mongodb.use-timeout"));
+        .hasMessageContaining(emptyMessageOf("business-cockpit.notification.interval", "PT1M"))
+        .hasMessageContaining(emptyMessageOf("mongodb.use-timeout", "PT5S"));
 
   }
 
@@ -739,7 +739,9 @@ class StartupConfigurationCheckTest {
 
       assertThatThrownBy(() -> check.checkConfigurationOf(environment))
           .isInstanceOf(JwtLifetimeIsNotUsableException.class)
-          .hasMessageContaining(emptyMessageOf(key));
+          .hasMessageContaining(emptyMessageOf(key, CockpitConfiguration.JWT_EXPIRES_DURATION.equals(key)
+              ? "PT12H"
+              : "P7D"));
     }
 
   }
@@ -781,14 +783,14 @@ class StartupConfigurationCheckTest {
         .contains("");
     assertThatThrownBy(() -> check.checkConfigurationOf(environment))
         .isInstanceOf(TimeIsNoIsoDurationException.class)
-        .hasMessageContaining(emptyMessageOf("business-cockpit.notification.interval"))
-        .hasMessageContaining(emptyMessageOf("mongodb.use-timeout"));
+        .hasMessageContaining(emptyMessageOf("business-cockpit.notification.interval", "PT1M"))
+        .hasMessageContaining(emptyMessageOf("mongodb.use-timeout", "PT5S"));
 
     environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
     properties.forEach(source -> environment.getPropertySources().remove(source.getName()));
     assertThatThrownBy(() -> check.checkConfigurationOf(environment))
         .isInstanceOf(JwtLifetimeIsNotUsableException.class)
-        .hasMessageContaining(emptyMessageOf(CockpitConfiguration.JWT_EXPIRES_DURATION));
+        .hasMessageContaining(emptyMessageOf(CockpitConfiguration.JWT_EXPIRES_DURATION, "PT12H"));
 
   }
 
@@ -832,17 +834,20 @@ class StartupConfigurationCheckTest {
     final var analysis = new TimeIsNoIsoDurationFailureAnalyzer().analyze(failure);
 
     assertThat(analysis.getDescription())
-        .contains(emptyMessageOf("business-cockpit.follow-up.check-rate"));
+        .contains(emptyMessageOf("business-cockpit.follow-up.check-rate", "PT1M"));
     assertThat(analysis.getAction()).contains("leave the key out");
 
   }
 
   private static String emptyMessageOf(
-      final String key) {
+      final String key,
+      final String theDefault) {
 
     return "'"
         + key
-        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default '"
+        + theDefault
+        + "'.";
 
   }
 

@@ -532,11 +532,11 @@ public class BusinessCockpitBootTest {
 
     assertTrue(message.contains(
         "'vanillabp.cockpit.rest.connect-timeout' is empty. Write an ISO-8601 duration such as 'PT5S', "
-            + "or remove the key to keep the default."),
+            + "or remove the key to keep the default 'PT1.5S'."),
         message);
     assertTrue(message.contains(
         "'vanillabp.cockpit.rest.read-timeout' is empty. Write an ISO-8601 duration such as 'PT5S', "
-            + "or remove the key to keep the default."),
+            + "or remove the key to keep the default 'PT10S'."),
         message);
 
   }

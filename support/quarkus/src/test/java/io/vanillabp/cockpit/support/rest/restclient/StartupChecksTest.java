@@ -212,10 +212,10 @@ public class StartupChecksTest {
   public void an_empty_time_stops_the_start() {
 
     assertThat(problemsOf("empty-times"))
-        .contains(emptyMessageOf("empty-times.connect-timeout"))
-        .contains(emptyMessageOf("empty-times.read-timeout"))
-        .contains(emptyMessageOf("empty-times.retry.period"))
-        .contains(emptyMessageOf("empty-times.oauth.renew-before"));
+        .contains(emptyMessageOf("empty-times.connect-timeout", "PT1.5S"))
+        .contains(emptyMessageOf("empty-times.read-timeout", "PT10S"))
+        .contains(emptyMessageOf("empty-times.retry.period", "PT0.1S"))
+        .contains(emptyMessageOf("empty-times.oauth.renew-before", "PT30S"));
 
   }
 
@@ -232,11 +232,14 @@ public class StartupChecksTest {
   }
 
   private static String emptyMessageOf(
-      final String key) {
+      final String key,
+      final String theDefault) {
 
     return "'"
         + key
-        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default '"
+        + theDefault
+        + "'.";
 
   }
 

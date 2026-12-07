@@ -870,7 +870,8 @@ public final class BusinessCockpitConfiguration {
     }
     // a client which waits no time at all reaches nothing, so zero is refused as well
     final var wrong = IsoDuration
-        .whatIsWrongWith(ConfigurationKeys.globalKey(key), value, IsoDuration.Lowest.ONE_MILLISECOND);
+        .whatIsWrongWith(ConfigurationKeys.globalKey(key), value, IsoDuration.Lowest.ONE_MILLISECOND,
+            whenNothingIsConfigured);
     if (wrong.isPresent()) {
       defects.add(wrong.get());
       return whenNothingIsConfigured;

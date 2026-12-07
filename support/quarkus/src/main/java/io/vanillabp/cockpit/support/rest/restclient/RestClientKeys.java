@@ -226,7 +226,7 @@ final class RestClientKeys {
     if (text.isEmpty()) {
       return defaultValue;
     }
-    final var wrong = IsoDuration.whatIsWrongWith(key(name), text.get(), lowest);
+    final var wrong = IsoDuration.whatIsWrongWith(key(name), text.get(), lowest, defaultValue);
     if (wrong.isPresent()) {
       problems.add(wrong.get());
       return defaultValue;

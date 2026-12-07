@@ -270,10 +270,10 @@ end. The defaults stay the same.
 
 An empty value of any of these keys ends the start too, and so do blanks only, on every platform.
 Before, `business-cockpit.notification.interval=` or `vanillabp.cockpit.rest.connect-timeout=`
-started with the default. Remove the key to keep the default:
+started with the default. Remove the key to keep the default, which the message names:
 
 ```
-'business-cockpit.notification.interval' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.
+'business-cockpit.notification.interval' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default 'PT1M'.
 ```
 
 ## Up to 1.0.0

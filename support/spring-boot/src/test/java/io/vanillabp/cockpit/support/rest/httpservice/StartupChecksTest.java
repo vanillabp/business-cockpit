@@ -321,18 +321,21 @@ public class StartupChecksTest {
         "orders.inventory.retry.period=");
 
     assertThat(problems).containsExactlyInAnyOrder(
-        emptyMessageOf("orders.inventory.connect-timeout"),
-        emptyMessageOf("orders.inventory.read-timeout"),
-        emptyMessageOf("orders.inventory.retry.period"));
+        emptyMessageOf("orders.inventory.connect-timeout", "PT1.5S"),
+        emptyMessageOf("orders.inventory.read-timeout", "PT10S"),
+        emptyMessageOf("orders.inventory.retry.period", "PT0.1S"));
 
   }
 
   private static String emptyMessageOf(
-      final String key) {
+      final String key,
+      final String theDefault) {
 
     return "'"
         + key
-        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default '"
+        + theDefault
+        + "'.";
 
   }
 

@@ -125,6 +125,12 @@ public class HttpServiceClientConventions implements RestClientHttpServiceGroupC
 
   private final List<ForwardsTheUsersCookie> cookieForwarders;
 
+  /**
+   * The settings a group gets for what it does not set itself. Its timeouts are the defaults which
+   * the message about an empty timeout names.
+   */
+  private final HttpClientSettings forAllClients;
+
   /** The request factory each group got, for {@link RequestFactoryAfterTheCustomizers}. */
   private final Map<String, ClientHttpRequestFactory> requestFactories = new ConcurrentHashMap<>();
 
@@ -183,7 +189,7 @@ public class HttpServiceClientConventions implements RestClientHttpServiceGroupC
     // a group follows redirects unless its own 'redirects' key says otherwise, whatever
     // 'spring.http.clients.redirects' says for all clients: Spring Cloud Gateway sets that key to
     // 'dont-follow' for its routes, and that must not change how the clients of support behave
-    final var forAllClients = defaultSettings == null
+    forAllClients = defaultSettings == null
         ? DEFAULT_SETTINGS
         : defaultSettings.orElse(DEFAULT_SETTINGS);
     this.settingsMapper = new HttpClientSettingsPropertyMapper(sslBundles, forAllClients
@@ -377,11 +383,32 @@ public class HttpServiceClientConventions implements RestClientHttpServiceGroupC
               + timeKey.getKey();
           return binder
               .bind(key, Bindable.of(String.class))
-              .map(text -> IsoDuration.whatIsWrongWith(key, text, timeKey.getValue()))
+              .map(text -> IsoDuration.whatIsWrongWith(key, text, timeKey.getValue(), defaultOf(timeKey.getKey())))
               .orElse(Optional.empty())
               .stream();
         })
         .toList();
+
+  }
+
+  /**
+   * The value a key of {@link #TIME_KEYS} has when a group does not write it. The timeouts come
+   * from {@code spring.http.clients.*} if the application sets them there, the rest from the
+   * defaults of the keys.
+   */
+  private Duration defaultOf(
+      final String timeKey) {
+
+    final var defaults = new HttpServiceGroupProperties();
+    return switch (timeKey) {
+      case "connect-timeout" -> forAllClients.connectTimeout();
+      case "read-timeout" -> forAllClients.readTimeout();
+      case "retry.period" -> defaults.getRetry().getPeriod();
+      case "retry.max-period" -> defaults.getRetry().getMaxPeriod();
+      case "oauth.renew-before" -> defaults.getOauth().getRenewBefore();
+      case "oauth.lifetime-without-expires-in" -> defaults.getOauth().getLifetimeWithoutExpiresIn();
+      default -> throw new IllegalArgumentException("'%s' is no key of TIME_KEYS".formatted(timeKey));
+    };
 
   }
 

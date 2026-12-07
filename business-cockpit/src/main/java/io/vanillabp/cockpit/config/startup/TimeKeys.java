@@ -1,5 +1,6 @@
 package io.vanillabp.cockpit.config.startup;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -7,6 +8,9 @@ import java.util.TreeMap;
 
 import org.springframework.core.env.Environment;
 
+import io.vanillabp.cockpit.gui.api.v1.GuiSseProperties;
+import io.vanillabp.cockpit.mongo.MongoDbProperties;
+import io.vanillabp.cockpit.notification.NotificationProperties;
 import io.vanillabp.cockpit.support.configuration.IsoDuration;
 
 /**
@@ -22,22 +26,57 @@ import io.vanillabp.cockpit.support.configuration.IsoDuration;
 final class TimeKeys {
 
   /**
-   * Each key and what it accepts at its lower end. Zero is allowed where it means something: an
-   * update interval of zero sends every change at once, and the cleanup then deletes every sent
-   * notification. A scheduler or a timeout of zero would not work.
+   * What a key accepts at its lower end, and the value it has when it is not written.
+   *
+   * @param lowest What the key accepts at its lower end
+   * @param theDefault The value of the key when it is not written. The message about an empty
+   *          value names it
    */
-  static final Map<String, IsoDuration.Lowest> KEYS = new TreeMap<>(Map
+  record TimeKey(
+                 IsoDuration.Lowest lowest,
+                 Duration theDefault) {
+  }
+
+  private static final NotificationProperties NOTIFICATION_DEFAULTS = new NotificationProperties();
+
+  private static final GuiSseProperties GUI_SSE_DEFAULTS = new GuiSseProperties();
+
+  private static final MongoDbProperties MONGODB_DEFAULTS = new MongoDbProperties();
+
+  /**
+   * The default of {@code business-cockpit.follow-up.check-rate}. It has no properties class and is
+   * written in the placeholder of the scheduler in {@code FollowUpScheduler}, so a change there
+   * belongs here as well.
+   */
+  private static final Duration FOLLOW_UP_CHECK_RATE = Duration.ofMinutes(1);
+
+  /**
+   * Each key with what it accepts at its lower end and its default. Zero is allowed where it means
+   * something: an update interval of zero sends every change at once, and the cleanup then deletes
+   * every sent notification. A scheduler or a timeout of zero would not work.
+   */
+  static final Map<String, TimeKey> KEYS = new TreeMap<>(Map
       .ofEntries(
-          Map.entry("business-cockpit.notification.interval", IsoDuration.Lowest.ONE_MILLISECOND),
-          Map.entry("business-cockpit.notification.cleanup-interval", IsoDuration.Lowest.ONE_MILLISECOND),
-          Map.entry("business-cockpit.notification.cleanup-sent-older-than", IsoDuration.Lowest.ZERO),
-          Map.entry("business-cockpit.notification.recipients-active-within", IsoDuration.Lowest.ONE_MILLISECOND),
-          Map.entry("business-cockpit.follow-up.check-rate", IsoDuration.Lowest.ONE_MILLISECOND),
-          Map.entry("business-cockpit.gui-sse.update-interval", IsoDuration.Lowest.ZERO),
-          Map.entry("business-cockpit.gui-sse.collecting-interval", IsoDuration.Lowest.ONE_MILLISECOND),
-          Map.entry("business-cockpit.gui-sse.filtering-interval", IsoDuration.Lowest.ONE_MILLISECOND),
-          Map.entry("mongodb.use-timeout", IsoDuration.Lowest.ONE_MILLISECOND),
-          Map.entry("mongodb.change-stream-max-await-time", IsoDuration.Lowest.ONE_MILLISECOND)));
+          Map.entry("business-cockpit.notification.interval", new TimeKey(
+              IsoDuration.Lowest.ONE_MILLISECOND, NOTIFICATION_DEFAULTS.getInterval())),
+          Map.entry("business-cockpit.notification.cleanup-interval", new TimeKey(
+              IsoDuration.Lowest.ONE_MILLISECOND, NOTIFICATION_DEFAULTS.getCleanupInterval())),
+          Map.entry("business-cockpit.notification.cleanup-sent-older-than", new TimeKey(
+              IsoDuration.Lowest.ZERO, NOTIFICATION_DEFAULTS.getCleanupSentOlderThan())),
+          Map.entry("business-cockpit.notification.recipients-active-within", new TimeKey(
+              IsoDuration.Lowest.ONE_MILLISECOND, NOTIFICATION_DEFAULTS.getRecipientsActiveWithin())),
+          Map.entry("business-cockpit.follow-up.check-rate", new TimeKey(
+              IsoDuration.Lowest.ONE_MILLISECOND, FOLLOW_UP_CHECK_RATE)),
+          Map.entry("business-cockpit.gui-sse.update-interval", new TimeKey(
+              IsoDuration.Lowest.ZERO, GUI_SSE_DEFAULTS.getUpdateInterval())),
+          Map.entry("business-cockpit.gui-sse.collecting-interval", new TimeKey(
+              IsoDuration.Lowest.ONE_MILLISECOND, GUI_SSE_DEFAULTS.getCollectingInterval())),
+          Map.entry("business-cockpit.gui-sse.filtering-interval", new TimeKey(
+              IsoDuration.Lowest.ONE_MILLISECOND, GUI_SSE_DEFAULTS.getFilteringInterval())),
+          Map.entry("mongodb.use-timeout", new TimeKey(
+              IsoDuration.Lowest.ONE_MILLISECOND, IsoDuration.parse(MONGODB_DEFAULTS.getUseTimeout()))),
+          Map.entry("mongodb.change-stream-max-await-time", new TimeKey(
+              IsoDuration.Lowest.ONE_MILLISECOND, IsoDuration.parse(MONGODB_DEFAULTS.getChangeStreamMaxAwaitTime())))));
 
   private TimeKeys() {
     // static helper
@@ -55,7 +94,7 @@ final class TimeKeys {
     return KEYS
         .entrySet()
         .stream()
-        .map(key -> whatIsWrongWith(environment, key.getKey(), key.getValue()))
+        .map(key -> whatIsWrongWith(environment, key.getKey(), key.getValue().lowest(), key.getValue().theDefault()))
         .flatMap(Optional::stream)
         .toList();
 
@@ -71,17 +110,19 @@ final class TimeKeys {
    * @param environment The configuration of the application
    * @param key The key
    * @param lowest What the key accepts at its lower end
+   * @param theDefault The value of the key when it is not written
    * @return A sentence which names the key and says what to write instead, empty if the key is
    *         fine or not set
    */
   static Optional<String> whatIsWrongWith(
       final Environment environment,
       final String key,
-      final IsoDuration.Lowest lowest) {
+      final IsoDuration.Lowest lowest,
+      final Duration theDefault) {
 
     return CockpitConfiguration
         .writtenValueOf(environment, key)
-        .flatMap(value -> IsoDuration.whatIsWrongWith(key, value, lowest));
+        .flatMap(value -> IsoDuration.whatIsWrongWith(key, value, lowest, theDefault));
 
   }
 

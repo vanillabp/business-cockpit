@@ -342,14 +342,16 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
 
     final var unusable = new ArrayList<MissingConfiguration>();
     TimeKeys
-        .whatIsWrongWith(environment, JWT_EXPIRES_DURATION, IsoDuration.Lowest.ONE_MILLISECOND)
+        .whatIsWrongWith(environment, JWT_EXPIRES_DURATION, IsoDuration.Lowest.ONE_MILLISECOND, IsoDuration
+            .parse(DEFAULT_JWT_COOKIE.getExpiresDuration()))
         .ifPresent(wrong -> unusable.add(new MissingConfiguration(
             JWT_EXPIRES_DURATION, "How long a login token lives after its last renewal. "
                 + wrong, JWT_EXPIRES_DURATION
                     + ": "
                     + DEFAULT_JWT_COOKIE.getExpiresDuration())));
     TimeKeys
-        .whatIsWrongWith(environment, JWT_MAX_LOGIN_DURATION, IsoDuration.Lowest.ONE_MILLISECOND)
+        .whatIsWrongWith(environment, JWT_MAX_LOGIN_DURATION, IsoDuration.Lowest.ONE_MILLISECOND, IsoDuration
+            .parse(DEFAULT_JWT_COOKIE.getMaxLoginDuration()))
         .ifPresent(wrong -> unusable.add(new MissingConfiguration(
             JWT_MAX_LOGIN_DURATION, "How long a login lasts at most, however often its token is renewed. "
                 + wrong, JWT_MAX_LOGIN_DURATION
@@ -461,7 +463,9 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
       final String propertyName,
       final String defaultValue) {
 
-    if (TimeKeys.whatIsWrongWith(environment, propertyName, IsoDuration.Lowest.ONE_MILLISECOND).isPresent()) {
+    if (TimeKeys
+        .whatIsWrongWith(environment, propertyName, IsoDuration.Lowest.ONE_MILLISECOND, IsoDuration.parse(defaultValue))
+        .isPresent()) {
       return Optional.empty();
     }
     return Optional.of(IsoDuration.parse(CockpitConfiguration

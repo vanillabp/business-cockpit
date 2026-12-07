@@ -51,7 +51,7 @@ public final class IsoDuration {
   }
 
   /**
-   * Says what is wrong with the value of a key which holds a time.
+   * Says what is wrong with the value of a key which has no fixed default.
    *
    * @param key The full name of the key, as the developer writes it
    * @param text The value as it was written
@@ -64,13 +64,37 @@ public final class IsoDuration {
       final String text,
       final Lowest lowest) {
 
+    return whatIsWrongWith(key, text, lowest, null);
+
+  }
+
+  /**
+   * Says what is wrong with the value of a key which holds a time, and names the default in the
+   * message about an empty value.
+   * <p>
+   * An empty value is refused on every platform. Spring Boot hands it over as an empty text, while
+   * Quarkus drops it and the default would win without a word. The message tells the developer to
+   * remove the key, and which value they get then.
+   *
+   * @param key The full name of the key, as the developer writes it
+   * @param text The value as it was written
+   * @param lowest What the key accepts at its lower end
+   * @param theDefault The value the key has when it is not written, or <code>null</code> if the key
+   *          has no fixed default
+   * @return A sentence which names the key and says what to write instead, empty if the value is
+   *         fine
+   */
+  public static Optional<String> whatIsWrongWith(
+      final String key,
+      final String text,
+      final Lowest lowest,
+      final Duration theDefault) {
+
     final var value = text == null
         ? ""
         : text.trim();
     if (value.isEmpty()) {
-      return Optional
-          .of("'%s' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default."
-              .formatted(key));
+      return Optional.of(isEmpty(key, theDefault));
     }
     if (BARE_NUMBER.matcher(value).matches()) {
       if (value.startsWith("-")) {
@@ -141,6 +165,43 @@ public final class IsoDuration {
     } catch (DateTimeParseException e) {
       throw new IllegalArgumentException("'%s' is no ISO-8601 duration".formatted(text), e);
     }
+
+  }
+
+  /**
+   * The message about an empty value. Every platform and every key words it the same way.
+   *
+   * @param key The full name of the key, as the developer writes it
+   * @param theDefault The value the key has when it is not written, or <code>null</code> if the key
+   *          has no fixed default
+   * @return The sentence
+   */
+  public static String isEmpty(
+      final String key,
+      final Duration theDefault) {
+
+    if (theDefault == null) {
+      return "'%s' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key.".formatted(key);
+    }
+    return "'%s' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default '%s'."
+        .formatted(key, written(theDefault));
+
+  }
+
+  /**
+   * The ISO form a developer writes. {@link Duration#toString()} writes days as hours,
+   * <code>PT168H</code>, while a developer writes <code>P7D</code>.
+   *
+   * @param duration The duration to write
+   * @return Whole days as <code>P7D</code>, everything else as {@link Duration#toString()}
+   */
+  public static String written(
+      final Duration duration) {
+
+    if (!duration.isZero() && ((duration.toSeconds() % 86_400) == 0) && (duration.getNano() == 0)) {
+      return "P%dD".formatted(duration.toDays());
+    }
+    return duration.toString();
 
   }
 

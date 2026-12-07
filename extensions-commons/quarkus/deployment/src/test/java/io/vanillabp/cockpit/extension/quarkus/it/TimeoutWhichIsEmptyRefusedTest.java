@@ -39,13 +39,15 @@ public class TimeoutWhichIsEmptyRefusedTest {
         }
         final var message = messages.toString();
         for (final var key : new String[]{
-            "vanillabp.cockpit.rest.connect-timeout", "vanillabp.cockpit.rest.read-timeout", "vanillabp.cockpit.rest.authentication.oauth.connect-timeout"
+            "vanillabp.cockpit.rest.connect-timeout", "vanillabp.cockpit.rest.authentication.oauth.connect-timeout"
         }) {
           assertTrue(message.contains("'"
               + key
-              + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default."),
+              + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default 'PT1.5S'."),
               message);
         }
+        assertTrue(message.contains("'vanillabp.cockpit.rest.read-timeout' is empty. Write an ISO-8601 duration "
+            + "such as 'PT5S', or remove the key to keep the default 'PT10S'."), message);
       });
 
   @Test
