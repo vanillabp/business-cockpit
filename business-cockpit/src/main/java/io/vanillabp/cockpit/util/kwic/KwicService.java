@@ -68,9 +68,9 @@ public class KwicService {
     final var aggOperations = new ArrayList<AggregationOperation>();
     // limit results according to regexp and predefined limitations
     aggOperations.add(Aggregation.match(matchCriteria));
-    if (searchQueryCriterias != null) {
-      searchQueryCriterias.forEach(s -> aggOperations.add(Aggregation.match(s)));
-    }
+    // one stage per path, so the paths are joined with AND, as in the list. Filters on the same
+    // path are joined with OR inside their stage
+    searchQueryCriterias.forEach(filtersOfOnePath -> aggOperations.add(Aggregation.match(filtersOfOnePath)));
     // add words matching as a new field
     aggOperations.add(Aggregation.addFields()
         .addFieldWithValue("matches", StringOperators.RegexFindAll.valueOf(path).regex(groupedQuery).options("i"))

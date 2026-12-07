@@ -41,7 +41,7 @@ No start shows you the way for these.
 - The profile `local` of `container` [logs in at the simulator](#the-runnable-jar-logs-a-person-in-at-the-simulator), so start the simulator first.
 - In the data, you may drop a [table of the version 1 Camunda 8 adapter](#a-table-of-the-version-1-camunda-8-adapter-stays-behind), check the guessed [`endReason`](#a-task-and-a-case-say-why-they-ended), and set [`latestChange`](#an-event-of-the-update-stream-names-who-made-the-change) in code which writes the collections directly.
 - The first start builds new indexes, which takes a while on a large database: see [count endpoints](#two-count-endpoints) and [workflow modules](#a-list-can-be-limited-to-workflow-modules).
-- A user interface of your own follows the GUI API: [update stream](#the-update-stream-tells-each-tab-only-what-it-may-see), [`uiUri`](#uiuritype-is-a-string-and-the-address-is-the-user-interfaces-business), [`mode`](#opentasks-is-gone), [ended tasks](#an-ended-user-task-refuses-claim-and-assign), [giving back](#giving-back-somebody-elses-task-answers-400), [suspended tasks](#nobody-can-work-on-a-suspended-task-through-the-gui-api), [literal search](#the-search-takes-the-text-literally) and [suggestions](#the-suggestions-of-a-search-field-are-the-most-frequent-words).
+- A user interface of your own follows the GUI API: [update stream](#the-update-stream-tells-each-tab-only-what-it-may-see), [`uiUri`](#uiuritype-is-a-string-and-the-address-is-the-user-interfaces-business), [`mode`](#opentasks-is-gone), [ended tasks](#an-ended-user-task-refuses-claim-and-assign), [giving back](#giving-back-somebody-elses-task-answers-400), [suspended tasks](#nobody-can-work-on-a-suspended-task-through-the-gui-api), [literal search](#the-search-takes-the-text-literally), [two filters on one path](#two-filters-on-one-path-are-joined-with-or) and [suggestions](#the-suggestions-of-a-search-field-are-the-most-frequent-words).
 
 Every other entry says at its top whether the start or the build tells you, or that nothing has to
 change.
@@ -969,6 +969,22 @@ If your user interface or a caller of `UserTaskService` or `WorkflowlistService`
 it gets no result for it any more. Send the plain text instead.
 `SearchQuery.query()` is plain text now. If code of your own builds a regular expression from what
 a user typed, call `SearchCriteriaHelper.literally(...)` the same way.
+
+### Two filters on one path are joined with OR
+
+Nothing to change.
+
+A list request may carry several `searchQueries`. Filters on different paths are joined with AND,
+as before. Filters on the same path are joined with OR now, and so are filters without a path. So
+two filters on `details.name`, one for `Anna` and one for `Bert`, find the entries of Anna and the
+entries of Bert. Before, such a request was answered with `500 Internal Server Error`, in the list,
+in its update and in the count. The suggestions of a search field answered, but took both filters
+at once, so they found nothing. They join the filters the same way as the list now.
+
+A caller of `SearchCriteriaHelper.buildSearchCriteria` gets one criterion per path. Join them with
+the other conditions of the query in one `andOperator`, or pass them to
+`SearchCriteriaHelper.withFilters`. Do not add them to a query one by one: Spring Data refuses a
+second criterion with the same key.
 
 ### The suggestions of a search field are the most frequent words
 

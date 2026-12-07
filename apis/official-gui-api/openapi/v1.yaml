@@ -1002,6 +1002,9 @@ components:
         understands.
     SearchQuery:
       type: object
+      description: >-
+        One filter of a list. Filters on different paths must all match. Filters on the same path
+        match if one of them matches, and so do filters without a path.
       required:
         - query # missing path means "fulltext"
       properties:
