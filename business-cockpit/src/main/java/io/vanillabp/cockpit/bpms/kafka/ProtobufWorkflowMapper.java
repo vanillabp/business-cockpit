@@ -56,7 +56,7 @@ public abstract class ProtobufWorkflowMapper {
       final String userId) {
     // the same as a missing id in the REST mappers: no person at all, rather than a person whose
     // empty id every comparison of ids stumbles over
-    return (userId == null) || userId.isEmpty() ? null : personAndGroupMapper.toModelPerson(userId);
+    return (userId == null) || userId.isBlank() ? null : personAndGroupMapper.toModelPerson(userId);
   }
 
   /**

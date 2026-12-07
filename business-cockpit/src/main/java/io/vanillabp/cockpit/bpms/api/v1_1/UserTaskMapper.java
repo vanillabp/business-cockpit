@@ -41,16 +41,17 @@ public abstract class UserTaskMapper {
   /**
    * Turns the id of a user, as a workflow module reports it, into a person of the cockpit.
    *
-   * @param userId The id of the user, or {@code null} if the report names nobody
+   * @param userId The id of the user, or {@code null}, empty or blank if the report names nobody
    * @return The person, or {@code null} if the report names nobody
    */
   @Named(PERSON_MAPPING)
   public Person toPerson(
       final String userId) {
     // a reporting system which names no user means no person at all. A person built from a
-    // null id is hidden by the GUI, but every comparison of ids stumbles over it, a claim for
-    // example
-    return userId == null ? null : personAndGroupMapper.toModelPerson(userId);
+    // missing or empty id is hidden by the GUI, but every comparison of ids stumbles over it, a
+    // claim for example. The Kafka mappers take an empty id for nobody, so a report says the same
+    // over both ways
+    return (userId == null) || userId.isBlank() ? null : personAndGroupMapper.toModelPerson(userId);
   }
 
   /**

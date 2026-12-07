@@ -54,6 +54,8 @@ class ProtobufMappersTakeAnEmptyIdForNobodyTest {
 
     assertNull(userTaskMapper.toPerson(""));
     assertNull(workflowMapper.toPerson(""));
+    assertNull(userTaskMapper.toPerson(" "));
+    assertNull(workflowMapper.toPerson(" "));
 
   }
 
