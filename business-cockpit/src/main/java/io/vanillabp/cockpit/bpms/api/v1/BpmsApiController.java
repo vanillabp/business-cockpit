@@ -245,13 +245,13 @@ public class BpmsApiController implements BpmsApi {
       final String id,
       final RegisterWorkflowModuleEvent registerWorkflowModuleEvent) {
 
-    workflowModuleService.registerOrUpdateWorkflowModule(
+    // version 1 has no group hierarchy, so the one a newer instance stored over version 1.1 stays
+    workflowModuleService.registerOrUpdateWorkflowModuleKeepingItsGroupHierarchy(
         id,
         registerWorkflowModuleEvent.getUri(),
         registerWorkflowModuleEvent.getTaskProviderApiUriPath(),
         registerWorkflowModuleEvent.getWorkflowProviderApiUriPath(),
-        registerWorkflowModuleEvent.getAccessibleToGroups(),
-        null);
+        registerWorkflowModuleEvent.getAccessibleToGroups());
 
     return ResponseEntity.ok().build();
 

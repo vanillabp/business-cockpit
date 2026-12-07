@@ -64,6 +64,25 @@ public class GroupHierarchyService {
   }
 
   /**
+   * Forgets the hierarchy of a workflow module whose registration was deleted.
+   *
+   * @param workflowModuleId The id of the workflow module
+   */
+  public static void removeGroupHierarchy(
+      final String workflowModuleId) {
+
+    try {
+      writeLock.lock();
+
+      cachedGroupHierarchies.remove(workflowModuleId);
+
+    } finally {
+      writeLock.unlock();
+    }
+
+  }
+
+  /**
    * The groups a user really has: the assigned ones plus every group they stand for in the
    * hierarchies, followed down to the end.
    *

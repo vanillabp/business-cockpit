@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
@@ -95,7 +96,7 @@ public class WorkflowModuleService {
    * Starts to watch the stored registrations once the application has started. A cockpit with
    * several nodes stores a registration on the node which received it, and every other node keeps
    * the group hierarchies and the routes in its own memory. Watching the collection is how they
-   * learn a new module, a moved URI or a changed hierarchy without a restart.
+   * learn a new module, a moved URI, a changed hierarchy or a deleted module without a restart.
    * <p>
    * The startup has read every stored module already. A registration stored between that read and
    * the start of the stream would be missed, so everything stored is read once more as soon as the
@@ -113,7 +114,8 @@ public class WorkflowModuleService {
         true,
         this::applyChangedRegistration,
         OperationType.INSERT,
-        OperationType.UPDATE);
+        OperationType.UPDATE,
+        OperationType.DELETE);
     try {
       if (!registrationsSubscription.await(STREAM_STARTS_WITHIN)) {
         logger.warn(
@@ -136,12 +138,30 @@ public class WorkflowModuleService {
   private void applyChangedRegistration(
       final Message<ChangeStreamDocument<Document>, WorkflowModule> message) {
 
+    final var raw = message.getRaw();
+    if ((raw != null) && OperationType.DELETE.getMongoTypes().contains(raw.getOperationTypeString())) {
+      forgetDeletedRegistration(raw.getDocumentKey().get("_id").asString().getValue());
+      return;
+    }
     final var stored = message.getBody();
     if (stored == null) {
       // the document was deleted before its change could be looked up
       return;
     }
     applyStoredRegistration(stored);
+
+  }
+
+  /**
+   * A registration is deleted only by hand, in the database. Without this, the node would keep the
+   * route and the hierarchy of the module until its next restart. A module which registers again
+   * gets both back.
+   */
+  private void forgetDeletedRegistration(
+      final String id) {
+
+    GroupHierarchyService.removeGroupHierarchy(id);
+    microserviceProxyRegistry.unregisterMicroservice(id);
 
   }
 
@@ -214,18 +234,63 @@ public class WorkflowModuleService {
       final List<String> accessibleToGroups,
       final Map<String, Collection<String>> groupHierarchy) {
 
-    WhatARegistrationMustSay.checkIdAndUri(id, uri);
     final var checkedGroupHierarchy = WhatARegistrationMustSay.withoutNullTargets(groupHierarchy);
+    return register(id, uri, taskProviderApiUriPath, workflowProviderApiUriPath, accessibleToGroups,
+        stored -> checkedGroupHierarchy);
+
+  }
+
+  /**
+   * Stores the registration of a workflow module which cannot say anything about its group
+   * hierarchy, and keeps the hierarchy stored before. Version 1 of the BPMS API has no field for
+   * it. During a rolling update an old instance of a module may still register over version 1,
+   * while a new one registers over version 1.1 with a hierarchy. The old instance must not delete
+   * what the new one stored. Apart from that it works like
+   * {@link #registerOrUpdateWorkflowModule(String, String, String, String, List, Map)}.
+   *
+   * @param id The id of the workflow module
+   * @param uri Where the module answers the cockpit's calls
+   * @param taskProviderApiUriPath The path below the URI serving the user-task provider API
+   * @param workflowProviderApiUriPath The path below the URI serving the workflow provider API
+   * @param accessibleToGroups The groups which may see the module, none to hide it from every user
+   * @return Whether anything had to be written
+   * @throws io.vanillabp.cockpit.exceptions.BcInvalidRequestException if the id or the URI cannot
+   *         become a route. Nothing is stored then.
+   */
+  public boolean registerOrUpdateWorkflowModuleKeepingItsGroupHierarchy(
+      final String id,
+      final String uri,
+      final String taskProviderApiUriPath,
+      final String workflowProviderApiUriPath,
+      final List<String> accessibleToGroups) {
+
+    return register(id, uri, taskProviderApiUriPath, workflowProviderApiUriPath, accessibleToGroups,
+        stored -> WhatARegistrationMustSay.groupHierarchyOf(stored.getGroupHierarchy()));
+
+  }
+
+  /**
+   * @param groupHierarchyFor The hierarchy to store, taken from the module as it is stored now
+   */
+  private boolean register(
+      final String id,
+      final String uri,
+      final String taskProviderApiUriPath,
+      final String workflowProviderApiUriPath,
+      final List<String> accessibleToGroups,
+      final Function<WorkflowModule, Map<String, Collection<String>>> groupHierarchyFor) {
+
+    WhatARegistrationMustSay.checkIdAndUri(id, uri);
 
     try {
       return updateWorkflowModule(id, uri, taskProviderApiUriPath, workflowProviderApiUriPath,
-          accessibleToGroups, checkedGroupHierarchy);
+          accessibleToGroups, groupHierarchyFor);
     } catch (OptimisticLockingFailureException | DuplicateKeyException e) {
       // another node registered the same module concurrently: read the now current state and
       // apply the registration once more. If the module was not stored yet, both nodes insert,
       // and the second insert fails with a duplicate key instead of a version conflict.
       return updateWorkflowModule(id, uri, taskProviderApiUriPath, workflowProviderApiUriPath,
-          accessibleToGroups, checkedGroupHierarchy);
+          accessibleToGroups, groupHierarchyFor);
     }
 
   }
@@ -240,11 +305,12 @@ public class WorkflowModuleService {
       final String taskProviderApiUriPath,
       final String workflowProviderApiUriPath,
       final List<String> accessibleToGroups,
-      final Map<String, Collection<String>> groupHierarchy) {
+      final Function<WorkflowModule, Map<String, Collection<String>>> groupHierarchyFor) {
 
     final var workflowModule = workflowModules
         .findById(id)
         .orElseGet(() -> WorkflowModule.withId(id));
+    final var groupHierarchy = groupHierarchyFor.apply(workflowModule);
 
     if (!hasChanged(workflowModule, uri, taskProviderApiUriPath, workflowProviderApiUriPath,
         accessibleToGroups, groupHierarchy)) {
