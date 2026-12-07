@@ -2,13 +2,13 @@ package io.vanillabp.cockpit.util.events;
 
 import java.time.Clock;
 import java.util.Collection;
-import java.util.List;
 
 import org.springframework.context.ApplicationEvent;
 
 /**
- * An event which tells the open browsers about a change. It names the users who may be told: only
- * a user who is a member of one of the target groups gets it.
+ * An event which tells the open browsers about a change. It is only a wake-up call. Each update
+ * stream decides with the visibility rules of the lists whether the change concerns its user, see
+ * decision 48 in the repository's DECISIONS.md.
  */
 public abstract class NotificationEvent extends ApplicationEvent {
 
@@ -29,7 +29,10 @@ public abstract class NotificationEvent extends ApplicationEvent {
   /** The kind of change. */
   private final Type type;
 
-  /** The groups whose members may be told, or {@code null} for everybody. */
+  /**
+   * The target groups of the changed entry, or {@code null} if it has none. They are not enough to
+   * decide who may be told, because they do not know the users admitted by name.
+   */
   private Collection<String> targetGroups;
 
   /**
@@ -38,7 +41,7 @@ public abstract class NotificationEvent extends ApplicationEvent {
    * @param source What the event is about
    * @param clock The clock which gives the timestamp of the event
    * @param type The kind of change
-   * @param targetGroups The groups whose members may be told, or {@code null} for everybody
+   * @param targetGroups The target groups of the changed entry, or {@code null} if it has none
    */
   public NotificationEvent(
       final Object source,
@@ -57,7 +60,7 @@ public abstract class NotificationEvent extends ApplicationEvent {
    *
    * @param source What the event is about
    * @param type The kind of change
-   * @param targetGroups The groups whose members may be told, or {@code null} for everybody
+   * @param targetGroups The target groups of the changed entry, or {@code null} if it has none
    */
   public NotificationEvent(
       final Object source,
@@ -80,32 +83,13 @@ public abstract class NotificationEvent extends ApplicationEvent {
   }
 
   /**
-   * The groups whose members may be told about the change.
+   * The target groups of the changed entry. Do not use them to decide who may be told: they do not
+   * know the users admitted by name, and the visibility rules of the lists do.
    *
-   * @return The target groups, or {@code null} for everybody
+   * @return The target groups, or {@code null} if the entry has none
    */
   public Collection<String> getTargetGroups() {
     return targetGroups;
-  }
-
-  /**
-   * Whether a user with the given groups may be told about the change.
-   *
-   * @param groups The groups of the user
-   * @return {@code true} if one of the groups is a target group, or if there are no target groups
-   */
-  public boolean matchesTargetGroups(
-      final List<String> groups) {
-
-    if (targetGroups == null) {
-      return true;
-    }
-
-    return targetGroups
-        .stream()
-        .flatMap(targetGroup -> groups.stream().map(targetGroup::equals))
-        .anyMatch(hasMatchingGroup -> hasMatchingGroup);
-
   }
 
 }
