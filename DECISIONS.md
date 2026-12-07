@@ -6580,8 +6580,9 @@ Every key of this repository which holds a time now takes an ISO-8601 duration o
 `PT5S`, on every platform. The value is read as text and parsed with `Duration.parse`. Every other
 form ends the start:
 
-- A number without a unit gets the ISO form of that many milliseconds, because that is what
-  version 1 counted and what Spring Boot reads. The message says that it assumes milliseconds.
+- A number without a unit gets both readings, the ISO form of that many milliseconds, which is
+  what version 1 counted and what Spring Boot reads, and of that many seconds, which is what
+  Quarkus reads. The developer picks the one that was meant.
 - A short form gets its ISO form, `5s` becomes `PT5S`.
 - Any other text gets an example of the ISO form.
 - A negative value is refused, and so is zero where it would not work: a timeout of zero waits
