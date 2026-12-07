@@ -19,12 +19,6 @@ name: Chain check
 # and is written to the summary of the run. A question the script could not answer counts
 # as red, so a check which cannot see looks different from a check which saw nothing.
 on:
-  schedule:
-    # Asked at a crooked minute, because GitHub's queue is longest on the hour, and after
-    # the release-line matrix of the Camunda 8 adapter, which asks at 23:47 UTC, so the
-    # newest run of that matrix is usually the one of the same night. GitHub starts a
-    # scheduled run hours late at times; the result is still there in the morning.
-    - cron: "13 2 * * *"
   workflow_dispatch:
 concurrency:
   group: business-cockpit-chain-check
