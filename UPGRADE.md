@@ -1148,8 +1148,9 @@ A user interface which shows "give back" only for the user's own tasks sees no d
 which offers it for every task reads the task again after a 400, redraws the row and tells the user
 that somebody else holds the task.
 
-The forms of a workflow module answer a task another user claimed with 409, see "A task which is
-not open any more answers 404" above. The two APIs answer different questions. A form refuses an
+The forms of a workflow module answer a task another user claimed with 409, see
+[`support` answers for a user task a workflow module cannot serve](#support-answers-for-a-user-task-a-workflow-module-cannot-serve)
+above. The two APIs answer different questions. A form refuses an
 answer for a task that is not the user's, and that is a conflict of two users. Giving back a task
 that is not yours is a request which cannot work, whatever the state of the task.
 
