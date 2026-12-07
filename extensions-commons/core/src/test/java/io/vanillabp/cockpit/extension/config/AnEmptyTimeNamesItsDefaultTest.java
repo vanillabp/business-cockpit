@@ -6,11 +6,15 @@ import java.time.Duration;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
  * The message about an empty value names the default a key keeps when it is removed. The words are
  * the same in all copies of {@link IsoDuration}, so these tests are the same in each of them.
  */
+@ExtendWith(SuppressOutputExtension.class)
 class AnEmptyTimeNamesItsDefaultTest {
 
   @Test
