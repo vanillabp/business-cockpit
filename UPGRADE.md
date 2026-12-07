@@ -28,7 +28,6 @@ No start shows you the way for these.
 
 - Write the [five list controllers](#the-five-list-controllers-are-yours-to-write), or every list stays empty, and the workflow list now shows a user only what is addressed to them.
 - The [jar carries no user interface](#the-cockpit-jar-carries-no-user-interface), so bring your own.
-- An old class name in [`spring.autoconfigure.exclude`](#read-your-springautoconfigureexclude) is ignored, and the migration runs.
 - A bean which [waits for the migration](#a-bean-which-waits-for-the-migration-asks-for-another-type) takes a `ChangesetApplier`.
 - A field `@Autowired Logger` [ends the start](#the-cockpit-no-longer-injects-a-logger) with a message which does not say what to write.
 - Your `UserDirectoryService` is asked [on every request](#the-groups-of-a-user-come-from-the-directory-not-from-the-login-token), so let it cache.
@@ -488,16 +487,21 @@ it, nothing writes it, and dropping it costs no data.
 
 ### Read your `spring.autoconfigure.exclude`
 
+The start tells you this.
+
 The auto-configuration has a new fully qualified name.
 
 |                                   before                                   |                             now                             |
 |----------------------------------------------------------------------------|-------------------------------------------------------------|
 | `io.vanillabp.cockpit.commons.mongo.changesets.ChangesetAutoConfiguration` | `com.phactum.mongodb.changesets.ChangesetAutoConfiguration` |
 
-An application which switched the migration off by the old name switches nothing off any more, and
-it starts anyway. Spring Boot refuses an exclude entry only while the class it names is on the
-class path. The old class is gone, so the entry is read and ignored, and the migration runs in an
-application which had it switched off. Replace the name.
+Spring Boot refuses an exclude entry only while the class it names is on the class path. The old
+class is gone, so Spring Boot reads the entry and ignores it. An application which switched the
+migration off by the old name would run it without a word. So the cockpit ends the start for every
+entry of `spring.autoconfigure.exclude` which starts with `io.vanillabp.cockpit.commons.`. The
+message names the new class, also for the two auto-configurations of the MongoDB package in
+[`commons` is gone](#commons-is-gone-support-and-the-library-module-take-its-classes). Replace the
+name. The other entries are left alone.
 
 ### A changeset bean of your own changes two imports
 
