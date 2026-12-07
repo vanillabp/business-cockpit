@@ -213,22 +213,40 @@ final class RestClientKeys {
   /**
    * Reads a key which holds a time as text. Quarkus would read <code>1500</code> as seconds where
    * Spring Boot reads milliseconds, so only an ISO-8601 duration is accepted, on both platforms.
+   * <p>
+   * A key which is not set keeps its default. A key with an empty value or blanks only ends the
+   * start, as it does on Spring Boot.
    */
   private Duration duration(
       final String name,
       final Duration defaultValue,
       final IsoDuration.Lowest lowest) {
 
-    final var text = value(name, String.class);
+    final var text = value(name, String.class).or(() -> emptyValueOf(name));
     if (text.isEmpty()) {
       return defaultValue;
     }
-    final var wrong = IsoDuration.whatIsWrongWith(key(name), text.get(), lowest);
+    final var wrong = IsoDuration.whatIsWrongWith(key(name), text.get(), lowest, defaultValue);
     if (wrong.isPresent()) {
       problems.add(wrong.get());
       return defaultValue;
     }
     return IsoDuration.parse(text.get());
+
+  }
+
+  /**
+   * The value of a key which is written with an empty value or blanks only. MicroProfile Config
+   * treats such a key as missing, so {@link #value} cannot tell it from a key nobody wrote. The raw
+   * value is the text before any conversion, and it still shows the empty value.
+   */
+  private Optional<String> emptyValueOf(
+      final String name) {
+
+    final var raw = config.getConfigValue(key(name)).getRawValue();
+    return (raw != null) && raw.isBlank()
+        ? Optional.of(raw)
+        : Optional.empty();
 
   }
 

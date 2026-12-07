@@ -226,7 +226,7 @@ class UserDirectoryStartupCheckTest {
 
   @ParameterizedTest
   @ValueSource(strings = {
-      "soon", "-PT1M", "10m", "0"
+      "soon", "-PT1M", "10m", "0", "", "   "
   })
   void aCacheDurationWhichCannotWorkStopsTheStart(
       final String cacheDuration) {

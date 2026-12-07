@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -17,6 +18,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.boot.env.PropertiesPropertySourceLoader;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mock.env.MockEnvironment;
 
 import ch.qos.logback.classic.Level;
@@ -643,8 +649,9 @@ class StartupConfigurationCheckTest {
     assertThatThrownBy(() -> check.checkConfigurationOf(environment))
         .isInstanceOf(TimeIsNoIsoDurationException.class)
         .hasMessageContaining("'business-cockpit.notification.interval' is 60000, a number without a unit. "
-            + "Spring Boot would read it as milliseconds and Quarkus as seconds, so it is read as neither. "
-            + "Write an ISO-8601 duration: 'PT1M' if you meant 60000 milliseconds.")
+            + "Spring Boot reads such a number as milliseconds and Quarkus as seconds, so VanillaBP reads neither. "
+            + "Write an ISO-8601 duration: 'PT1M' if you meant 60000 milliseconds, "
+            + "or 'PT16H40M' if you meant 60000 seconds.")
         .hasMessageContaining("'business-cockpit.gui-sse.collecting-interval' is '250ms'. "
             + "Write it as an ISO-8601 duration: 'PT0.25S'.")
         .hasMessageContaining("'mongodb.use-timeout' is '5s'. Write it as an ISO-8601 duration: 'PT5S'.");
@@ -677,7 +684,8 @@ class StartupConfigurationCheckTest {
     assertThatThrownBy(() -> check.checkConfigurationOf(environment))
         .isInstanceOf(TimeIsNoIsoDurationException.class)
         .hasMessageContaining(
-            "'business-cockpit.follow-up.check-rate' is 'PT0S', which is shorter than one millisecond.");
+            "'business-cockpit.follow-up.check-rate' is 'PT0S', which is zero. "
+                + "Write one millisecond or longer, such as 'PT5S'.");
 
   }
 
@@ -694,6 +702,154 @@ class StartupConfigurationCheckTest {
     check.checkConfigurationOf(environment);
 
     assertThat(warnings()).isEmpty();
+
+  }
+
+  /**
+   * An empty value does not mean "take the default". Nobody can tell whether it means the default,
+   * zero or a value which got lost, so the start ends and asks for a duration or for the key to go.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "", "   "
+  })
+  void aTimeWhichIsEmptyStopsTheStart(
+      final String empty) {
+
+    final var environment = configurationWithout()
+        .withProperty("business-cockpit.notification.interval", empty)
+        .withProperty("mongodb.use-timeout", empty);
+
+    assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+        .isInstanceOf(TimeIsNoIsoDurationException.class)
+        .hasMessageContaining(emptyMessageOf("business-cockpit.notification.interval", "PT1M"))
+        .hasMessageContaining(emptyMessageOf("mongodb.use-timeout", "PT5S"));
+
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      CockpitConfiguration.JWT_EXPIRES_DURATION, CockpitConfiguration.JWT_MAX_LOGIN_DURATION
+  })
+  void aTokenLifetimeWhichIsEmptyStopsTheStart(
+      final String key) {
+
+    for (final var empty : new String[]{
+        "", "   "
+    }) {
+      final var environment = configurationWithout().withProperty(key, empty);
+
+      assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+          .isInstanceOf(JwtLifetimeIsNotUsableException.class)
+          .hasMessageContaining(emptyMessageOf(key, CockpitConfiguration.JWT_EXPIRES_DURATION.equals(key)
+              ? "PT12H"
+              : "P7D"));
+    }
+
+  }
+
+  /**
+   * The application reads its configuration through Spring Boot, not from a map. This proves that
+   * an empty value in a properties file, in a YAML file or in an environment variable still
+   * reaches the check, under every spelling Spring Boot accepts for the key.
+   */
+  @Test
+  void aTimeWhichIsEmptyIsSeenWhereverItIsWritten() throws Exception {
+
+    final var properties = new PropertiesPropertySourceLoader()
+        .load("application.properties", new ByteArrayResource(
+            "business-cockpit.notification.interval=\n".getBytes(StandardCharsets.UTF_8)));
+    final var yaml = new YamlPropertySourceLoader()
+        .load("application.yaml", new ByteArrayResource("""
+            business-cockpit:
+              jwt:
+                cookie:
+                  expires-duration:
+            """.getBytes(StandardCharsets.UTF_8)));
+    final var variables = new SystemEnvironmentPropertySource(
+        StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, Map
+            .of("BUSINESSCOCKPIT_JWT_COOKIE_MAXLOGINDURATION", "", "MONGODB_USETIMEOUT", ""));
+
+    final var environment = configurationWithout();
+    properties.forEach(source -> environment.getPropertySources().addFirst(source));
+    yaml.forEach(source -> environment.getPropertySources().addFirst(source));
+    environment.getPropertySources().addFirst(variables);
+
+    assertThat(CockpitConfiguration.writtenValueOf(environment, "business-cockpit.notification.interval"))
+        .contains("");
+    assertThat(CockpitConfiguration.writtenValueOf(environment, CockpitConfiguration.JWT_EXPIRES_DURATION))
+        .contains("");
+    assertThat(CockpitConfiguration.writtenValueOf(environment, CockpitConfiguration.JWT_MAX_LOGIN_DURATION))
+        .contains("");
+    assertThat(CockpitConfiguration.writtenValueOf(environment, "mongodb.use-timeout"))
+        .contains("");
+    assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+        .isInstanceOf(TimeIsNoIsoDurationException.class)
+        .hasMessageContaining(emptyMessageOf("business-cockpit.notification.interval", "PT1M"))
+        .hasMessageContaining(emptyMessageOf("mongodb.use-timeout", "PT5S"));
+
+    environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+    properties.forEach(source -> environment.getPropertySources().remove(source.getName()));
+    assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+        .isInstanceOf(JwtLifetimeIsNotUsableException.class)
+        .hasMessageContaining(emptyMessageOf(CockpitConfiguration.JWT_EXPIRES_DURATION, "PT12H"));
+
+  }
+
+  /**
+   * Only a time key reads an empty value as a mistake. Every other key still reads it as not set.
+   */
+  @Test
+  void anEmptyValueOfAKeyWhichHoldsNoTimeStaysUnset() {
+
+    final var environment = configurationWithout()
+        .withProperty(CockpitConfiguration.APPLICATION_URI, "")
+        .withProperty(CockpitConfiguration.JWT_SAME_SITE, "   ");
+
+    assertThat(CockpitConfiguration.valueOf(environment, CockpitConfiguration.APPLICATION_URI)).isEmpty();
+    assertThat(CockpitConfiguration.isMissing(environment, CockpitConfiguration.JWT_SAME_SITE)).isTrue();
+    assertThatCode(() -> check.checkConfigurationOf(environment)).doesNotThrowAnyException();
+
+  }
+
+  @Test
+  void aTimeKeyWhichIsNotSetKeepsItsDefault() {
+
+    final var environment = configurationWithout();
+
+    assertThat(CockpitConfiguration.writtenValueOf(environment, "business-cockpit.notification.interval")).isEmpty();
+    assertThat(CockpitConfiguration.writtenValueOf(environment, CockpitConfiguration.JWT_EXPIRES_DURATION)).isEmpty();
+    assertThatCode(() -> check.checkConfigurationOf(environment)).doesNotThrowAnyException();
+    assertThat(warnings()).isEmpty();
+
+  }
+
+  @Test
+  void aTimeWhichIsEmptyIsShownAsTheFailureReport() {
+
+    final var environment = configurationWithout()
+        .withProperty("business-cockpit.follow-up.check-rate", "");
+    final var failure = catchThrowableOfType(
+        TimeIsNoIsoDurationException.class,
+        () -> check.checkConfigurationOf(environment));
+
+    final var analysis = new TimeIsNoIsoDurationFailureAnalyzer().analyze(failure);
+
+    assertThat(analysis.getDescription())
+        .contains(emptyMessageOf("business-cockpit.follow-up.check-rate", "PT1M"));
+    assertThat(analysis.getAction()).contains("leave the key out");
+
+  }
+
+  private static String emptyMessageOf(
+      final String key,
+      final String theDefault) {
+
+    return "'"
+        + key
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default '"
+        + theDefault
+        + "'.";
 
   }
 

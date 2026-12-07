@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import org.eclipse.microprofile.config.Config;
+
 import io.quarkus.arc.DefaultBean;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.arc.InstanceHandle;
@@ -82,17 +84,24 @@ public class BusinessCockpitProducer {
   /**
    * What the application wrote about the Business Cockpit. It is read off this platform's
    * mapping and handed on as the neutral object which the core and every BPMS half read.
+   * <p>
+   * The mapping does not see a key with an empty value, because MicroProfile Config treats it as a
+   * key which is not there. The keys which hold a time are read from the configuration itself as
+   * well, so an empty timeout ends the start here as it does on Spring Boot.
    *
    * @param overlay The cockpit's overlay of the shared <code>vanillabp.*</code> tree
+   * @param config The configuration of the application, which still has the keys with an empty
+   *          value
    * @return The settings
    */
   @Produces
   @Singleton
   @Unremovable
   public CockpitSettings businessCockpitSettings(
-      final CockpitOverlayProperties overlay) {
+      final CockpitOverlayProperties overlay,
+      final Config config) {
 
-    return overlay.toSettings();
+    return EmptyTimeValues.addedTo(overlay.toSettings(), config);
 
   }
 

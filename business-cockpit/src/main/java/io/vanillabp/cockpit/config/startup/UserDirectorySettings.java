@@ -127,7 +127,8 @@ final class UserDirectorySettings {
       final Environment environment) {
 
     return TimeKeys
-        .whatIsWrongWith(environment, CACHE_DURATION, IsoDuration.Lowest.ZERO)
+        .whatIsWrongWith(environment, CACHE_DURATION, IsoDuration.Lowest.ZERO, IsoDuration
+            .parse(UserDirectoryProperties.DEFAULT_CACHE_DURATION))
         .map(wrong -> new MissingConfiguration(
             CACHE_DURATION, "How long the directory keeps a user with its groups before it asks again. "
                 + wrong

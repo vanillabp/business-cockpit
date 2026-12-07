@@ -6580,8 +6580,9 @@ Every key of this repository which holds a time now takes an ISO-8601 duration o
 `PT5S`, on every platform. The value is read as text and parsed with `Duration.parse`. Every other
 form ends the start:
 
-- A number without a unit gets the ISO form of that many milliseconds, because that is what
-  version 1 counted and what Spring Boot reads. The message says that it assumes milliseconds.
+- A number without a unit gets both readings, the ISO form of that many milliseconds, which is
+  what version 1 counted and what Spring Boot reads, and of that many seconds, which is what
+  Quarkus reads. The developer picks the one that was meant.
 - A short form gets its ISO form, `5s` becomes `PT5S`.
 - Any other text gets an example of the ISO form.
 - A negative value is refused, and so is zero where it would not work: a timeout of zero waits
@@ -6589,6 +6590,9 @@ form ends the start:
   be fetched for every request. Zero stays allowed where it means something, for example to switch
   the cache of the user directory off.
 - A duration which does not fit into a `long` of milliseconds is refused.
+- An empty value, or one of blanks only, is refused too, on every platform. It does not mean the
+  default: a key which is not written at all keeps its default. Quarkus drops an empty value before
+  its mapping sees it, so the Quarkus side reads the written value from the configuration itself.
 
 All wrong values are named at once, so one restart is enough. The message names the full key, so
 the fix is a copy and paste. The defaults stay the same and are written in the ISO form.
@@ -6623,10 +6627,13 @@ hold.
 - `extensions-commons/core`: `io.vanillabp.cockpit.extension.config.IsoDuration`, the copy of the
   extension, which compiles against no other module of the cockpit, and
   `BusinessCockpitConfiguration.duration`.
-- `business-cockpit`: `TimeKeys` with its list of keys, `StartupConfigurationCheck` for the two
-  lifetimes of the login token, and `UserDirectorySettings` for the cache of the user directory.
+- `extensions-commons/quarkus/runtime`: `EmptyTimeValues`, which finds an empty value Quarkus
+  dropped.
+- `business-cockpit`: `CockpitConfiguration.writtenValueOf`, which sees an empty value, `TimeKeys`
+  with its list of keys, `StartupConfigurationCheck` for the two lifetimes of the login token, and
+  `UserDirectorySettings` for the cache of the user directory.
 - `support/spring-boot`: `HttpServiceClientConventions.TIME_KEYS`.
-- `support/quarkus`: `RestClientKeys.duration`.
+- `support/quarkus`: `RestClientKeys.duration`, which also reads an empty value Quarkus dropped.
 - `UPGRADE.md`, section "Every key which holds a time takes an ISO-8601 duration".
 
 ### 140. A version which a platform BOM manages gets no pin here, and each platform module takes its own BOM

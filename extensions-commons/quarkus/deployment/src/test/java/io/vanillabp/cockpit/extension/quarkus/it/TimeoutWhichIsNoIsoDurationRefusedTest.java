@@ -41,7 +41,9 @@ public class TimeoutWhichIsNoIsoDurationRefusedTest {
         final var message = messages.toString();
         assertTrue(message.contains(
             "'vanillabp.cockpit.rest.connect-timeout' is 1500, a number without a unit."), message);
-        assertTrue(message.contains("Write an ISO-8601 duration: 'PT1.5S' if you meant 1500 milliseconds."), message);
+        assertTrue(message.contains(
+            "Write an ISO-8601 duration: 'PT1.5S' if you meant 1500 milliseconds, or 'PT25M' if you meant 1500 seconds."),
+            message);
         assertTrue(message.contains(
             "'vanillabp.cockpit.rest.read-timeout' is '10s'. Write it as an ISO-8601 duration: 'PT10S'."), message);
       });

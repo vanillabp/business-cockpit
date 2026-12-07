@@ -223,8 +223,8 @@ documents for an adapter contributing keys of its own, and both hand one neutral
 The core is what parses and validates it, so a port which is no number and a timeout which is no
 ISO-8601 duration are answered by the same message on either platform. A timeout takes the ISO form
 only, such as `PT10S`, because Spring Boot reads a number without a unit as milliseconds and Quarkus
-as seconds. The message for `1500` shows `PT1.5S`, the ISO form of the milliseconds version 1
-counted.
+as seconds. The message for `1500` shows `PT1.5S` for the milliseconds version 1 counted, and
+`PT25M` for seconds.
 
 On Quarkus the mapping is also what lets the application start: a key below `vanillabp` which no
 mapping declares ends the startup there. That is what a misspelled key runs into, and the build ends
