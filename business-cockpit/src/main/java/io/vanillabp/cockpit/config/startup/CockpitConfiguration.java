@@ -182,11 +182,29 @@ public final class CockpitConfiguration {
       final Environment environment,
       final String propertyName) {
 
-    final var value = Binder
+    return writtenValueOf(environment, propertyName).filter(StringUtils::hasText);
+
+  }
+
+  /**
+   * The value exactly as it was written, an empty string and blanks included. Empty only if the
+   * property is not set at all.
+   * <p>
+   * A key which holds a time needs this. For such a key an empty value is a mistake to report, not
+   * a way to keep the default, so its check has to see the empty value.
+   *
+   * @param environment The environment to read from
+   * @param propertyName The name of the property
+   * @return The value as written, or empty if the property is not set
+   */
+  public static Optional<String> writtenValueOf(
+      final Environment environment,
+      final String propertyName) {
+
+    return Optional.ofNullable(Binder
         .get(environment)
         .bind(ConfigurationPropertyName.adapt(propertyName, '.'), Bindable.of(String.class))
-        .orElse(null);
-    return StringUtils.hasText(value) ? Optional.of(value) : Optional.empty();
+        .orElse(null));
 
   }
 

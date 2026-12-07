@@ -63,6 +63,10 @@ final class TimeKeys {
 
   /**
    * Says what is wrong with one key which holds a time.
+   * <p>
+   * A key which is not set keeps its default. A key which is set to an empty value or to blanks
+   * is wrong: nobody can tell whether it means the default, zero or a value which got lost, so the
+   * start asks for a duration or for the key to go.
    *
    * @param environment The configuration of the application
    * @param key The key
@@ -76,7 +80,7 @@ final class TimeKeys {
       final IsoDuration.Lowest lowest) {
 
     return CockpitConfiguration
-        .valueOf(environment, key)
+        .writtenValueOf(environment, key)
         .flatMap(value -> IsoDuration.whatIsWrongWith(key, value, lowest));
 
   }

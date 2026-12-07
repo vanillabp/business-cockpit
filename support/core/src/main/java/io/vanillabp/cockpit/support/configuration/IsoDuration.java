@@ -19,8 +19,12 @@ import java.util.regex.Pattern;
  * meant, so the fix is a copy and paste.
  * <p>
  * The extension of the cockpit ({@code extensions-commons}) has the same class for its own keys,
- * because it compiles against no other module of the cockpit. The two give the same messages, and
- * a change to one belongs into the other.
+ * because it compiles against no other module of the cockpit.
+ * <p>
+ * Copies of this class: io.vanillabp.cockpit.extension.config.IsoDuration, and
+ * io.vanillabp.integration.adapter.migration.config.IsoDuration in
+ * vanillabp/adapter-platform-integration (migration-adapter/runtime). Keep the messages the same in
+ * all three.
  */
 public final class IsoDuration {
 
