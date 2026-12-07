@@ -624,8 +624,12 @@ public class BusinessCockpitConfigurationTest {
 
     assertTrue(defects.contains(
         "'vanillabp.cockpit.rest.connect-timeout' is 2000, a number without a unit."), defects);
-    assertTrue(defects.contains("Write an ISO-8601 duration: 'PT2S' if you meant 2000 milliseconds."), defects);
-    assertTrue(defects.contains("Write an ISO-8601 duration: 'PT20S' if you meant 20000 milliseconds."), defects);
+    assertTrue(defects.contains(
+        "Write an ISO-8601 duration: 'PT2S' if you meant 2000 milliseconds, or 'PT33M20S' if you meant 2000 seconds."),
+        defects);
+    assertTrue(defects.contains(
+        "Write an ISO-8601 duration: 'PT20S' if you meant 20000 milliseconds, or 'PT5H33M20S' if you meant 20000 seconds."),
+        defects);
 
   }
 
@@ -696,7 +700,8 @@ public class BusinessCockpitConfigurationTest {
         false);
 
     assertTrue(
-        defects.contains("'vanillabp.cockpit.rest.connect-timeout' is 'PT0S', which is shorter than one millisecond."),
+        defects.contains(
+            "'vanillabp.cockpit.rest.connect-timeout' is 'PT0S', which is zero. Write one millisecond or longer, such as 'PT5S'."),
         defects);
     assertTrue(defects.contains("'vanillabp.cockpit.rest.read-timeout' is '-PT1S', which is negative."), defects);
 

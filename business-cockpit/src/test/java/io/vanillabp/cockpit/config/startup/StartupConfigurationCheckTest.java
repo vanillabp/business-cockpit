@@ -649,8 +649,9 @@ class StartupConfigurationCheckTest {
     assertThatThrownBy(() -> check.checkConfigurationOf(environment))
         .isInstanceOf(TimeIsNoIsoDurationException.class)
         .hasMessageContaining("'business-cockpit.notification.interval' is 60000, a number without a unit. "
-            + "Spring Boot would read it as milliseconds and Quarkus as seconds, so it is read as neither. "
-            + "Write an ISO-8601 duration: 'PT1M' if you meant 60000 milliseconds.")
+            + "Spring Boot reads such a number as milliseconds and Quarkus as seconds, so VanillaBP reads neither. "
+            + "Write an ISO-8601 duration: 'PT1M' if you meant 60000 milliseconds, "
+            + "or 'PT16H40M' if you meant 60000 seconds.")
         .hasMessageContaining("'business-cockpit.gui-sse.collecting-interval' is '250ms'. "
             + "Write it as an ISO-8601 duration: 'PT0.25S'.")
         .hasMessageContaining("'mongodb.use-timeout' is '5s'. Write it as an ISO-8601 duration: 'PT5S'.");
@@ -683,7 +684,8 @@ class StartupConfigurationCheckTest {
     assertThatThrownBy(() -> check.checkConfigurationOf(environment))
         .isInstanceOf(TimeIsNoIsoDurationException.class)
         .hasMessageContaining(
-            "'business-cockpit.follow-up.check-rate' is 'PT0S', which is shorter than one millisecond.");
+            "'business-cockpit.follow-up.check-rate' is 'PT0S', which is zero. "
+                + "Write one millisecond or longer, such as 'PT5S'.");
 
   }
 

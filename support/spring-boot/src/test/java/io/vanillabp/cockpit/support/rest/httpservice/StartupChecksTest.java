@@ -299,9 +299,9 @@ public class StartupChecksTest {
         "orders.inventory.retry.period=a while");
 
     assertThat(problems).containsExactlyInAnyOrder(
-        "'orders.inventory.connect-timeout' is 1500, a number without a unit. Spring Boot would read it as "
-            + "milliseconds and Quarkus as seconds, so it is read as neither. Write an ISO-8601 duration: "
-            + "'PT1.5S' if you meant 1500 milliseconds.",
+        "'orders.inventory.connect-timeout' is 1500, a number without a unit. Spring Boot reads such a "
+            + "number as milliseconds and Quarkus as seconds, so VanillaBP reads neither. Write an ISO-8601 "
+            + "duration: 'PT1.5S' if you meant 1500 milliseconds, or 'PT25M' if you meant 1500 seconds.",
         "'orders.inventory.read-timeout' is '10s'. Write it as an ISO-8601 duration: 'PT10S'.",
         "'orders.inventory.retry.period' is 'a while', which is no ISO-8601 duration. Write one such as "
             + "'PT5S' for five seconds, 'PT5M' for five minutes or 'P1D' for one day.");
@@ -346,7 +346,8 @@ public class StartupChecksTest {
         "orders.inventory.read-timeout=PT0S");
 
     assertThat(problems).singleElement().asString()
-        .contains("'orders.inventory.read-timeout' is 'PT0S', which is shorter than one millisecond.");
+        .contains(
+            "'orders.inventory.read-timeout' is 'PT0S', which is zero. Write one millisecond or longer, such as 'PT5S'.");
 
   }
 

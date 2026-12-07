@@ -195,9 +195,9 @@ public class StartupChecksTest {
   public void a_time_without_a_unit_or_in_the_short_form_stops_the_start_with_its_iso_form() {
 
     assertThat(problemsOf("no-iso-times"))
-        .contains("'no-iso-times.connect-timeout' is 1500, a number without a unit. Spring Boot would read it as "
-            + "milliseconds and Quarkus as seconds, so it is read as neither. Write an ISO-8601 duration: "
-            + "'PT1.5S' if you meant 1500 milliseconds.")
+        .contains("'no-iso-times.connect-timeout' is 1500, a number without a unit. Spring Boot reads such a "
+            + "number as milliseconds and Quarkus as seconds, so VanillaBP reads neither. Write an ISO-8601 "
+            + "duration: 'PT1.5S' if you meant 1500 milliseconds, or 'PT25M' if you meant 1500 seconds.")
         .contains("'no-iso-times.read-timeout' is '10s'. Write it as an ISO-8601 duration: 'PT10S'.")
         .contains("'no-iso-times.retry.period' is 'a while', which is no ISO-8601 duration. Write one such as "
             + "'PT5S' for five seconds, 'PT5M' for five minutes or 'P1D' for one day.");
@@ -247,7 +247,8 @@ public class StartupChecksTest {
   public void a_timeout_of_zero_stops_the_start_because_it_would_wait_without_end() {
 
     assertThat(problemsOf("zero-timeout"))
-        .contains("'zero-timeout.read-timeout' is 'PT0S', which is shorter than one millisecond.");
+        .contains(
+            "'zero-timeout.read-timeout' is 'PT0S', which is zero. Write one millisecond or longer, such as 'PT5S'.");
 
   }
 

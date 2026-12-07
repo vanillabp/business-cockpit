@@ -247,10 +247,11 @@ more or less, depending on the platform. Every key of the cockpit which holds a 
 ISO-8601 duration only, on every platform: `PT0.5S`, `PT10S`, `PT5M`, `PT12H`, `P7D`.
 
 A number without a unit or a short form ends the start. The message names the key and the ISO form
-of what you probably meant. For a number it assumes milliseconds, which is what version 1 counted:
+of what you probably meant. For a number it shows both readings, milliseconds as version 1 counted
+and seconds:
 
 ```
-'vanillabp.cockpit.rest.connect-timeout' is 1500, a number without a unit. Spring Boot would read it as milliseconds and Quarkus as seconds, so it is read as neither. Write an ISO-8601 duration: 'PT1.5S' if you meant 1500 milliseconds.
+'vanillabp.cockpit.rest.connect-timeout' is 1500, a number without a unit. Spring Boot reads such a number as milliseconds and Quarkus as seconds, so VanillaBP reads neither. Write an ISO-8601 duration: 'PT1.5S' if you meant 1500 milliseconds, or 'PT25M' if you meant 1500 seconds.
 ```
 
 The keys are:
