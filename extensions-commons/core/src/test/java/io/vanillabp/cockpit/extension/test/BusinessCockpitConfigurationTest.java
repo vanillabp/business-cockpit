@@ -652,6 +652,34 @@ public class BusinessCockpitConfigurationTest {
   }
 
   @Test
+  @DisplayName("An empty timeout is refused, because only a timeout which is not set keeps the default")
+  public void anEmptyTimeoutIsRefused() {
+
+    final var defects = defectsOf(
+        ConfigurationFixture
+            .aConfiguredApplication()
+            .with("rest.connect-timeout", "")
+            .with("rest.read-timeout", "   ")
+            .with("rest.authentication.oauth.base-url", "http://localhost:9000/token")
+            .with("rest.authentication.oauth.client-id", "taxi-ride")
+            .with("rest.authentication.oauth.client-secret", "s3cret")
+            .with("rest.authentication.oauth.connect-timeout", "")
+            .with("rest.authentication.oauth.read-timeout", "  "),
+        false);
+
+    for (final var key : List.of(
+        "vanillabp.cockpit.rest.connect-timeout", "vanillabp.cockpit.rest.read-timeout",
+        "vanillabp.cockpit.rest.authentication.oauth.connect-timeout",
+        "vanillabp.cockpit.rest.authentication.oauth.read-timeout")) {
+      assertTrue(defects.contains("'"
+          + key
+          + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default."),
+          defects);
+    }
+
+  }
+
+  @Test
   @DisplayName("A timeout of zero or less is refused, because a client which waits no time reaches nothing")
   public void aTimeoutOfZeroIsRefused() {
 

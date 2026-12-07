@@ -308,6 +308,34 @@ public class StartupChecksTest {
 
   }
 
+  /**
+   * An empty time does not mean "take the default". The keys which are not set keep their
+   * defaults and are not named.
+   */
+  @Test
+  public void an_empty_time_stops_the_start() {
+
+    final var problems = Starts.problemsOf(ORDERS_MODULE, ORDERS_URL,
+        "orders.inventory.connect-timeout=",
+        "orders.inventory.read-timeout=   ",
+        "orders.inventory.retry.period=");
+
+    assertThat(problems).containsExactlyInAnyOrder(
+        emptyMessageOf("orders.inventory.connect-timeout"),
+        emptyMessageOf("orders.inventory.read-timeout"),
+        emptyMessageOf("orders.inventory.retry.period"));
+
+  }
+
+  private static String emptyMessageOf(
+      final String key) {
+
+    return "'"
+        + key
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
+
+  }
+
   @Test
   public void a_timeout_of_zero_stops_the_start_because_it_would_wait_without_end() {
 

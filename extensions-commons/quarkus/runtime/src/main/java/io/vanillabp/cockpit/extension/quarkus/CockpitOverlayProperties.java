@@ -34,6 +34,9 @@ import io.vanillabp.cockpit.extension.config.CockpitSettings;
  * messages from two frameworks. Lists and maps are the exception. A platform binds them, and an
  * extension cannot reassemble them from text.
  * <p>
+ * A key with an empty value does not show up in this mapping, because MicroProfile Config treats
+ * it as missing. {@code EmptyTimeValues} finds such a key where it holds a time.
+ * <p>
  * The workflow modules of the application are never taken from this map. They come from the
  * platform's own properties, and this map is a lookup per module id.
  * <p>

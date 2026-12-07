@@ -3,6 +3,7 @@ package io.vanillabp.cockpit.support.rest.restclient;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -57,6 +58,11 @@ public class StartupChecksTest {
       .overrideConfigKey("no-iso-times.connect-timeout", "1500")
       .overrideConfigKey("no-iso-times.read-timeout", "10s")
       .overrideConfigKey("no-iso-times.retry.period", "a while")
+      .overrideConfigKey("empty-times.base-url", "https://inventory.example.com/api")
+      .overrideConfigKey("empty-times.connect-timeout", "")
+      .overrideConfigKey("empty-times.read-timeout", "   ")
+      .overrideConfigKey("empty-times.retry.period", "")
+      .overrideConfigKey("empty-times.oauth.renew-before", "  ")
       .overrideConfigKey("zero-timeout.base-url", "https://inventory.example.com/api")
       .overrideConfigKey("zero-timeout.read-timeout", "PT0S")
       .overrideConfigKey("wrong-value.redirects", "sometimes")
@@ -195,6 +201,42 @@ public class StartupChecksTest {
         .contains("'no-iso-times.read-timeout' is '10s'. Write it as an ISO-8601 duration: 'PT10S'.")
         .contains("'no-iso-times.retry.period' is 'a while', which is no ISO-8601 duration. Write one such as "
             + "'PT5S' for five seconds, 'PT5M' for five minutes or 'P1D' for one day.");
+
+  }
+
+  /**
+   * MicroProfile Config treats an empty value as missing. An empty time still ends the start,
+   * as it does on Spring Boot, and does not quietly keep the default.
+   */
+  @Test
+  public void an_empty_time_stops_the_start() {
+
+    assertThat(problemsOf("empty-times"))
+        .contains(emptyMessageOf("empty-times.connect-timeout"))
+        .contains(emptyMessageOf("empty-times.read-timeout"))
+        .contains(emptyMessageOf("empty-times.retry.period"))
+        .contains(emptyMessageOf("empty-times.oauth.renew-before"));
+
+  }
+
+  @Test
+  public void a_time_which_is_not_set_keeps_its_default() {
+
+    final var problems = new java.util.ArrayList<String>();
+    final var keys = RestClientKeys.read(ConfigProvider.getConfig(), "shop", problems);
+
+    assertThat(problems).isEmpty();
+    assertThat(keys.connectTimeout).isEqualTo(RestClientKeys.DEFAULT_CONNECT_TIMEOUT);
+    assertThat(keys.readTimeout).isEqualTo(RestClientKeys.DEFAULT_READ_TIMEOUT);
+
+  }
+
+  private static String emptyMessageOf(
+      final String key) {
+
+    return "'"
+        + key
+        + "' is empty. Write an ISO-8601 duration such as 'PT5S', or remove the key to keep the default.";
 
   }
 

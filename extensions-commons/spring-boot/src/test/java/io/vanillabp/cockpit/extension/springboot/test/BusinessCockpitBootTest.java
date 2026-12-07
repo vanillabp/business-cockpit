@@ -520,6 +520,28 @@ public class BusinessCockpitBootTest {
   }
 
   @Test
+  @DisplayName("An empty timeout ends the boot, as on Quarkus, and does not keep the default")
+  public void anEmptyTimeoutIsRefused() {
+
+    final var message = failureOfBooting(
+        "cockpit-timeout-empty",
+        new String[]{
+            "vanillabp.cockpit.rest.connect-timeout=", "vanillabp.cockpit.rest.read-timeout=   "
+        },
+        TestApplication.class);
+
+    assertTrue(message.contains(
+        "'vanillabp.cockpit.rest.connect-timeout' is empty. Write an ISO-8601 duration such as 'PT5S', "
+            + "or remove the key to keep the default."),
+        message);
+    assertTrue(message.contains(
+        "'vanillabp.cockpit.rest.read-timeout' is empty. Write an ISO-8601 duration such as 'PT5S', "
+            + "or remove the key to keep the default."),
+        message);
+
+  }
+
+  @Test
   @DisplayName("A cockpit server which is down does not keep the application from starting")
   public void anUnreachableCockpitServerStillLetsTheApplicationStart() {
 

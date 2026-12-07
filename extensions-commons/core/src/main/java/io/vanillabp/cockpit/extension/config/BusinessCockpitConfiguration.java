@@ -851,8 +851,11 @@ public final class BusinessCockpitConfiguration {
    * A span of time, which is written as an ISO-8601 duration (<code>PT1.5S</code>) on both
    * platforms. A number without a unit ends the start with the ISO form of that many milliseconds,
    * which is what version 1 counted. A short form such as <code>10s</code> ends it with its ISO
-   * form.
+   * form. An empty value or blanks only end the start too, because only a key which is not set
+   * keeps the default.
    *
+   * @param value The value as written, <code>null</code> if the key is not set. Each platform
+   *          module hands an empty value over as written
    * @param whenNothingIsConfigured What version 1 waited, which an application saying nothing
    *          keeps
    */
@@ -862,7 +865,7 @@ public final class BusinessCockpitConfiguration {
       final Duration whenNothingIsConfigured,
       final List<String> defects) {
 
-    if ((value == null) || value.isBlank()) {
+    if (value == null) {
       return whenNothingIsConfigured;
     }
     // a client which waits no time at all reaches nothing, so zero is refused as well
