@@ -123,17 +123,17 @@ reads=(
     "java|vanillabp/business-cockpit-cibseven-adapter|pom.xml|property|version.java|"
     "spring-boot|vanillabp/business-cockpit|pom.xml|artifact|spring-boot-dependencies|BOM"
     "spring-boot|vanillabp/business-cockpit|pom.xml|artifact|spring-boot-maven-plugin|plugin"
-    "spring-boot|vanillabp/business-cockpit-camunda7-adapter|pom.xml|property|spring-boot.version|"
-    "spring-boot|vanillabp/business-cockpit-camunda8-adapter|pom.xml|property|spring-boot.version|"
-    "spring-boot|vanillabp/business-cockpit-process-engine-api-adapter|pom.xml|property|spring-boot.version|"
-    "spring-boot|vanillabp/business-cockpit-operaton-adapter|pom.xml|property|spring-boot.version|"
-    "spring-boot|vanillabp/business-cockpit-cibseven-adapter|pom.xml|property|spring-boot.version|"
+    "spring-boot|vanillabp/business-cockpit-camunda7-adapter|spring-boot-parent/pom.xml,pom.xml|property|spring-boot.version|"
+    "spring-boot|vanillabp/business-cockpit-camunda8-adapter|spring-boot-parent/pom.xml,pom.xml|property|spring-boot.version|"
+    "spring-boot|vanillabp/business-cockpit-process-engine-api-adapter|spring-boot-parent/pom.xml,pom.xml|property|spring-boot.version|"
+    "spring-boot|vanillabp/business-cockpit-operaton-adapter|spring-boot-parent/pom.xml,pom.xml|property|spring-boot.version|"
+    "spring-boot|vanillabp/business-cockpit-cibseven-adapter|spring-boot-parent/pom.xml,pom.xml|property|spring-boot.version|"
     "quarkus|vanillabp/business-cockpit|pom.xml|property|version.quarkus|"
-    "quarkus|vanillabp/business-cockpit-camunda7-adapter|pom.xml|property|quarkus.version|"
-    "quarkus|vanillabp/business-cockpit-camunda8-adapter|pom.xml|property|quarkus.version|"
-    "quarkus|vanillabp/business-cockpit-process-engine-api-adapter|pom.xml|property|quarkus.version|"
-    "quarkus|vanillabp/business-cockpit-operaton-adapter|pom.xml|property|quarkus.version|"
-    "quarkus|vanillabp/business-cockpit-cibseven-adapter|pom.xml|property|quarkus.version|"
+    "quarkus|vanillabp/business-cockpit-camunda7-adapter|quarkus/pom.xml,pom.xml|property|quarkus.version|"
+    "quarkus|vanillabp/business-cockpit-camunda8-adapter|quarkus/pom.xml,pom.xml|property|quarkus.version|"
+    "quarkus|vanillabp/business-cockpit-process-engine-api-adapter|quarkus/pom.xml,pom.xml|property|quarkus.version|"
+    "quarkus|vanillabp/business-cockpit-operaton-adapter|quarkus/pom.xml,pom.xml|property|quarkus.version|"
+    "quarkus|vanillabp/business-cockpit-cibseven-adapter|quarkus/pom.xml,pom.xml|property|quarkus.version|"
     "jacoco|vanillabp/business-cockpit|pom.xml|property|jacoco.version|"
     "jacoco|vanillabp/business-cockpit-camunda7-adapter|pom.xml|property|jacoco.version|"
     "jacoco|vanillabp/business-cockpit-camunda8-adapter|pom.xml|property|jacoco.version|"
@@ -236,7 +236,28 @@ main_file() {
     cat "$cache"
 }
 
+# The path may name several files, separated by commas: the first one which has the pin
+# answers. A repository which gives each platform module its own BOM keeps the platform
+# version in the parent of those modules, one which does not keeps it in the root POM.
+pin_file() {
+    local repo=$1 paths=$2 how=$3 what=$4 path
+    IFS=',' read -r -a path_list <<< "$paths"
+    for path in "${path_list[@]}"; do
+        if [ -n "$(read_pin_in "$repo" "$path" "$how" "$what")" ]; then
+            printf '%s' "$path"
+            return 0
+        fi
+    done
+    return 1
+}
+
 read_pin() {
+    local repo=$1 paths=$2 how=$3 what=$4 path
+    path=$(pin_file "$repo" "$paths" "$how" "$what") || return 1
+    read_pin_in "$repo" "$path" "$how" "$what"
+}
+
+read_pin_in() {
     local repo=$1 path=$2 how=$3 what=$4
     local pom
     pom=$(main_file "$repo" "$path") || return 1
@@ -360,9 +381,10 @@ for pin_line in "${pins[@]}"; do
         name=${repo#vanillabp/}${label:+ ($label)}
         value=$(read_pin "$repo" "$path" "$how" "$what")
         if [ -z "$value" ]; then
-            not_answered "$pin: nothing found in $repo, $path ($how $what). Has the pin been renamed?"
+            not_answered "$pin: nothing found in $repo, ${path//,/ or } ($how $what). Has the pin been renamed?"
             continue
         fi
+        path=$(pin_file "$repo" "$path" "$how" "$what")
         printf '%s\t%s\t%s\t%s\n' "$name" "$value" "$repo" "$path" >> "$out/pin-$pin"
     done
     distinct=$(cut -f2 "$out/pin-$pin" | sort -u)
