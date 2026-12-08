@@ -57,7 +57,7 @@
     <dependency>
       <groupId>io.vanillabp.businesscockpit</groupId>
       <artifactId>spi-for-java</artifactId>
-      <version>${project.version}</version>
+      <version>${version.business-cockpit-spi-for-java}</version>
     </dependency>
     <!-- the classes which know no platform: the user, the groups, the exceptions of a user task
          and the TLS helpers. They keep their packages, so moving them changed no import. -->

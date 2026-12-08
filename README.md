@@ -122,11 +122,11 @@ interfaces and models the generator writes, and both are held at 85.
 
 ## The modules
 
-In the order they build on each other:
+In the order they build on each other. The SPI a workflow module's business code is written with,
+`io.vanillabp.businesscockpit:spi-for-java`, comes first, and it lives in a repository of its own:
+[business-cockpit-spi-for-java](https://github.com/vanillabp/business-cockpit-spi-for-java).
 
-1. **[spi-for-java](./spi-for-java)**:<br>The annotations and interfaces a workflow module's business
-   code is written with to report business data about its user tasks and workflows.
-2. **[support](./support)**:<br>What the cockpit and a workflow module behind it share: the SPI
+1. **[support](./support)**:<br>What the cockpit and a workflow module behind it share: the SPI
    above, the check of the cockpit's login token, the user and the groups, the exceptions for a user
    task which is unknown or no longer open, a REST client for the APIs of a BPMS or of the
    cockpit, and the route which passes the files of a module's user interface on to an nginx. It
@@ -136,9 +136,9 @@ In the order they build on each other:
    `business-cockpit-quarkus-support`. With the module of its platform as its only dependency, a
    workflow module compiles. `quarkus-test`, published as `business-cockpit-quarkus-support-test`,
    logs a user in for the tests of a Quarkus workflow module.
-3. **[apis](./apis)**:<br>The generated clients and servers of the two interfaces the cockpit has:
+2. **[apis](./apis)**:<br>The generated clients and servers of the two interfaces the cockpit has:
    `bpms-api` for what workflow modules report, `official-gui-api` for what a user interface reads.
-4. **[extensions-commons](./extensions-commons)**:<br>The platform-neutral half of the integration
+3. **[extensions-commons](./extensions-commons)**:<br>The platform-neutral half of the integration
    into VanillaBP Version 2, on Spring Boot and on Quarkus. The five halves which know a BPMS live in
    their own repositories and consume this one as a published artifact:
    [business-cockpit-camunda7-adapter](https://github.com/vanillabp/business-cockpit-camunda7-adapter),
@@ -147,20 +147,20 @@ In the order they build on each other:
    [business-cockpit-operaton-adapter](https://github.com/vanillabp/business-cockpit-operaton-adapter)
    and
    [business-cockpit-process-engine-api-adapter](https://github.com/vanillabp/business-cockpit-process-engine-api-adapter).
-5. **[business-cockpit](./business-cockpit)**:<br>The cockpit as a library: services, persistence, GUI
+4. **[business-cockpit](./business-cockpit)**:<br>The cockpit as a library: services, persistence, GUI
    API, security extension points and ingestion of what workflow modules report, with the MongoDB,
    Kafka and error handling helpers only the cockpit needs. It builds no runnable jar.
-6. **[container](./container)**:<br>The runnable microservice, built from the library plus a main
+5. **[container](./container)**:<br>The runnable microservice, built from the library plus a main
    class, the concrete GUI API controllers and the defaults of a standalone deployment.
-7. **[bom](./bom)**:<br>The BOM of the cockpit. It names the cockpit artifacts of one release and
+6. **[bom](./bom)**:<br>The BOM of the cockpit. It names the cockpit artifacts of one release and
    imports the VanillaBP BOM, and no BOM of Spring Boot, Spring Cloud or Quarkus. A derived cockpit
    and a workflow module on Quarkus import it and name no other version of the cockpit.
-8. **[development](./development)**:<br>The local development environment, and the tools which support
+7. **[development](./development)**:<br>The local development environment, and the tools which support
    developing a workflow module: the dev shell simulator and the simulator. Next to them,
    `workflow-module-on-support-only` proves in every build that a workflow module compiles with
    `support` as its only dependency, and `workflow-module-on-quarkus-support-only` proves the same
    for Quarkus.
-9. **[test-coverage-report](./test-coverage-report)**:<br>The aggregated coverage reports and the
+8. **[test-coverage-report](./test-coverage-report)**:<br>The aggregated coverage reports and the
    gate which judges them. A build writes each report to `report` below its own directory here, and
    the default branch publishes them as the pages the [coverage badges](#test-coverage) read. The
    thresholds are properties of the root `pom.xml`, in percent of covered instructions, which is the

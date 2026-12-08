@@ -58,11 +58,14 @@ repos=(
     vanillabp/business-cockpit-cibseven-adapter
 )
 
-# The repositories whose main branch and snapshot are watched: the six, and the MongoDB
-# changeset library. It lives in another account and is released to Maven Central on its
-# own, but this repository builds against its snapshot, so a broken or stale snapshot
-# there reaches us first. Its pins are not compared, because none of its versions ends up
-# next to an extension in a workflow module.
+# The repositories whose main branch and snapshot are watched: the six, the cockpit's SPI
+# for Java and the MongoDB changeset library. This repository builds against the snapshots
+# of the other two, so a broken or stale snapshot there reaches us first. The SPI lives in
+# vanillabp/business-cockpit-spi-for-java and is released before this repository. The
+# changeset library lives in another account and is released to Maven Central on its own.
+# The pins of the two are not compared: the SPI compiles against nothing but VanillaBP's own
+# SPI, and none of the changeset library's versions ends up next to an extension in a
+# workflow module.
 #
 # Per repository: the coordinate of one published artifact, group and artifact, and the
 # name of the workflow which publishes it to the snapshot repository of Maven Central. The
@@ -75,6 +78,7 @@ watched=(
     "vanillabp/business-cockpit-process-engine-api-adapter io.vanillabp.businesscockpit businesscockpit-process-engine-api-adapter Publish snapshots"
     "vanillabp/business-cockpit-operaton-adapter io.vanillabp.businesscockpit businesscockpit-operaton-adapter Publish snapshots"
     "vanillabp/business-cockpit-cibseven-adapter io.vanillabp.businesscockpit businesscockpit-cibseven-adapter Publish snapshots"
+    "vanillabp/business-cockpit-spi-for-java io.vanillabp.businesscockpit spi-for-java Build and publish snapshots"
     "phactum/mongodb-changesets com.phactum.mongodb mongodb-changesets Publish snapshots"
 )
 

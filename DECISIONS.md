@@ -6677,3 +6677,28 @@ library on since.
 
 POMs written before this entry may still pin what a BOM manages. They are cleaned up in a change of
 their own. A new pin follows this entry from now on.
+
+### 141. The cockpit's SPI for Java lives in a repository of its own
+
+`io.vanillabp.businesscockpit:spi-for-java` moved from `spi-for-java/` of this repository to
+`vanillabp/business-cockpit-spi-for-java`, before the release of Business Cockpit 1.0. It is the
+part of the cockpit a workflow module's business code is written with, so it gets its own
+repository, its own wiki and its own releases, like VanillaBP's `spi-for-java`. Its history came
+along. This was the maintainer's decision.
+
+The coordinates did not change, so an application notices nothing. Here the modules which read it
+name its version with the property `version.business-cockpit-spi-for-java`, in the root POM and a
+second time in the BOM. A release train releases that repository before this one, and the release
+of this repository raises the property from the snapshot to the released version.
+
+Where the move shows:
+
+- `pom.xml` and `bom/pom.xml`, the property and the list of modules
+- `support/spring-boot`, `support/quarkus`, `business-cockpit` and `extensions-commons/core`, the
+  version of the dependency
+- `test-coverage-report/application/spring-boot/pom.xml`, which no longer counts the SPI
+- `bin/check-the-chain.sh`, which watches the new repository
+- `README.md`, section "The modules"
+
+Entries before this one name files below `spi-for-java/`. Those files are now in the new
+repository, at the same paths without that prefix.
