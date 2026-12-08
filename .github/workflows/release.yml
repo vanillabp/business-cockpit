@@ -138,9 +138,9 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/release-train.sh" \
             https://raw.githubusercontent.com/vanillabp/maven-release-parent/main/.github/scripts/release-train.sh
           bash "$RUNNER_TEMP/release-train.sh" prepare "$TRAIN" "$LINE"
-      # main depends on SNAPSHOTs of spi-for-java until those are on Maven Central. The
-      # release branch gets their released versions here, from the bundles of the train or
-      # from Maven Central. If one is in neither place, the release stops before anything
+      # main depends on SNAPSHOTs of VanillaBP and of business-cockpit-spi-for-java until
+      # those are on Maven Central. The release branch gets their released versions here,
+      # from the bundles of the train or from Maven Central. If one is in neither place, the release stops before anything
       # leaves this build, and the message names the repository to release first.
       - name: Use the released versions of VanillaBP
         env:

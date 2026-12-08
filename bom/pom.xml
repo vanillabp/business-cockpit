@@ -59,6 +59,7 @@
       request moves both. A change by hand has to change both too.
     -->
     <version.vanillabp>2.0.1-SNAPSHOT</version.vanillabp>
+    <version.business-cockpit-spi-for-java>1.0.0-SNAPSHOT</version.business-cockpit-spi-for-java>
     <version.mongodb-changesets>1.0.0</version.mongodb-changesets>
     <!--
       The Spotless run of the root module formats this pom.xml, because it includes every
@@ -129,7 +130,7 @@
       <dependency>
         <groupId>io.vanillabp.businesscockpit</groupId>
         <artifactId>spi-for-java</artifactId>
-        <version>${project.version}</version>
+        <version>${version.business-cockpit-spi-for-java}</version>
       </dependency>
       <dependency>
         <groupId>io.vanillabp.businesscockpit</groupId>

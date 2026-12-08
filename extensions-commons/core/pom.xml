@@ -50,9 +50,9 @@
       <artifactId>vanillabp-integration-spi</artifactId>
     </dependency>
     <dependency>
-      <groupId>${project.groupId}</groupId>
+      <groupId>io.vanillabp.businesscockpit</groupId>
       <artifactId>spi-for-java</artifactId>
-      <version>${project.version}</version>
+      <version>${version.business-cockpit-spi-for-java}</version>
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>

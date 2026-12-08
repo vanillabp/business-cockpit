@@ -37,11 +37,8 @@
       <artifactId>business-cockpit-support-core</artifactId>
       <version>${project.version}</version>
     </dependency>
-    <dependency>
-      <groupId>${project.groupId}</groupId>
-      <artifactId>spi-for-java</artifactId>
-      <version>${project.version}</version>
-    </dependency>
+    <!-- spi-for-java is not listed either: it lives in vanillabp/business-cockpit-spi-for-java
+         now, and this report counts the code of this repository -->
     <!-- the modules below apis/ are not listed: their classes are generated from the OpenAPI
          specs during the build and hold no handwritten source, so their numbers would measure
          the generator rather than this repository -->

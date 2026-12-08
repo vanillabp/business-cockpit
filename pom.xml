@@ -37,7 +37,6 @@
   <modules>
     <!-- the BOM of a derived cockpit application. Its parent is not this POM, see its pom.xml. -->
     <module>bom</module>
-    <module>spi-for-java</module>
     <module>support</module>
     <module>apis/bpms-api/client</module>
     <module>apis/bpms-api/server</module>
@@ -77,6 +76,9 @@
       its own.
     -->
     <version.vanillabp>2.0.1-SNAPSHOT</version.vanillabp>
+    <!-- the cockpit's SPI for Java, io.vanillabp.businesscockpit:spi-for-java. It lives in
+      vanillabp/business-cockpit-spi-for-java and is released before this repository. -->
+    <version.business-cockpit-spi-for-java>1.0.0-SNAPSHOT</version.business-cockpit-spi-for-java>
     <version.mongodb-changesets>1.0.0</version.mongodb-changesets>
     <version.org.mapstruct>1.6.3</version.org.mapstruct>
     <version.lombok>1.18.48</version.lombok>
