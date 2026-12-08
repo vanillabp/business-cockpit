@@ -367,7 +367,21 @@ for pin_line in "${pins[@]}"; do
     done
     distinct=$(cut -f2 "$out/pin-$pin" | sort -u)
     count=$(printf '%s\n' "$distinct" | grep -c . || true)
-    if [ "$count" -gt 1 ]; then
+    # The versions of VanillaBP and of the cockpit itself may differ, as long as at most one
+    # of them is a SNAPSHOT. Each repository stays releasable on its own, so it names a
+    # SNAPSHOT only while it needs changes nobody has released yet, and a release otherwise.
+    # After a release the others name the released version while the main of the released
+    # repository moves on to the next SNAPSHOT. Two different SNAPSHOTs are a finding: the
+    # application would get one of two unreleased states. See decision 142 in the
+    # repository's DECISIONS.md.
+    snapshots=$(printf '%s\n' "$distinct" | grep -c -- '-SNAPSHOT$' || true)
+    if [ "$count" -gt 1 ] && { [ "$pin" = vanillabp ] || [ "$pin" = business-cockpit ]; } \
+            && [ "$snapshots" -le 1 ]; then
+        note "$pin differs, but at most one of the versions is a SNAPSHOT, which is how it is after a release."
+        while IFS=$'\t' read -r name value _ _; do
+            say "  - $name: $value"
+        done < "$out/pin-$pin"
+    elif [ "$count" -gt 1 ]; then
         found "$pin is not the same everywhere. $reason"
         while IFS=$'\t' read -r name value _ _; do
             say "  - $name: $value"

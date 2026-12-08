@@ -6702,3 +6702,19 @@ Where the move shows:
 
 Entries before this one name files below `spi-for-java/`. Those files are now in the new
 repository, at the same paths without that prefix.
+
+### 142. The chain check accepts released versions next to one SNAPSHOT
+
+Each repository of the cockpit chain stays releasable on its own. So a repository names a SNAPSHOT
+of VanillaBP or of the cockpit only while it needs changes which nobody has released yet, and a
+released version otherwise. After a release the repositories name the released version, for
+example VanillaBP 2.0.1, while the main branch of the released repository moves on to the next
+SNAPSHOT. That is the normal state and not a mismatch. This was the maintainer's decision.
+
+So question 1 of `bin/check-the-chain.sh` reads the pins `vanillabp` and `business-cockpit` this
+way: versions which differ are a note as long as at most one of them is a SNAPSHOT. Two or more
+different SNAPSHOTs stay a finding, because an application would then get one of two unreleased
+states. The other pins, the release parent, Java, Spring Boot, Quarkus and JaCoCo, still have to
+be the same everywhere.
+
+Where it shows: `bin/check-the-chain.sh`, question 1.
