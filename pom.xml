@@ -10,7 +10,7 @@
 
   <groupId>io.vanillabp.businesscockpit</groupId>
   <artifactId>business-cockpit-parent</artifactId>
-  <version>1.0.0-SNAPSHOT</version>
+  <version>1.0.0</version>
   <packaging>pom</packaging>
   <name>VanillaBP business cockpit</name>
 
@@ -75,10 +75,10 @@
       Maven Central, which needs no login, so that reason is gone. Moving the import is a change of
       its own.
     -->
-    <version.vanillabp>2.0.1-SNAPSHOT</version.vanillabp>
+    <version.vanillabp>2.0.1</version.vanillabp>
     <!-- the cockpit's SPI for Java, io.vanillabp.businesscockpit:spi-for-java. It lives in
       vanillabp/business-cockpit-spi-for-java and is released before this repository. -->
-    <version.business-cockpit-spi-for-java>1.0.0-SNAPSHOT</version.business-cockpit-spi-for-java>
+    <version.business-cockpit-spi-for-java>1.0.0</version.business-cockpit-spi-for-java>
     <version.mongodb-changesets>1.0.0</version.mongodb-changesets>
     <version.org.mapstruct>1.6.3</version.org.mapstruct>
     <version.lombok>1.18.48</version.lombok>
