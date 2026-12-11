@@ -284,13 +284,16 @@ read_pin_in() {
 
 highest() { sort -V | tail -1; }
 
-# Files which are documentation only.
+# Files which are documentation only, and files which only tests use: test sources, the
+# modules with integration, migration or load tests, the coverage report and the test
+# utilities.
 documentation='(\.md$|^LICENSE$|^NOTICE$|^docs/|^readme/)'
+tests='((^|/)src/test/|(^|/)([a-z-]*integration-tests?|migration-tests|load-test|test-coverage-report|test-utils)/)'
 
 # The commits main of a repository has after a release, one per line as 'kind<tab>title'.
 # The kinds are 'dependency' (made by Renovate), 'documentation' (touches nothing but
-# documentation) and 'change' (everything else). Merges are left out, and so are the
-# commits which only set a version of our own. With --at, main as it was then.
+# documentation), 'test' (touches tests, and maybe documentation) and 'change' (everything
+# else). Merges are left out, and so are the commits which only set a version of our own. With --at, main as it was then.
 commits_since_release() {
     local repo=$1 release=$2 ref list sha author title detail
     local cache="$out/since/$repo/$release"
@@ -316,6 +319,9 @@ commits_since_release() {
             if printf '%s' "$detail" | jq -e --arg d "$documentation" \
                     '.files | length > 0 and all(.[]; .filename | test($d))' > /dev/null; then
                 printf 'documentation\t%s\n' "$title" >> "$cache.tmp"
+            elif printf '%s' "$detail" | jq -e --arg d "$documentation" --arg t "$tests" \
+                    '.files | length > 0 and all(.[]; .filename | test($d) or test($t))' > /dev/null; then
+                printf 'test\t%s\n' "$title" >> "$cache.tmp"
             elif ! only_own_versions "$detail"; then
                 printf 'change\t%s\n' "$title" >> "$cache.tmp"
             fi
@@ -776,11 +782,12 @@ for repo in "${released_repos[@]}"; do
     changes=$(count_kind "$since" change)
     updates=$(count_kind "$since" dependency)
     docs=$(count_kind "$since" documentation)
-    if [ $((changes + updates + docs)) -eq 0 ]; then
+    test_only=$(count_kind "$since" test)
+    if [ $((changes + updates + docs + test_only)) -eq 0 ]; then
         say "- $name: nothing since $release"
         continue
     fi
-    say "- $name, since $release: $changes change(s), $updates dependency update(s), $docs documentation commit(s)"
+    say "- $name, since $release: $changes change(s), $updates dependency update(s), $test_only test commit(s), $docs documentation commit(s)"
     printf '%s\n' "$since" | awk -F'\t' '$1 != "documentation" { print "  - " $1 ": " $2 }'
 done
 
