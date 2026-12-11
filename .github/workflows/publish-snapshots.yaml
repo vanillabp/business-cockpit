@@ -57,8 +57,7 @@ env:
 # 'cancel-in-progress: false' protects the run which is already running, and nothing else.
 # The pull-request build has a group of its own, one per pull request, because it publishes
 # nothing. The release has a group of its own too, so it can run beside a publish: it
-# writes fixed versions, and the snapshot it ends with carries the next version, which no
-# branch holds yet.
+# writes fixed versions and no snapshot.
 concurrency:
   group: business-cockpit-publish-${{ github.ref == 'refs/heads/main' && 'main' || 'branches' }}
   cancel-in-progress: false

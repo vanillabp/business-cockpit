@@ -22,13 +22,8 @@ concurrency:
   #
   # The publish keeps its own two groups, so a release and a publish can run at the same
   # time. They write different things. The release deploys fixed versions to Maven Central,
-  # and the snapshot it publishes there at the end carries the next version, which no branch
-  # holds yet. Its own pushes trigger no publish either,
-  # because publish-snapshots.yaml ignores 'release/**'. What stays open is a
-  # release of a version older than the snapshot main carries: the next version is then
-  # main's version, and the two snapshot deploys meet. A run has one group and the publish
-  # has two, so that case cannot be wired away here, and the release version is what keeps
-  # it shut.
+  # and only a publish deploys a snapshot. Merging the release pull request brings the next
+  # version onto main, and the publish of main deploys the snapshot of it.
   group: business-cockpit-release
   cancel-in-progress: false
 env:
@@ -252,16 +247,6 @@ jobs:
         run: |
           mvn --no-transfer-progress versions:set -DprocessAllModules=true -DnewVersion=${{ env.NEXT_SNAPSHOT }}
           find . -name pom.xml.versionsBackup -delete
-
-      # The Java snapshot goes to the snapshot repository of Maven Central through the profile
-      # 'central-portal'.
-      - name: Build & publish new snapshot packages
-        run: |
-          mvn --batch-mode --no-transfer-progress \
-          deploy -P central-portal
-        env:
-          MAVEN_USERNAME: ${{ secrets.MAVEN_CENTRAL_PORTAL_TOKEN_USER }}
-          MAVEN_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PORTAL_TOKEN_PW }}
 
       - name: Commit next snapshot version
         run: |
