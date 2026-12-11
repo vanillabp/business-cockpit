@@ -71,7 +71,8 @@ Once a night, the workflow `Chain check` runs `bin/check-the-chain.sh`. It looks
 branches of this repository and the three adapter repositories, and at the MongoDB changeset
 library. It asks whether the four name the same Quarkus, Spring Boot and other shared versions,
 whether a version stayed behind without a pull request or a reason, whether the newest run on main
-was green, and whether the published snapshot belongs to the head of main. It builds nothing. A
+was green, and whether the published snapshot belongs to the head of main. The report ends with
+what each repository has on main and has not released yet, for planning a release. It builds nothing. A
 finding becomes one issue with the label `chain-check`, and a finding which is still there the
 next night is a comment on that issue. Run the script locally to get the same report. It needs
 the GitHub CLI, logged in. It reads the snapshots without a login.
