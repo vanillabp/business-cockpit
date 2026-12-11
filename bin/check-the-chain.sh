@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Looks at the chain of Business Cockpit repositories from the outside and asks four
+# Looks at the chain of Business Cockpit repositories from the outside and asks five
 # questions about their main branches:
 #
 #   1. Do the six repositories name the same version where they have to?
@@ -10,6 +10,8 @@
 #      question is whether Renovate still reads the pin at all.
 #   3. Was the newest run of every workflow on main green?
 #   4. Does the published snapshot belong to the head of main?
+#   5. What is on main and not released yet? This one is for planning a release and never a
+#      finding.
 #
 # Nothing is built and no test is run again. Everything is read from the GitHub API, from
 # Maven Central and from its snapshot repository. A green state and a state nobody has looked at for days look the
@@ -31,7 +33,7 @@
 #   bin/check-the-chain.sh --at 2026-10-01T12:00:00Z
 #
 # With --at, questions 1 and 2 read the POMs as main had them at that time, which is how
-# the check is shown to see a case that has already been fixed. Questions 3 and 4 are
+# the check is shown to see a case that has already been fixed. Questions 3, 4 and 5 are
 # about today and ignore it.
 #
 # The nightly workflow .github/workflows/chain-check.yaml runs the same script and turns
@@ -282,6 +284,108 @@ read_pin_in() {
 
 highest() { sort -V | tail -1; }
 
+# Files which are documentation only.
+documentation='(\.md$|^LICENSE$|^NOTICE$|^docs/|^readme/)'
+
+# The commits main of a repository has after a release, one per line as 'kind<tab>title'.
+# The kinds are 'dependency' (made by Renovate), 'documentation' (touches nothing but
+# documentation) and 'change' (everything else). Merges are left out, and so are the
+# commits which only set a version of our own. With --at, main as it was then.
+commits_since_release() {
+    local repo=$1 release=$2 ref list sha author title detail
+    local cache="$out/since/$repo/$release"
+    if [ ! -f "$cache" ]; then
+        mkdir -p "$(dirname "$cache")"
+        ref=$(main_ref "$repo") || return 1
+        list=$(gh api "repos/$repo/compare/$release...$ref" --jq '.commits[]
+            | select((.parents | length) < 2)
+            | [.sha, (.author.login // "-"), (.commit.message | split("\n")[0])] | @tsv' \
+            2>/dev/null) || return 1
+        : > "$cache.tmp"
+        while IFS=$'\t' read -r sha author title; do
+            [ -n "$sha" ] || continue
+            case "$title" in
+                "Set next version "*|"Prepare release "*) continue ;;
+                "Raise main to "*" after the release of "*) continue ;;
+            esac
+            if [ "$author" = 'renovate[bot]' ]; then
+                printf 'dependency\t%s\n' "$title" >> "$cache.tmp"
+                continue
+            fi
+            detail=$(gh api "repos/$repo/commits/$sha" 2>/dev/null) || return 1
+            if printf '%s' "$detail" | jq -e --arg d "$documentation" \
+                    '.files | length > 0 and all(.[]; .filename | test($d))' > /dev/null; then
+                printf 'documentation\t%s\n' "$title" >> "$cache.tmp"
+            elif ! only_own_versions "$detail"; then
+                printf 'change\t%s\n' "$title" >> "$cache.tmp"
+            fi
+        done <<< "$list"
+        mv "$cache.tmp" "$cache"
+    fi
+    cat "$cache"
+}
+
+# Whether a commit changes nothing but the versions of VanillaBP and of the cockpit in POMs.
+# The sync of a fork brings the version commits of a release over under a title of its own.
+only_own_versions() {
+    printf '%s' "$1" | jq -e '
+        .files | length > 0 and all(.[];
+            (.filename | endswith("pom.xml")) and has("patch")
+            and ([.patch | split("\n")[] | select(test("^[+-]"))]
+                 | all(.[]; test("^[+-]\\s*<(version|revision|business-cockpit\\.version|[a-z0-9-]*adapter[a-z-]*\\.version(\\.line-[0-9.]+)?)>"))))
+        ' > /dev/null
+}
+
+count_kind() { printf '%s\n' "$1" | grep -c "^$2"$'\t' || true; }
+
+# The versions of VanillaBP and of the cockpit, see decision 143 in the repository's
+# DECISIONS.md. The version on main of the repository they come from is right, and so is
+# a release of it as long as main has no change since then. Everything else has to move.
+judge_own_pin() {
+    local pin=$1 source=$2 pin_values=$3 current name value since changes line
+    current=$(read_pin "$source" pom.xml project "")
+    if [ -z "$current" ]; then
+        not_answered "$pin: the version of $source could not be read, so nobody is judged."
+        return
+    fi
+    local behind=() unknown=() released=()
+    while IFS=$'\t' read -r name value _ _; do
+        [ "$value" != "$current" ] || continue
+        case "$value" in
+            *-SNAPSHOT)
+                behind+=("$name: $value is another SNAPSHOT than $current") ;;
+            *)
+                if ! since=$(commits_since_release "$source" "$value"); then
+                    unknown+=("$name: the commits of $source since the release $value could not be read.")
+                    continue
+                fi
+                changes=$(count_kind "$since" change)
+                if [ "$changes" -eq 0 ]; then
+                    released+=("$name: $value")
+                else
+                    behind+=("$name: $value, and ${source#vanillabp/} has $changes change(s) since that release")
+                fi ;;
+        esac
+    done < "$pin_values"
+
+    for line in "${unknown[@]}"; do
+        not_answered "$pin: $line"
+    done
+    if [ "${#behind[@]}" -gt 0 ]; then
+        found "$pin is at $current, and these have to follow:"
+        for line in "${behind[@]}"; do
+            say "  - $line"
+        done
+    elif [ "${#unknown[@]}" -eq 0 ] && [ "${#released[@]}" -gt 0 ]; then
+        note "$pin is at $current, and there is no change since the release these name:"
+        for line in "${released[@]}"; do
+            say "  - $line"
+        done
+    elif [ "${#unknown[@]}" -eq 0 ]; then
+        fine "$pin $current in all of them"
+    fi
+}
+
 # The releases of a coordinate on Maven Central, without milestones, betas and release
 # candidates: Renovate offers those to nobody here, so they are no reason to move.
 central_path() {
@@ -389,21 +493,15 @@ for pin_line in "${pins[@]}"; do
     done
     distinct=$(cut -f2 "$out/pin-$pin" | sort -u)
     count=$(printf '%s\n' "$distinct" | grep -c . || true)
-    # The versions of VanillaBP and of the cockpit itself may differ, as long as at most one
-    # of them is a SNAPSHOT. Each repository stays releasable on its own, so it names a
-    # SNAPSHOT only while it needs changes nobody has released yet, and a release otherwise.
-    # After a release the others name the released version while the main of the released
-    # repository moves on to the next SNAPSHOT. Two different SNAPSHOTs are a finding: the
-    # application would get one of two unreleased states. See decision 142 in the
-    # repository's DECISIONS.md.
-    snapshots=$(printf '%s\n' "$distinct" | grep -c -- '-SNAPSHOT$' || true)
-    if [ "$count" -gt 1 ] && { [ "$pin" = vanillabp ] || [ "$pin" = business-cockpit ]; } \
-            && [ "$snapshots" -le 1 ]; then
-        note "$pin differs, but at most one of the versions is a SNAPSHOT, which is how it is after a release."
-        while IFS=$'\t' read -r name value _ _; do
-            say "  - $name: $value"
-        done < "$out/pin-$pin"
-    elif [ "$count" -gt 1 ]; then
+    case "$pin" in
+        vanillabp)
+            judge_own_pin "$pin" vanillabp/adapter-platform-integration "$out/pin-$pin"
+            continue ;;
+        business-cockpit)
+            judge_own_pin "$pin" vanillabp/business-cockpit "$out/pin-$pin"
+            continue ;;
+    esac
+    if [ "$count" -gt 1 ]; then
         found "$pin is not the same everywhere. $reason"
         while IFS=$'\t' read -r name value _ _; do
             say "  - $name: $value"
@@ -651,6 +749,39 @@ for line in "${watched[@]}"; do
     else
         fine "$repo: $artifact:$version written on $snapshot_at, the head ${head_sha:0:8} was published by the run of $p_created"
     fi
+done
+
+# ---------------------------------------------------------------------------------------
+say
+say "## 5. What is not released yet?"
+say
+say "For planning a release: which repositories have something a release would bring."
+say
+released_repos=(vanillabp/adapter-platform-integration vanillabp/business-cockpit-spi-for-java "${repos[@]}")
+for repo in "${released_repos[@]}"; do
+    [ -z "$at" ] || { note "Not asked with --at."; break; }
+    name=${repo#vanillabp/}
+    if ! release=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>"$out/release-error"); then
+        if grep -q 'HTTP 404' "$out/release-error"; then
+            say "- $name: never released"
+        else
+            not_answered "$name: the latest release could not be read."
+        fi
+        continue
+    fi
+    if ! since=$(commits_since_release "$repo" "$release"); then
+        not_answered "$name: the commits since the release $release could not be read."
+        continue
+    fi
+    changes=$(count_kind "$since" change)
+    updates=$(count_kind "$since" dependency)
+    docs=$(count_kind "$since" documentation)
+    if [ $((changes + updates + docs)) -eq 0 ]; then
+        say "- $name: nothing since $release"
+        continue
+    fi
+    say "- $name, since $release: $changes change(s), $updates dependency update(s), $docs documentation commit(s)"
+    printf '%s\n' "$since" | awk -F'\t' '$1 != "documentation" { print "  - " $1 ": " $2 }'
 done
 
 # ---------------------------------------------------------------------------------------

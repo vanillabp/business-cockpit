@@ -6705,6 +6705,8 @@ repository, at the same paths without that prefix.
 
 ### 142. The chain check accepts released versions next to one SNAPSHOT
 
+Decision 143 replaces this entry.
+
 Each repository of the cockpit chain stays releasable on its own. So a repository names a SNAPSHOT
 of VanillaBP or of the cockpit only while it needs changes which nobody has released yet, and a
 released version otherwise. After a release the repositories name the released version, for
@@ -6718,3 +6720,22 @@ states. The other pins, the release parent, Java, Spring Boot, Quarkus and JaCoC
 be the same everywhere.
 
 Where it shows: `bin/check-the-chain.sh`, question 1.
+
+### 143. A release is good enough until there is a change after it
+
+Right after a release, main of the released repository differs from the release only in its
+version. A repository which names the release gets the same code, so it has nothing to do. As soon
+as main has a change, the repositories have to follow, and the chain check says which ones.
+Dependency updates by Renovate and commits which only touch documentation do not count as a change.
+This was the maintainer's decision.
+
+So question 1 of `bin/check-the-chain.sh` accepts two values for the pins `vanillabp` and
+`business-cockpit`: the version on main of the repository the pin comes from, which is
+`adapter-platform-integration` or `business-cockpit`, and a release of it with no change since.
+Any other release is a finding, and so is any other SNAPSHOT.
+
+Whoever plans a release has to know about dependency updates too. So question 5 lists for each
+repository what its main has since its last release, dependency updates included. It is never a
+finding.
+
+Where it shows: `bin/check-the-chain.sh`, questions 1 and 5.
