@@ -100,7 +100,7 @@
       bin/check-the-chain.sh compares them every night. It is named here and not in a subtree,
       because the Quarkus half of the extension and the Quarkus module of support run in the same
       application and so have to agree on one version. -->
-    <version.quarkus>3.40.2</version.quarkus>
+    <version.quarkus>4.0.1</version.quarkus>
     <jacoco.version>0.8.16</jacoco.version>
     <!-- where the build breaks, in PERCENT of covered instructions per measurement,
          enforced by test-coverage-report/coverage-gate. The container number is what its
