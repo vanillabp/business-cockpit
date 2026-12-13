@@ -22,20 +22,14 @@ concurrency:
   #
   # The publish keeps its own two groups, so a release and a publish can run at the same
   # time. They write different things. The release deploys fixed versions to Maven Central,
-  # and the snapshot it publishes there at the end carries the next version, which no branch
-  # holds yet. Its own pushes trigger no publish either,
-  # because publish-snapshots.yaml ignores 'release/**'. What stays open is a
-  # release of a version older than the snapshot main carries: the next version is then
-  # main's version, and the two snapshot deploys meet. A run has one group and the publish
-  # has two, so that case cannot be wired away here, and the release version is what keeps
-  # it shut.
+  # and only a publish deploys a snapshot. Merging the release pull request brings the next
+  # version onto main, and the publish of main deploys the snapshot of it.
   group: business-cockpit-release
   cancel-in-progress: false
 env:
-  # release-versions.sh of maven-release-parent at a fixed commit, so a later change of the
-  # script cannot break the release of an older branch. A new version of the script comes
-  # with a pull request which moves this commit.
-  RELEASE_VERSIONS_SH: "https://raw.githubusercontent.com/vanillabp/maven-release-parent/e6c840c50e2ed95412710828df00fa194924edf6/.github/scripts/release-versions.sh"
+  # release-versions.sh from main of maven-release-parent, so a fix of the script reaches every
+  # repository at once.
+  RELEASE_VERSIONS_SH: "https://raw.githubusercontent.com/vanillabp/maven-release-parent/main/.github/scripts/release-versions.sh"
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -47,13 +41,25 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A release runs no tests, so one of the workflows named below must have run all of them
+      # on this commit before. The commit can be on any branch, a hotfix branch for example.
+      #
+      # The chain check does not count. It looks at several repositories and at what they
+      # published, so it says nothing about this commit.
+      - name: Refuse a commit which has not passed all tests
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/release-versions.sh" "$RELEASE_VERSIONS_SH"
+          bash "$RUNNER_TEMP/release-versions.sh" commit-is-green --without chain-check.yaml build.yaml nightly-build.yaml publish-snapshots.yaml
+
       # Maven 3.10 writes 'maven-metadata-local.xml' and '_remote.repositories' into the
       # staging directory of central-publishing-maven-plugin, and the Central Portal refuses
       # the bundle: "Bundle has content that does NOT have a .pom file". The runner image
       # ships 3.10 now, so the release brings its own 3.9. Remove this step once a plugin
       # version stages a clean bundle under Maven 3.10.
       - name: Use Maven 3.9
-        uses: ./.github/actions/use-maven
+        uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
 
       - name: Extract last released version
         run: |
@@ -98,11 +104,14 @@ jobs:
             maven-${{ hashFiles('**/pom.xml') }}-
             maven-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
-      - uses: ./.github/actions/forget-cached-snapshots
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
 
+      # The commit this release was started on, which is the one the first step asked about
       - name: Create release branch
+        env:
+          VERSION: "${{ inputs.release_version }}"
         run: |
-          git checkout -b release/${{ github.event.inputs.release_version }} origin/main
+          git checkout -b "release/$VERSION" "$GITHUB_SHA"
 
       # '-DprocessAllModules=true' also sets the version of 'bom', whose parent is not the root
       # POM. The same holds for the next snapshot version further down.
@@ -117,9 +126,7 @@ jobs:
       - name: Refuse a version which Maven Central has already
         env:
           VERSION: "${{ inputs.release_version }}"
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/release-versions.sh" "$RELEASE_VERSIONS_SH"
-          bash "$RUNNER_TEMP/release-versions.sh" unpublished "$VERSION"
+        run: bash "$RUNNER_TEMP/release-versions.sh" unpublished "$VERSION"
       # A release train builds the bundle of each release and keeps it as an Actions artifact.
       # release-train.yaml in maven-release-parent uploads the bundles of all repositories of
       # a train as one deployment, because Sonatype allows only a few deployments a month.
@@ -241,16 +248,6 @@ jobs:
           mvn --no-transfer-progress versions:set -DprocessAllModules=true -DnewVersion=${{ env.NEXT_SNAPSHOT }}
           find . -name pom.xml.versionsBackup -delete
 
-      # The Java snapshot goes to the snapshot repository of Maven Central through the profile
-      # 'central-portal'.
-      - name: Build & publish new snapshot packages
-        run: |
-          mvn --batch-mode --no-transfer-progress \
-          deploy -P central-portal
-        env:
-          MAVEN_USERNAME: ${{ secrets.MAVEN_CENTRAL_PORTAL_TOKEN_USER }}
-          MAVEN_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PORTAL_TOKEN_PW }}
-
       - name: Commit next snapshot version
         run: |
           git add -A
@@ -265,18 +262,18 @@ jobs:
         env:
           TRAIN: "${{ inputs.train }}"
           VERSION: "${{ github.event.inputs.release_version }}"
-      - name: Create PR to merge release branch into main
+      - name: Create PR to merge release branch
         run: |
-          gh auth login --with-token <<< "${{ secrets.GITHUB_TOKEN }}"
-          if [ -n "$(gh pr list --head "release/$VERSION" --state open --json number --jq '.[].number')" ]; then
+          if [ -n "$(gh pr list --head "release/$VERSION" --base "$GITHUB_REF_NAME" --state open --json number --jq '.[].number')" ]; then
             echo "::warning::The pull request of release/$VERSION is open already. This release reuses it."
             exit 0
           fi
           gh pr create \
-            --title "Merge release/${{ github.event.inputs.release_version }} into main" \
+            --title "Merge release/$VERSION into $GITHUB_REF_NAME" \
             --body "Automated PR to merge release branch." \
-            --base main \
-            --head release/${{ github.event.inputs.release_version }}
+            --base "$GITHUB_REF_NAME" \
+            --head "release/$VERSION"
         env:
+          GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           TRAIN: "${{ inputs.train }}"
           VERSION: "${{ github.event.inputs.release_version }}"

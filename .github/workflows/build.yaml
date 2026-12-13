@@ -52,7 +52,7 @@ jobs:
       # the Maven the publish of main runs with, see publish-snapshots.yaml for why it is not
       # the 3.10 of the runner image
       - name: Use Maven 3.9
-        uses: ./.github/actions/use-maven
+        uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
       - uses: actions/setup-java@v6
         with:
           java-version: 25
@@ -72,7 +72,7 @@ jobs:
             maven-${{ hashFiles('**/pom.xml') }}-
             maven-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
-      - uses: ./.github/actions/forget-cached-snapshots
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       - name: Build and test
         # This build reads the snapshots of the VanillaBP platform. They are always the newest
         # ones, because the step above removes those which the cache restored.
@@ -99,7 +99,7 @@ jobs:
       # cache holds third-party artifacts and our releases.
       - name: Keep our own snapshots out of the Maven cache
         if: github.ref == 'refs/heads/main'
-        uses: ./.github/actions/forget-cached-snapshots
+        uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       # The key comes from the restore step: the build can write POMs under target, and
       # hashFiles would then give a different key here.
       - uses: actions/cache/save@v6
