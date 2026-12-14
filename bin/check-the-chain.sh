@@ -31,10 +31,14 @@
 #
 #   bin/check-the-chain.sh
 #   bin/check-the-chain.sh --at 2026-10-01T12:00:00Z
+#   bin/check-the-chain.sh --self-test
 #
 # With --at, questions 1 and 2 read the POMs as main had them at that time, which is how
 # the check is shown to see a case that has already been fixed. Questions 3, 4 and 5 are
 # about today and ignore it.
+#
+# With --self-test, the script sorts a few made-up commits into their kinds and says whether
+# each one landed where it should. It reads nothing from outside, so it needs no login.
 #
 # The nightly workflow .github/workflows/chain-check.yaml runs the same script and turns
 # a finding into an issue.
@@ -165,13 +169,15 @@ not_compared=(
 )
 
 at=""
+self_test=""
 case "${1:-}" in
     --at)
         at=${2:-}
         [ -n "$at" ] || { echo "--at needs a time, like 2026-10-01T12:00:00Z" >&2; exit 2; } ;;
+    --self-test) self_test=yes ;;
     "") ;;
     *)
-        echo "Usage: $0 [--at <time in UTC>]" >&2
+        echo "Usage: $0 [--at <time in UTC> | --self-test]" >&2
         exit 2 ;;
 esac
 
@@ -289,13 +295,39 @@ highest() { sort -V | tail -1; }
 # utilities.
 documentation='(\.md$|^LICENSE$|^NOTICE$|^docs/|^readme/)'
 tests='((^|/)src/test/|(^|/)([a-z-]*integration-tests?|migration-tests|load-test|test-coverage-report|test-utils)/)'
+# Files which only the work on a repository uses: the workflows, the scripts and the
+# configuration of Renovate. No published artifact contains them, so a repository which
+# builds on this one gets nothing new from a change to them. A pom.xml is not one of them,
+# because the published POM is made from it.
+tooling='(^\.github/|^bin/|^renovate\.json$)'
+
+# The kind of one commit, from the commit as the GitHub API returns it, or nothing for a
+# commit which only sets a version of our own. The kinds are 'documentation' (touches
+# nothing but documentation), 'test' (touches tests, and maybe documentation), 'tooling'
+# (touches workflows, scripts or the configuration of Renovate, and maybe tests or
+# documentation) and 'change' (everything else). The first three change no artifact.
+kind_of_commit() {
+    local detail=$1
+    if printf '%s' "$detail" | jq -e --arg d "$documentation" \
+            '.files | length > 0 and all(.[]; .filename | test($d))' > /dev/null; then
+        echo documentation
+    elif printf '%s' "$detail" | jq -e --arg d "$documentation" --arg t "$tests" \
+            '.files | length > 0 and all(.[]; .filename | test($d) or test($t))' > /dev/null; then
+        echo test
+    elif printf '%s' "$detail" | jq -e --arg d "$documentation" --arg t "$tests" --arg o "$tooling" \
+            '.files | length > 0 and all(.[]; .filename | test($d) or test($t) or test($o))' > /dev/null; then
+        echo tooling
+    elif ! only_own_versions "$detail"; then
+        echo change
+    fi
+}
 
 # The commits main of a repository has after a release, one per line as 'kind<tab>title'.
-# The kinds are 'dependency' (made by Renovate), 'documentation' (touches nothing but
-# documentation), 'test' (touches tests, and maybe documentation) and 'change' (everything
-# else). Merges are left out, and so are the commits which only set a version of our own. With --at, main as it was then.
+# The kinds are 'dependency' (made by Renovate) and those of kind_of_commit. Merges are
+# left out, and so are the commits which only set a version of our own. With --at, main as
+# it was then.
 commits_since_release() {
-    local repo=$1 release=$2 ref list sha author title detail
+    local repo=$1 release=$2 ref list sha author title detail kind
     local cache="$out/since/$repo/$release"
     if [ ! -f "$cache" ]; then
         mkdir -p "$(dirname "$cache")"
@@ -316,15 +348,8 @@ commits_since_release() {
                 continue
             fi
             detail=$(gh api "repos/$repo/commits/$sha" 2>/dev/null) || return 1
-            if printf '%s' "$detail" | jq -e --arg d "$documentation" \
-                    '.files | length > 0 and all(.[]; .filename | test($d))' > /dev/null; then
-                printf 'documentation\t%s\n' "$title" >> "$cache.tmp"
-            elif printf '%s' "$detail" | jq -e --arg d "$documentation" --arg t "$tests" \
-                    '.files | length > 0 and all(.[]; .filename | test($d) or test($t))' > /dev/null; then
-                printf 'test\t%s\n' "$title" >> "$cache.tmp"
-            elif ! only_own_versions "$detail"; then
-                printf 'change\t%s\n' "$title" >> "$cache.tmp"
-            fi
+            kind=$(kind_of_commit "$detail")
+            [ -z "$kind" ] || printf '%s\t%s\n' "$kind" "$title" >> "$cache.tmp"
         done <<< "$list"
         mv "$cache.tmp" "$cache"
     fi
@@ -343,6 +368,48 @@ only_own_versions() {
 }
 
 count_kind() { printf '%s\n' "$1" | grep -c "^$2"$'\t' || true; }
+
+# Made-up commits, each with the kind it has to get. Only the file names and the lines of
+# a patch matter to kind_of_commit, so that is all a case gives. A case is
+# 'kind|file:patch line,file:patch line'; the patch line may be empty.
+self_test_cases=(
+    'documentation|README.md:,docs/setup.png:'
+    'test|core/src/test/java/ATest.java:,README.md:'
+    'test|test-coverage-report/pom.xml:+  <module>x</module>'
+    'tooling|.github/workflows/release.yaml:'
+    'tooling|bin/check-the-chain.sh:'
+    'tooling|renovate.json:'
+    'tooling|.github/workflows/ci.yaml:,core/src/test/java/ATest.java:,AGENTS.md:'
+    'change|pom.xml:+    <maven.compiler.release>21</maven.compiler.release>'
+    'change|.github/workflows/ci.yaml:,pom.xml:+    <maven.compiler.release>21</maven.compiler.release>'
+    'change|core/src/main/java/A.java:'
+    'change|bin/check-the-chain.sh:,core/src/main/java/A.java:'
+    'change|core/renovate.json:'
+    '|pom.xml:+  <version>1.0.1-SNAPSHOT</version>'
+)
+
+run_self_test() {
+    local case expected files detail got failed=0
+    for case in "${self_test_cases[@]}"; do
+        expected=${case%%|*}
+        files=${case#*|}
+        detail=$(printf '%s' "$files" | jq -Rc '{files: [split(",")[] | (index(":")) as $i
+            | {filename: .[:$i], patch: .[$i + 1:]}]}')
+        got=$(kind_of_commit "$detail")
+        if [ "$got" = "$expected" ]; then
+            say "ok: ${expected:-nothing} for $files"
+        else
+            say "WRONG: ${got:-nothing} instead of ${expected:-nothing} for $files"
+            failed=1
+        fi
+    done
+    return "$failed"
+}
+
+if [ -n "$self_test" ]; then
+    run_self_test
+    exit $?
+fi
 
 # The versions of VanillaBP and of the cockpit, see decision 143 in the repository's
 # DECISIONS.md. The version on main of the repository they come from is right, and so is
@@ -783,11 +850,12 @@ for repo in "${released_repos[@]}"; do
     updates=$(count_kind "$since" dependency)
     docs=$(count_kind "$since" documentation)
     test_only=$(count_kind "$since" test)
-    if [ $((changes + updates + docs + test_only)) -eq 0 ]; then
+    tooling_only=$(count_kind "$since" tooling)
+    if [ $((changes + updates + docs + test_only + tooling_only)) -eq 0 ]; then
         say "- $name: nothing since $release"
         continue
     fi
-    say "- $name, since $release: $changes change(s), $updates dependency update(s), $test_only test commit(s), $docs documentation commit(s)"
+    say "- $name, since $release: $changes change(s), $updates dependency update(s), $test_only test commit(s), $tooling_only tooling commit(s), $docs documentation commit(s)"
     printf '%s\n' "$since" | awk -F'\t' '$1 != "documentation" { print "  - " $1 ": " $2 }'
 done
 

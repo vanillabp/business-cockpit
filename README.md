@@ -75,7 +75,9 @@ was green, and whether the published snapshot belongs to the head of main. The r
 what each repository has on main and has not released yet, for planning a release. It builds nothing. A
 finding becomes one issue with the label `chain-check`, and a finding which is still there the
 next night is a comment on that issue. Run the script locally to get the same report. It needs
-the GitHub CLI, logged in. It reads the snapshots without a login.
+the GitHub CLI, logged in. It reads the snapshots without a login. `bin/check-the-chain.sh
+--self-test` checks how the script sorts commits into changes and the kinds which do not count,
+and needs no login.
 
 The chain check builds nothing. So when a new platform snapshot breaks main and nobody pushes here,
 the chain check does not notice. The workflow `Nightly build` covers this. Once a night it runs the

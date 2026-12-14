@@ -6727,7 +6727,9 @@ Right after a release, main of the released repository differs from the release 
 version. A repository which names the release gets the same code, so it has nothing to do. As soon
 as main has a change, the repositories have to follow, and the chain check says which ones.
 Dependency updates by Renovate and commits which only touch tests or documentation do not count as a
-change. This was the maintainer's decision.
+change. Nor do commits which only touch workflows, scripts or the configuration of Renovate, because
+no published artifact contains these files. A commit which touches a `pom.xml` still counts, because
+the published POM is made from it. This was the maintainer's decision.
 
 So question 1 of `bin/check-the-chain.sh` accepts two values for the pins `vanillabp` and
 `business-cockpit`: the version on main of the repository the pin comes from, which is
@@ -6735,8 +6737,7 @@ So question 1 of `bin/check-the-chain.sh` accepts two values for the pins `vanil
 Any other release is a finding, and so is any other SNAPSHOT.
 
 Whoever plans a release has to know about these commits too. So question 5 lists for each
-repository what its main has since its last release, dependency updates and test changes
-included. It is never a
-finding.
+repository what its main has since its last release, dependency updates, test changes and
+changes to workflows and scripts included. It is never a finding.
 
 Where it shows: `bin/check-the-chain.sh`, questions 1 and 5.
