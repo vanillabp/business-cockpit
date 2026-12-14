@@ -25,9 +25,13 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
  * is only worth something if it still runs in two years. This test is the caller. It names the
  * file this repository publishes and the tools of this build.
  * <p>
- * This repository publishes its POMs as they are. So an application reads the same file a
- * reviewer reads, and the check reads it too. The test lives in the module which already gates
- * this repository as a whole, because it asks about the repository and not about one module.
+ * This repository publishes the POMs which the flatten plugin writes, so the check reads those.
+ * They are what an application resolves: every version is written out, and a scope which only a
+ * dependencyManagement names is already copied into the declaration. The flatten plugin writes
+ * them in the phase 'process-resources' of each module, and this module is the last one of the
+ * reactor, so they are there when the test runs. The test lives in the module which already
+ * gates this repository as a whole, because it asks about the repository and not about one
+ * module.
  */
 @ExtendWith(SuppressOutputExtension.class)
 public class PublishedPomsTest {
@@ -47,7 +51,7 @@ public class PublishedPomsTest {
   public void noPomHandsAnApplicationAToolOfTheBuild() {
 
     PublishedPoms
-        .ofTheRepositoryUnderTest(PublishedPoms.THE_SOURCE_POM)
+        .ofTheRepositoryUnderTest(PublishedPoms.THE_FLATTENED_POM)
         .handAnApplicationNoToolOfTheBuild(TOOLS_OF_THIS_BUILD);
 
   }

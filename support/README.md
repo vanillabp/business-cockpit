@@ -36,7 +36,7 @@ of the Spring Boot module. So a package can have classes in `core` and in a plat
 which used them changes no import.
 
 This directory itself is only the parent POM, `support-parent`, which lists the modules. Nothing
-builds against it.
+builds against it, and it is not published.
 
 Both platform modules check the login token with the same classes of `core`, so a token the
 cockpit writes is accepted by a workflow module on either platform, and the user has the same

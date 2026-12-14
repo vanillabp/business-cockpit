@@ -129,6 +129,13 @@
          interfaces in the IDE. The profile 'release' sets it to false for every module. See the
          plugin 'maven-source-plugin' below. -->
     <skip.sources.jar>true</skip.sources.jar>
+    <!-- the artifactId of a module which stays out of the bundle for Maven Central, for a
+         snapshot and for a release alike. See the plugin 'central-publishing-maven-plugin' below.
+         Every parent POM of this repository names itself here, written out. A child inherits
+         that name, and it does no harm there, because the plugin compares it with the child's own
+         artifactId. '${project.artifactId}' would not work: it is resolved in each child and so
+         would leave out every module. -->
+    <central.publishing.excluded>business-cockpit-parent</central.publishing.excluded>
   </properties>
 
   <dependencyManagement>
@@ -235,6 +242,22 @@
           <version>3.5.0</version>
         </plugin>
         <plugin>
+          <!-- what sends a snapshot and a release to Maven Central: the profile 'central-portal'
+               of release-parent and the profile 'publish-snapshots' below. A parent POM stays
+               out of that upload. No published POM names it, because the flatten plugin below
+               writes every POM without a parent, so nobody needs it. Sonatype limits how many
+               files a namespace may publish in a month, and each file comes with a signature
+               and two checksums. A module which is not published at all still sets
+               'skip.central.release'. -->
+          <groupId>org.sonatype.central</groupId>
+          <artifactId>central-publishing-maven-plugin</artifactId>
+          <configuration>
+            <excludeArtifacts>
+              <excludeArtifact>${central.publishing.excluded}</excludeArtifact>
+            </excludeArtifacts>
+          </configuration>
+        </plugin>
+        <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>
           <version>3.16.0</version>
@@ -302,6 +325,48 @@
       </plugins>
     </pluginManagement>
     <plugins>
+      <!-- The POM an application reads is written here, and it has to stand on its own. The
+           mode 'oss' writes every version into it and drops the parent, and with the parent our
+           dependencyManagement. It keeps what a public repository asks for: name, description,
+           license, developers. So an application resolves the versions this build resolved, and
+           it needs none of the parent POMs of this repository. That is why the parent POMs
+           are not published, see 'central.publishing.excluded' above.
+           The BOM in 'bom' is not written here, because its parent is not this POM. The mode
+           'oss' would drop its dependencyManagement, which is the whole BOM. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>flatten-maven-plugin</artifactId>
+        <version>1.10.1</version>
+        <configuration>
+          <updatePomFile>true</updatePomFile>
+          <flattenMode>oss</flattenMode>
+          <!-- Flatten 1.10.0 moved .flattened-pom.xml to target/. The test of the published POMs
+               in test-coverage-report/coverage-gate reads it from the module directory. -->
+          <outputDirectory>${project.basedir}</outputDirectory>
+          <pomElements>
+            <!-- Where we deploy is nothing a user of the artifact can act on. The profile
+                 'publish-snapshots' names GitHub Packages, and that stays out of the published
+                 POMs. -->
+            <distributionManagement>remove</distributionManagement>
+          </pomElements>
+        </configuration>
+        <executions>
+          <execution>
+            <id>flatten</id>
+            <goals>
+              <goal>flatten</goal>
+            </goals>
+            <phase>process-resources</phase>
+          </execution>
+          <execution>
+            <id>flatten-clean</id>
+            <goals>
+              <goal>clean</goal>
+            </goals>
+            <phase>clean</phase>
+          </execution>
+        </executions>
+      </plugin>
       <!-- the same formatter, version and rules as every other VanillaBP repository.
            It runs on every module and fails the build on a violation. Before a commit,
            'mvn spotless:apply' at the root formats everything. -->

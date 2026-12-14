@@ -43,4 +43,10 @@
          the exceptions of a user task. Tests only, nothing is published. -->
     <module>quarkus-it-without-security</module>
   </modules>
+
+  <properties>
+    <!-- a parent POM is not published, see the root POM. Written out, so that the modules below
+         inherit a name which is not theirs. -->
+    <central.publishing.excluded>support-parent</central.publishing.excluded>
+  </properties>
 </project>
