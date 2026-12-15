@@ -6289,6 +6289,12 @@ application does, as the wiki page "Building a custom Business Cockpit" and the 
   of its own imports `spring-cloud-dependencies` itself, in the release train which fits its Spring
   Boot.
 
+**Addendum:** the published POMs are flattened now (`flatten-maven-plugin` in the root
+`pom.xml`). The published POM of `business-cockpit` names no parent, so it inherits no import of
+`spring-cloud-dependencies` any more. It names the gateway with its version written out, the
+version the cockpit is built with. For an application nothing changes: it gets the gateway in the
+same version, without an import of its own.
+
 #### What it costs
 
 A derived cockpit names one more thing: its Spring Boot parent or its import of
