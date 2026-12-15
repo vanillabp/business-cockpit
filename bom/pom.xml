@@ -58,7 +58,7 @@
       module cannot inherit them. Renovate changes every place a version is written, so one pull
       request moves both. A change by hand has to change both too.
     -->
-    <version.vanillabp>2.0.1</version.vanillabp>
+    <version.vanillabp>2.0.2-SNAPSHOT</version.vanillabp>
     <version.business-cockpit-spi-for-java>1.0.0</version.business-cockpit-spi-for-java>
     <version.mongodb-changesets>1.0.0</version.mongodb-changesets>
     <!--
