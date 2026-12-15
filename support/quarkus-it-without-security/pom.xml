@@ -4,8 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>support-parent</artifactId>
+    <artifactId>business-cockpit-quarkus-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../../parents/quarkus/pom.xml</relativePath>
   </parent>
 
   <artifactId>business-cockpit-quarkus-support-it-without-security</artifactId>
@@ -45,15 +46,6 @@
 
   <dependencyManagement>
     <dependencies>
-      <dependency>
-        <!-- imported first, so it wins over the Spring Boot BOM of the root POM: this is a Quarkus
-          application -->
-        <groupId>io.quarkus</groupId>
-        <artifactId>quarkus-bom</artifactId>
-        <version>${version.quarkus}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
       <dependency>
         <groupId>io.vanillabp</groupId>
         <artifactId>vanillabp-bom</artifactId>

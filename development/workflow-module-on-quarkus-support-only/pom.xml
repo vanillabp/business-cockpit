@@ -4,9 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>business-cockpit-parent</artifactId>
+    <artifactId>business-cockpit-quarkus-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
-    <relativePath>../../pom.xml</relativePath>
+    <relativePath>../../parents/quarkus/pom.xml</relativePath>
   </parent>
 
   <artifactId>workflow-module-on-quarkus-support-only</artifactId>

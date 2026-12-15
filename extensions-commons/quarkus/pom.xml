@@ -4,8 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>extensions-commons-parent</artifactId>
+    <artifactId>business-cockpit-quarkus-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../../parents/quarkus/pom.xml</relativePath>
   </parent>
 
   <artifactId>extensions-commons-quarkus-parent</artifactId>
@@ -43,14 +44,24 @@
   <dependencyManagement>
     <dependencies>
       <dependency>
-        <!-- imported here rather than one level up, so that the Spring Boot module keeps the
-          versions the root POM's Spring Boot BOM pins for the libraries both platforms share -->
-        <groupId>io.quarkus</groupId>
-        <artifactId>quarkus-bom</artifactId>
-        <version>${version.quarkus}</version>
+        <!-- every io.vanillabp coordinate of the runtime and the deployment module. The Quarkus BOM
+          comes from the parent. -->
+        <groupId>io.vanillabp</groupId>
+        <artifactId>vanillabp-bom</artifactId>
+        <version>${version.vanillabp}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
     </dependencies>
   </dependencyManagement>
+
+  <build>
+    <plugins>
+      <plugin>
+        <!-- the rule that an extension depends on the extension SPI alone, see the root POM -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
 </project>

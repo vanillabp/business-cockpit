@@ -4,8 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>business-cockpit-parent</artifactId>
+    <artifactId>business-cockpit-spring-boot-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../parents/spring-boot/pom.xml</relativePath>
   </parent>
 
   <artifactId>container</artifactId>

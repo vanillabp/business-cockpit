@@ -22,7 +22,8 @@ line for a workflow module which still runs on VanillaBP Version 1.
 deployment pipeline of the VanillaBP core through `io.vanillabp:vanillabp-extension-spi` and knows
 no BPMS. That artifact is the only one of VanillaBP it compiles against. The core of VanillaBP,
 the adapter SPI and the platform integrations are allowed in test scope only, and an enforcer rule
-in `extensions-commons/pom.xml` holds that. The five BPMS halves live in their own repositories and
+holds that. The rule is written in the root `pom.xml`, and each module of `extensions-commons`
+switches it on. The five BPMS halves live in their own repositories and
 consume this one as a published artifact:
 
 - [vanillabp/business-cockpit-camunda7-adapter](https://github.com/vanillabp/business-cockpit-camunda7-adapter)

@@ -32,6 +32,12 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
  * reactor, so they are there when the test runs. The test lives in the module which already
  * gates this repository as a whole, because it asks about the repository and not about one
  * module.
+ * <p>
+ * A second check reads how the build is put together. Each module gets the BOM of its own
+ * platform through its parents, and no module gets both. Where a module gets both, the first
+ * import wins for every library the two have in common, and the module builds with versions the
+ * other platform chose. This check reads the source POMs, because the parents and the imports
+ * are written there. See decision 140 in the repository's DECISIONS.md.
  */
 @ExtendWith(SuppressOutputExtension.class)
 public class PublishedPomsTest {
@@ -53,6 +59,16 @@ public class PublishedPomsTest {
     PublishedPoms
         .ofTheRepositoryUnderTest(PublishedPoms.THE_FLATTENED_POM)
         .handAnApplicationNoToolOfTheBuild(TOOLS_OF_THIS_BUILD);
+
+  }
+
+  @Test
+  @DisplayName("no module of this repository gets the BOMs of both platforms")
+  public void noModuleGetsTheBomsOfBothPlatforms() {
+
+    PublishedPoms
+        .ofTheRepositoryUnderTest(PublishedPoms.THE_SOURCE_POM)
+        .onlyOnePlatformBomPerModule();
 
   }
 
