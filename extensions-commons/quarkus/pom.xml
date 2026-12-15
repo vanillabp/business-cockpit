@@ -34,6 +34,12 @@
     <module>deployment</module>
   </modules>
 
+  <properties>
+    <!-- a parent POM is not published, see the root POM. Written out, so that the modules below
+         inherit a name which is not theirs. -->
+    <central.publishing.excluded>extensions-commons-quarkus-parent</central.publishing.excluded>
+  </properties>
+
   <dependencyManagement>
     <dependencies>
       <dependency>

@@ -50,6 +50,11 @@ release carries both jars for every module it publishes. Fewer files make Maven 
 that one request, and the file says how long. Decision 85 in
 [`DECISIONS.md`](./DECISIONS.md) holds the decision and the list of modules.
 
+The published POM of a module is the one the `flatten-maven-plugin` writes, not the `pom.xml` of
+the module. It names no parent and every version is written out. So the parent POMs of this
+repository are not published, for a snapshot and for a release alike. The root `pom.xml` says how.
+`business-cockpit-bom` is published as it is, because it is a BOM.
+
 ```sh
 mvn spotless:apply
 mvn install
