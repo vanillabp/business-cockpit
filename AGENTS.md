@@ -266,8 +266,10 @@ So every test class registers the output suppression of `io.vanillabp:test-utils
 class MyTest {
 ```
 
-The version of `test-utils` comes from the VanillaBP BOM imported in the root `pom.xml`, so a module
-names the dependency in test scope and no version.
+The version of `test-utils` comes from the VanillaBP BOM, `io.vanillabp:vanillabp-bom`. The root
+`pom.xml` does not import it. Each module imports it in its own `dependencyManagement`, or gets the
+import from its parent, as the modules below `parents/shared` do. So a module names the dependency
+in test scope and no version.
 
 The annotation belongs on the class which holds the tests, not only on its base class. JUnit would
 inherit it, but `TestClassConventionsTest` in `test-coverage-report/coverage-gate` reads the sources,

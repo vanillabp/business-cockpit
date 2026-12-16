@@ -3918,6 +3918,14 @@ check for SNAPSHOTs.
 `spring-cloud-dependencies` out of `business-cockpit-bom`. The application chooses the BOM of its
 framework itself. What this entry says about the BOM, its parent and what it costs stays.
 
+**Addendum:** neither the root `pom.xml` nor `business-cockpit-bom` imports the BOMs of OpenFeign
+and OkHttp any more. The REST clients of `support` are no longer built with OpenFeign, so no module
+of this repository uses it, and the reason for the import order above is gone. OkHttp is left only
+in tests, as the stub server `mockwebserver3` and its certificates `okhttp-tls`. The root `pom.xml`
+names their version in its `dependencyManagement`, the property `version.okhttp`, and the comment
+there says why that version has to win over the one Spring Cloud manages. No artifact this
+repository publishes brings OkHttp, so an application needs no import for it.
+
 ### 87. The login token carries no groups, the user directory gives them on every request and caches them
 
 #### What was found
@@ -6316,6 +6324,12 @@ A derived cockpit names one more thing: its Spring Boot parent or its import of
 message which says so, so nobody runs on the wrong versions by accident. The version of Spring Boot
 is no longer written twice in this repository: `bom/pom.xml` keeps only `version.vanillabp` and
 `version.mongodb-changesets` next to the root `pom.xml`.
+
+**Addendum:** `bom/pom.xml` keeps a third version now, `version.business-cockpit-spi-for-java`.
+Decision 141 moved `spi-for-java` into a repository of its own, so the SPI no longer has the
+version of this repository. The BOM still names it, because `support` brings it, and it names it
+with the version of the SPI's own release. The root `pom.xml` names the same property, so like the
+other two it is written twice and a change has to change both.
 
 #### Where this is relied on
 
