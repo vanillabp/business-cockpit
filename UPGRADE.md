@@ -365,7 +365,8 @@ nothing registers the handler on its own: import it with `@Import(BcUserTaskExce
 `commons` had a bean which handed an SLF4J `Logger` to every field or parameter of that type, and
 the cockpit's auto-configuration imported it. The bean is gone. The cockpit's own classes use
 Lombok's `@Slf4j` now. A class of the application which has `@Autowired Logger logger` fails at
-the start with a missing bean of type `org.slf4j.Logger`. Write
+the start with a missing bean of type `org.slf4j.Logger`. The report of the failed start names the
+field or parameter and says what to write instead. Write
 `private static final Logger logger = LoggerFactory.getLogger(MyClass.class);` or use `@Slf4j`.
 
 ### `ClientsConfigurationBase` is gone: REST clients are HTTP service clients
