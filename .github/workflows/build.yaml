@@ -44,6 +44,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Over the last 30 pull-request builds the longest took 15.9 minutes, and over the last 24
+    # nights, which call this job, 16.6. 90 minutes is about five times that. Without a limit a
+    # step which stops moving holds the runner for the six hours GitHub gives a job.
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: read

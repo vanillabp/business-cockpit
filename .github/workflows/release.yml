@@ -38,6 +38,10 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Over the last 18 releases the longest took 39.2 minutes, a green one. 200 minutes is about
+    # five times that. It leaves room for a slow upload to Maven Central, and a release which
+    # hangs still frees its runner long before the six hours GitHub gives a job.
+    timeout-minutes: 200
     # No npm package is released. The repository holds no user interface, see decision 63 in
     # the repository's DECISIONS.md.
     steps:

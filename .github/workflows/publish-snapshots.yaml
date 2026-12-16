@@ -69,6 +69,10 @@ jobs:
   publish:
     if: "${{ vars.VANILLABP_PUBLISH == 'true' }}"
     runs-on: ubuntu-latest
+    # Over the last 30 publish runs of main the longest took 39.3 minutes, most of them between
+    # 23 and 32. 200 minutes is about five times the longest. A run which hangs also holds up
+    # every later publish of main and the nightly build, because they share one group.
+    timeout-minutes: 200
     permissions:
       contents: read
       pages: write
@@ -158,6 +162,10 @@ jobs:
     if: github.ref_name == github.event.repository.default_branch
     needs: publish
     runs-on: ubuntu-latest
+    # Over the last 30 publish runs the longest deployment of the page took 1.3 minutes, most
+    # take seconds. A deployment which hangs keeps the publish group busy, so it gets a limit
+    # of its own.
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
