@@ -246,8 +246,9 @@ the root before every commit. The `check` goal runs in the phase `process-source
 so a violation fails the build. An unused import counts as one. Do not add `-N`. The Java formatter
 reads only the source folders of the module it runs in, and the root module has none. The YAML
 formatter drops comments and turns some quoted strings into numbers. So the workflows below
-`.github`, the OpenAPI specs, the Spring configuration below `config` and the Docker Compose file
-are left out.
+`.github`, the OpenAPI specs, the Spring configuration below `config`, the Docker Compose file and
+the YAML files below `src/test/resources` are left out. A comment in a test's YAML file therefore
+stays.
 
 The commit which formatted the whole repository is listed in `.git-blame-ignore-revs`. Run
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` once, and `git blame` skips it. GitHub

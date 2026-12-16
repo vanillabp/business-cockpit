@@ -9,6 +9,7 @@ io.vanillabp.cockpit.config.startup.RemovedPropertyIsSetFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.OldAutoConfigurationIsExcludedFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.UserDetailsProviderIsMissingFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.UserDirectoryIsNotUsableFailureAnalyzer,\
-io.vanillabp.cockpit.config.startup.TimeIsNoIsoDurationFailureAnalyzer
+io.vanillabp.cockpit.config.startup.TimeIsNoIsoDurationFailureAnalyzer,\
+io.vanillabp.cockpit.config.startup.LoggerIsNoLongerInjectedFailureAnalyzer
 org.springframework.boot.EnvironmentPostProcessor=\
 io.vanillabp.cockpit.config.web.JsonStringLengthDefault

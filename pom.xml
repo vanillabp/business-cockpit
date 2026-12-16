@@ -441,6 +441,12 @@
               <exclude>**/src/main/resources/api/**/</exclude>
               <exclude>**/src/main/resources/config/**/</exclude>
               <exclude>**/docker-compose.yaml</exclude>
+              <!-- The configuration of the tests is excluded for the first of those reasons. A
+                   comment there says why a test sets a value, and the Jackson step would drop
+                   it at the next spotless:apply. Spotless has no YAML step which keeps
+                   comments and needs nothing but Java: Prettier keeps them, but it has to
+                   fetch Node.js packages from npm in every build which runs Spotless. -->
+              <exclude>**/src/test/resources/**</exclude>
             </excludes>
             <jackson>
               <yamlFeatures>

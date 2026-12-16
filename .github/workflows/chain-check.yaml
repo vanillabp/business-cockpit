@@ -28,6 +28,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Over the last 24 runs this job took 1.4 minutes at the longest. The limit is there for a
+    # GitHub API which stops answering.
+    timeout-minutes: 10
     permissions:
       contents: read
       # the runs of this repository; the other repositories are public and read as such
