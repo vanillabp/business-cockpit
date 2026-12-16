@@ -4900,6 +4900,12 @@ because the Spring Boot module reads its settings under the prefix of the applic
 - the wiki pages Connecting-a-workflow-module, section "On Quarkus", and Security, sections
   "A hierarchy which changes while the application runs" and "Reaching a workflow module"
 
+**Addendum:** the property `version.nimbus-jose-jwt` and its comment moved from the root `pom.xml`
+to `parents/shared/pom.xml`. `support/core` runs on both platforms, so as decision 140 asks it no
+longer gets the Spring Boot BOM, which the root `pom.xml` imported before. Its parent is now
+`parents/shared`, which imports no platform BOM and names Nimbus and the SLF4J API at the older of
+the versions the two platforms bring. What this entry says about the check and its keys stays.
+
 ### 105. A task which is not open any more answers 404, and 409 means that another user claimed it
 
 #### What was missing
@@ -5887,6 +5893,14 @@ The tests which boot an application now inject `VanillaBpSettings` instead of
 `MigrationAdapterProperties`. So they also show that both platforms publish the bean under that
 type.
 
+**Addendum:** the enforcer rule moved from `extensions-commons/pom.xml` into the `pluginManagement`
+of the root `pom.xml`. Each module of `extensions-commons` switches it on by naming the plugin:
+`core`, `test-support`, `spring-boot` and `quarkus`, whose `runtime` and `deployment` inherit it.
+The reason is decision 140: each module now has the parent of its platform, or `parents/shared`, as
+its parent, so the modules of `extensions-commons` share no parent below the root any more, and
+`extensions-commons/pom.xml` only lists them. The banned artifacts, the scopes and the message are
+the same.
+
 ### 121. The cockpit refuses a registration it cannot route, and the startup passes over a stored one
 
 #### What was found
@@ -6320,6 +6334,15 @@ is no longer written twice in this repository: `bom/pom.xml` keeps only `version
   `adapter-platform-integration`, section 6, and the skill `vanillabp-upgrade-v1-to-v2`,
   `references/business-cockpit.md`, in the skills repository
 
+**Addendum:** the root `pom.xml` no longer imports `spring-boot-dependencies` and
+`spring-cloud-dependencies`. Both imports and the property `version.spring-boot` are now in
+`parents/spring-boot/pom.xml`, the parent of every Spring Boot module, `business-cockpit` and
+`container` included, as decision 140 says. So where this entry names the root `pom.xml` for the
+Spring Boot line or for the version of Spring Cloud, read `parents/spring-boot/pom.xml`. A derived
+cockpit takes the Spring Boot line named there. For an application nothing changes:
+`business-cockpit-bom` still imports no BOM of a framework, and the published POM of
+`business-cockpit` still names the gateway with its version written out.
+
 ### 132. The proxy to the workflow modules needs the login of the cockpit
 
 This changes decision 76. Its table named `/wm/**` among the open paths. That path is no longer
@@ -6683,6 +6706,27 @@ library on since.
 
 POMs written before this entry may still pin what a BOM manages. They are cleaned up in a change of
 their own. A new pin follows this entry from now on.
+
+**Addendum:** the POMs are cleaned up now, and two points work differently from what this entry
+says.
+
+A module gets the BOM of its platform from its parent and does not import it itself.
+`parents/spring-boot` imports the BOMs of Spring Boot and Spring Cloud, `parents/quarkus` imports
+the Quarkus BOM, and every platform module inherits one of the two. The root `pom.xml` imports no
+platform BOM any more. `PublishedPomsTest` in the coverage gate fails when a module gets the BOMs
+of both platforms.
+
+A shared module does get versions, but nobody chooses them freely. The shared modules are now
+`support/core`, `extensions-commons/core`, `extensions-commons/test-support` and the client and the
+protobuf classes of `bpms-api`. `spi-for-java` has left this repository, see decision 141. Their
+parent is `parents/shared`, which imports no platform BOM. A module without a BOM still needs a
+version for every library it uses, so `parents/shared` names each one: the older of the two
+versions the platform BOMs manage, or the only one where just one of them manages the library. The
+coverage gate, which belongs to neither platform, does the same for JUnit. These pins have no
+comment which says when they go, because they never go: they follow the older BOM. Renovate leaves
+the two files alone, and `SharedVersionsTest` in the coverage gate fails when a pin is not the
+older version any more. The published POMs of the shared modules name these versions. An
+application which imports the BOM of its platform still gets the versions of that BOM.
 
 ### 141. The cockpit's SPI for Java lives in a repository of its own
 
