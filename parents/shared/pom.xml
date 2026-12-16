@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.vanillabp.businesscockpit</groupId>
+    <artifactId>business-cockpit-parent</artifactId>
+    <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>business-cockpit-shared-parent</artifactId>
+  <packaging>pom</packaging>
+  <name>Business Cockpit - parent of the modules both platforms use</name>
+  <description>The parent of every module which runs on Spring Boot and on Quarkus alike. It brings no platform BOM. It names each third-party version these modules need, at the older of the two versions the Spring Boot BOM and the Quarkus BOM manage.</description>
+
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>http://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <id>VanillaBP</id>
+      <organization>Phactum Softwareentwicklung GmbH</organization>
+      <organizationUrl>https://www.phactum.at</organizationUrl>
+    </developer>
+  </developers>
+
+  <properties>
+    <!-- Nimbus checks the signature of the cockpit's login token in support/core. The Quarkus BOM
+         manages Nimbus. The Spring Boot BOM does not: a Spring Boot application gets Nimbus
+         through spring-security-oauth2-jose. So the version below is the older of the two,
+         today 10.9.1 on both sides (Spring Security 7.1.3 and Quarkus 3.40.2). SharedVersionsTest
+         compares it with the Quarkus BOM only, so check Spring Security by hand. In a Spring Boot
+         application this version wins over the one Spring Security asks for, because it is
+         nearer in the dependency tree. So it must never be newer than that one. -->
+    <version.nimbus-jose-jwt>10.9.1</version.nimbus-jose-jwt>
+    <!-- a parent POM is not published, see the root POM. Written out, so that the modules below
+         inherit a name which is not theirs. -->
+    <central.publishing.excluded>business-cockpit-shared-parent</central.publishing.excluded>
+  </properties>
+
+  <!--
+    The modules below this parent run on both platforms. So they inherit no platform BOM, and each
+    version below is a pin of our own. It is the OLDER of the two versions which the Spring Boot
+    BOM (in parents/spring-boot) and the Quarkus BOM (in parents/quarkus) manage. Where only one
+    of the two manages a library, its version is taken. The code of these modules uses only API
+    which both versions have, and the tests of each platform module prove it with the version of
+    that platform. See decision 140 in the repository's DECISIONS.md.
+
+    Change a version here when the older of the two BOMs changes it, and only then. Renovate
+    leaves this file alone for that reason. SharedVersionsTest in
+    test-coverage-report/coverage-gate fails when a version here is not the older of the two.
+  -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- every io.vanillabp coordinate. No platform BOM manages them. -->
+        <groupId>io.vanillabp</groupId>
+        <artifactId>vanillabp-bom</artifactId>
+        <version>${version.vanillabp}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 6.0.3, Quarkus 6.1.3 -->
+        <groupId>org.junit.jupiter</groupId>
+        <artifactId>junit-jupiter</artifactId>
+        <version>6.0.3</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 3.27.7, Quarkus does not manage it -->
+        <groupId>org.assertj</groupId>
+        <artifactId>assertj-core</artifactId>
+        <version>3.27.7</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 2.0.20, Quarkus 2.0.18 -->
+        <groupId>org.slf4j</groupId>
+        <artifactId>slf4j-api</artifactId>
+        <version>2.0.18</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 2.21.8, Quarkus 2.21.8 -->
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-databind</artifactId>
+        <version>2.21.8</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 2.21.8, Quarkus 2.21.8 -->
+        <groupId>com.fasterxml.jackson.datatype</groupId>
+        <artifactId>jackson-datatype-jsr310</artifactId>
+        <version>2.21.8</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 3.0.0, Quarkus 3.0.0 -->
+        <groupId>jakarta.annotation</groupId>
+        <artifactId>jakarta.annotation-api</artifactId>
+        <version>3.0.0</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 4.36.2, Quarkus 4.35.0. The POM of apis/bpms-api/protobuf says
+             why protoc must not be newer than this. -->
+        <groupId>com.google.protobuf</groupId>
+        <artifactId>protobuf-java</artifactId>
+        <version>4.35.0</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 4.36.2, Quarkus 4.35.0 -->
+        <groupId>com.google.protobuf</groupId>
+        <artifactId>protobuf-java-util</artifactId>
+        <version>4.35.0</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 4.2.2, Quarkus 4.2.2 -->
+        <groupId>org.apache.kafka</groupId>
+        <artifactId>kafka-clients</artifactId>
+        <version>4.2.2</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 2.3.35, Quarkus does not manage it -->
+        <groupId>org.freemarker</groupId>
+        <artifactId>freemarker</artifactId>
+        <version>2.3.35</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 2.0.5, Quarkus 2.0.5 -->
+        <groupId>org.testcontainers</groupId>
+        <artifactId>testcontainers-kafka</artifactId>
+        <version>2.0.5</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 2.0.5, Quarkus 2.0.5 -->
+        <groupId>org.testcontainers</groupId>
+        <artifactId>testcontainers-junit-jupiter</artifactId>
+        <version>2.0.5</version>
+      </dependency>
+      <dependency>
+        <!-- Quarkus manages 10.9.1, Spring Boot does not manage it. See the property above. -->
+        <groupId>com.nimbusds</groupId>
+        <artifactId>nimbus-jose-jwt</artifactId>
+        <version>${version.nimbus-jose-jwt}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+</project>

@@ -30,6 +30,17 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
+      <!-- The gate belongs to neither platform, so it inherits no platform BOM, and the version
+        below is a pin of our own. It is the OLDER of the two versions which the Spring Boot BOM
+        and the Quarkus BOM manage, like the pins in parents/shared. Change it when the older of the
+        two BOMs changes it, and only then. Renovate leaves this file alone for that reason, and
+        SharedVersionsTest fails when it is not the older of the two. -->
+      <dependency>
+        <!-- Spring Boot manages 6.0.3, Quarkus 6.1.3 -->
+        <groupId>org.junit.jupiter</groupId>
+        <artifactId>junit-jupiter</artifactId>
+        <version>6.0.3</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
@@ -44,6 +55,23 @@
         both are asked the same questions in every VanillaBP repository -->
       <groupId>io.vanillabp</groupId>
       <artifactId>test-utils</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- SharedVersionsTest reads the versions the two platform parents manage, from a file each
+      one writes while it is built. These two entries put them into the same build, also with
+      '-pl' and '-am'. -->
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>business-cockpit-spring-boot-parent</artifactId>
+      <version>${project.version}</version>
+      <type>pom</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>business-cockpit-quarkus-parent</artifactId>
+      <version>${project.version}</version>
+      <type>pom</type>
       <scope>test</scope>
     </dependency>
   </dependencies>

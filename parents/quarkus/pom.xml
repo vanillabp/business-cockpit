@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.vanillabp.businesscockpit</groupId>
+    <artifactId>business-cockpit-parent</artifactId>
+    <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>business-cockpit-quarkus-parent</artifactId>
+  <packaging>pom</packaging>
+  <name>Business Cockpit - parent of the Quarkus modules</name>
+  <description>The parent of every module which runs on Quarkus. It brings the Quarkus BOM, so that these modules build with the versions Quarkus chose. No Spring Boot module inherits it.</description>
+
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>http://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <id>VanillaBP</id>
+      <organization>Phactum Softwareentwicklung GmbH</organization>
+      <organizationUrl>https://www.phactum.at</organizationUrl>
+    </developer>
+  </developers>
+
+  <properties>
+    <!-- a parent POM is not published, see the root POM. Written out, so that the modules below
+         inherit a name which is not theirs. -->
+    <central.publishing.excluded>business-cockpit-quarkus-parent</central.publishing.excluded>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- 'version.quarkus' is named in the root POM, which says why -->
+        <groupId>io.quarkus</groupId>
+        <artifactId>quarkus-bom</artifactId>
+        <version>${version.quarkus}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <!--
+        Libraries which the Spring Boot BOM manages and the Quarkus BOM does not, but which Quarkus
+        modules use as well. Each one takes the version of the Spring Boot BOM in
+        parents/spring-boot. Move it along when that BOM moves it, and remove it once the Quarkus
+        BOM manages the library.
+      -->
+      <dependency>
+        <!-- the assertions of the tests -->
+        <groupId>org.assertj</groupId>
+        <artifactId>assertj-core</artifactId>
+        <version>3.27.7</version>
+      </dependency>
+      <dependency>
+        <!-- the templates of extensions-commons, read in the tests of the Quarkus extension -->
+        <groupId>org.freemarker</groupId>
+        <artifactId>freemarker</artifactId>
+        <version>2.3.35</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <!-- a Quarkus extension is built for one Quarkus version, the one of the BOM above -->
+          <groupId>io.quarkus</groupId>
+          <artifactId>quarkus-extension-maven-plugin</artifactId>
+          <version>${version.quarkus}</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+    <plugins>
+      <plugin>
+        <!-- writes the versions this parent manages into target/effective-pom.xml.
+             SharedVersionsTest in test-coverage-report/coverage-gate compares the pins in
+             parents/shared with them. Only this POM writes the file, its modules do not. -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-help-plugin</artifactId>
+        <version>3.5.1</version>
+        <inherited>false</inherited>
+        <executions>
+          <execution>
+            <id>write-the-managed-versions</id>
+            <goals>
+              <goal>effective-pom</goal>
+            </goals>
+            <phase>validate</phase>
+            <configuration>
+              <output>${project.build.directory}/effective-pom.xml</output>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

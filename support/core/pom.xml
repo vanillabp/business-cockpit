@@ -4,8 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>support-parent</artifactId>
+    <artifactId>business-cockpit-shared-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../../parents/shared/pom.xml</relativePath>
   </parent>
 
   <artifactId>business-cockpit-support-core</artifactId>
@@ -58,7 +59,6 @@
     <dependency>
       <groupId>com.nimbusds</groupId>
       <artifactId>nimbus-jose-jwt</artifactId>
-      <version>${version.nimbus-jose-jwt}</version>
     </dependency>
     <dependency>
       <groupId>org.slf4j</groupId>

@@ -21,8 +21,8 @@ a workflow module on Quarkus:
 
 The application chooses the versions of its framework itself: `spring-boot-starter-parent` as its
 parent or an import of `spring-boot-dependencies`, or `quarkus-bom`. A derived cockpit takes the
-Spring Boot line the cockpit is built with, which is the version of `spring-boot-dependencies` in
-the root `pom.xml`. Then it names `io.vanillabp.businesscockpit:business-cockpit`, the Spring Boot
+Spring Boot line the cockpit is built with, which is the property `version.spring-boot` in
+`parents/spring-boot/pom.xml`. Then it names `io.vanillabp.businesscockpit:business-cockpit`, the Spring Boot
 starters and, for Kafka, `bpms-protobuf-api`, all without a version.
 
 ## What is in it

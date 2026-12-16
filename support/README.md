@@ -35,8 +35,10 @@ The classes of `core` kept their packages, `io.vanillabp.cockpit.support...`, wh
 of the Spring Boot module. So a package can have classes in `core` and in a platform module. Code
 which used them changes no import.
 
-This directory itself is only the parent POM, `support-parent`, which lists the modules. Nothing
-builds against it, and it is not published.
+This directory itself is only the POM `support-parent`, which lists the modules. No module
+inherits it: `core` inherits `parents/shared`, and each platform module inherits the parent of its
+platform below `parents`, so it gets the versions of its own platform. Nothing builds against
+`support-parent`, and it is not published.
 
 Both platform modules check the login token with the same classes of `core`, so a token the
 cockpit writes is accepted by a workflow module on either platform, and the user has the same

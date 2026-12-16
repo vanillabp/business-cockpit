@@ -4,8 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>extensions-commons-parent</artifactId>
+    <artifactId>business-cockpit-spring-boot-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../../parents/spring-boot/pom.xml</relativePath>
   </parent>
 
   <artifactId>extensions-commons-spring-boot</artifactId>
@@ -33,6 +34,20 @@
          javadoc jar as well -->
     <skip.javadoc.jar>false</skip.javadoc.jar>
   </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- every io.vanillabp coordinate this module reads. The Spring Boot BOM comes from the
+          parent. -->
+        <groupId>io.vanillabp</groupId>
+        <artifactId>vanillabp-bom</artifactId>
+        <version>${version.vanillabp}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>
@@ -105,6 +120,11 @@
 
   <build>
     <plugins>
+      <plugin>
+        <!-- the rule that an extension depends on the extension SPI alone, see the root POM -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+      </plugin>
       <plugin>
         <!-- the configuration processor writes META-INF/spring-configuration-metadata.json.
              An IDE reads that file to offer and check the keys in application.yaml. The

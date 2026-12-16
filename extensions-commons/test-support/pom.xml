@@ -4,8 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>extensions-commons-parent</artifactId>
+    <artifactId>business-cockpit-shared-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../../parents/shared/pom.xml</relativePath>
   </parent>
 
   <artifactId>extensions-commons-test-support</artifactId>
@@ -63,6 +64,11 @@
 
   <build>
     <plugins>
+      <plugin>
+        <!-- the rule that an extension depends on the extension SPI alone, see the root POM -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+      </plugin>
       <plugin>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>

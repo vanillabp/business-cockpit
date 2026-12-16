@@ -4,8 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>support-parent</artifactId>
+    <artifactId>business-cockpit-quarkus-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../../parents/quarkus/pom.xml</relativePath>
   </parent>
 
   <artifactId>business-cockpit-quarkus-support</artifactId>
@@ -36,15 +37,6 @@
 
   <dependencyManagement>
     <dependencies>
-      <dependency>
-        <!-- imported first, so it wins over the Spring Boot BOM of the root POM for the libraries
-          both name: this module runs in a Quarkus application -->
-        <groupId>io.quarkus</groupId>
-        <artifactId>quarkus-bom</artifactId>
-        <version>${version.quarkus}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
       <dependency>
         <!-- the io.vanillabp coordinates this module reads, at the version the root POM names.
           That POM also says why the import is repeated here instead of sitting there. -->

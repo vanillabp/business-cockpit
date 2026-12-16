@@ -45,8 +45,8 @@
   </modules>
 
   <properties>
-    <!-- a parent POM is not published, see the root POM. Written out, so that the modules below
-         inherit a name which is not theirs. -->
+    <!-- this POM only lists the modules below, and none of them inherits it. Like a parent POM it
+         is not published, see the root POM. -->
     <central.publishing.excluded>support-parent</central.publishing.excluded>
   </properties>
 </project>

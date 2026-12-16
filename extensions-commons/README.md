@@ -52,9 +52,12 @@ Of VanillaBP, every module here depends on `io.vanillabp:vanillabp-extension-spi
 brings the integration SPI along. It reads VanillaBP's configuration through `VanillaBpSettings`
 and gets the outbox store and the transaction of a workflow aggregate from the resolvers in
 `io.vanillabp.integration.extension.spi.resolver`. The core of VanillaBP (`migration-adapter`), the
-adapter SPI and the platform integrations are test dependencies only. An enforcer rule in
-[`pom.xml`](./pom.xml) stops the build when one of them arrives in another scope, even through a
-different dependency.
+adapter SPI and the platform integrations are test dependencies only. An enforcer rule stops the
+build when one of them arrives in another scope, even through a different dependency. The rule is
+written in the root [`pom.xml`](../pom.xml), and each module here switches it on by naming the
+plugin. The modules do not share a parent below the root: `core` and `test-support` inherit
+`parents/shared`, `spring-boot` inherits `parents/spring-boot` and `quarkus` inherits
+`parents/quarkus`, so each gets the versions of its own platform.
 
 The five BPMS halves live in
 [business-cockpit-camunda7-adapter](https://github.com/vanillabp/business-cockpit-camunda7-adapter),

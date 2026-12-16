@@ -4,8 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>extensions-commons-parent</artifactId>
+    <artifactId>business-cockpit-shared-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../../parents/shared/pom.xml</relativePath>
   </parent>
 
   <artifactId>extensions-commons</artifactId>
@@ -114,8 +115,8 @@
     </dependency>
     <dependency>
       <!-- one test sends through a broker in a container, so that the bytes the cockpit
-        server reads are the bytes a broker handed on. The version comes from the
-        testcontainers-bom the Spring Boot BOM imports, like it does for the container module. -->
+        server reads are the bytes a broker handed on. The version comes from
+        parents/shared. -->
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-kafka</artifactId>
       <scope>test</scope>
@@ -126,4 +127,14 @@
       <scope>test</scope>
     </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <!-- the rule that an extension depends on the extension SPI alone, see the root POM -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
 </project>

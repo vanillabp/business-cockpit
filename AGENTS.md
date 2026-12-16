@@ -22,7 +22,8 @@ line for a workflow module which still runs on VanillaBP Version 1.
 deployment pipeline of the VanillaBP core through `io.vanillabp:vanillabp-extension-spi` and knows
 no BPMS. That artifact is the only one of VanillaBP it compiles against. The core of VanillaBP,
 the adapter SPI and the platform integrations are allowed in test scope only, and an enforcer rule
-in `extensions-commons/pom.xml` holds that. The five BPMS halves live in their own repositories and
+holds that. The rule is written in the root `pom.xml`, and each module of `extensions-commons`
+switches it on. The five BPMS halves live in their own repositories and
 consume this one as a published artifact:
 
 - [vanillabp/business-cockpit-camunda7-adapter](https://github.com/vanillabp/business-cockpit-camunda7-adapter)
@@ -265,8 +266,10 @@ So every test class registers the output suppression of `io.vanillabp:test-utils
 class MyTest {
 ```
 
-The version of `test-utils` comes from the VanillaBP BOM imported in the root `pom.xml`, so a module
-names the dependency in test scope and no version.
+The version of `test-utils` comes from the VanillaBP BOM, `io.vanillabp:vanillabp-bom`. The root
+`pom.xml` does not import it. Each module imports it in its own `dependencyManagement`, or gets the
+import from its parent, as the modules below `parents/shared` do. So a module names the dependency
+in test scope and no version.
 
 The annotation belongs on the class which holds the tests, not only on its base class. JUnit would
 inherit it, but `TestClassConventionsTest` in `test-coverage-report/coverage-gate` reads the sources,

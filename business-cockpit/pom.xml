@@ -4,8 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>business-cockpit-parent</artifactId>
+    <artifactId>business-cockpit-spring-boot-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
+    <relativePath>../parents/spring-boot/pom.xml</relativePath>
   </parent>
 
   <artifactId>business-cockpit</artifactId>
@@ -113,8 +114,8 @@
       <artifactId>spring-boot-starter-freemarker</artifactId>
     </dependency>
     <dependency>
-      <!-- version comes from the Spring Boot BOM, which manages exactly 2.3.34; pinning it here would
-           silently downgrade the first BOM that ships a newer one -->
+      <!-- the version comes from the Spring Boot BOM. Pinning it here would silently downgrade the
+           first BOM that ships a newer one. -->
       <groupId>org.freemarker</groupId>
       <artifactId>freemarker</artifactId>
     </dependency>
@@ -194,7 +195,7 @@
         Spring Framework 7 deprecated its own nullability annotations in org.springframework.lang
         and points at JSpecify instead, so the sources here use JSpecify. Spring Core drags the
         artifact in anyway; it is named here because this module compiles against it. The version
-        comes from the Spring Boot BOM imported in the root pom.
+        comes from the Spring Boot BOM, which parents/spring-boot imports.
       -->
       <groupId>org.jspecify</groupId>
       <artifactId>jspecify</artifactId>

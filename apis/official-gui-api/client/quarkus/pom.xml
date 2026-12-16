@@ -4,9 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>business-cockpit-parent</artifactId>
+    <artifactId>business-cockpit-quarkus-parent</artifactId>
     <version>1.0.1-SNAPSHOT</version>
-    <relativePath>../../../../pom.xml</relativePath>
+    <relativePath>../../../../parents/quarkus/pom.xml</relativePath>
   </parent>
 
   <artifactId>official-gui-api-quarkus-client</artifactId>
@@ -38,15 +38,6 @@
 
   <dependencyManagement>
     <dependencies>
-      <dependency>
-        <!-- imported first, so it wins over the Spring Boot BOM of the root POM: this module runs
-          in a Quarkus application -->
-        <groupId>io.quarkus</groupId>
-        <artifactId>quarkus-bom</artifactId>
-        <version>${version.quarkus}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
       <dependency>
         <!-- the io.vanillabp coordinates the support module reads, see its POM -->
         <groupId>io.vanillabp</groupId>
