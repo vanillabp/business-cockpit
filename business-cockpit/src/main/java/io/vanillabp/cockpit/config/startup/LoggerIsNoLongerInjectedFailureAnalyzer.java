@@ -9,7 +9,7 @@ import org.springframework.boot.diagnostics.analyzer.AbstractInjectionFailureAna
 import org.springframework.core.Ordered;
 
 /**
- * Explains a missing bean of type {@link Logger}. Version 1 of the cockpit had a bean which handed a
+ * Explains a missing bean of type {@link Logger}. Up to 0.4.x the cockpit had a bean which handed a
  * logger to every field or parameter of that type, and the cockpit no longer has it. Without this
  * analyzer the start ends with Spring Boot's report about a missing bean, which does not say that
  * the cockpit used to provide it, or what to write instead.
@@ -56,7 +56,7 @@ public class LoggerIsNoLongerInjectedFailureAnalyzer extends AbstractInjectionFa
     final var description = whereItIsInjected
         + " asks for a bean of type '"
         + Logger.class.getName()
-        + "', and there is none. Version 1 of the Business Cockpit had a bean which handed a logger to "
+        + "', and there is none. Up to 0.4.x, the Business Cockpit had a bean which handed a logger to "
         + "every field or parameter of this type. The cockpit no longer has it.";
 
     final var action = """

@@ -17,7 +17,7 @@ import io.vanillabp.integration.test.utils.CapturedOutput;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
- * Version 1 of the cockpit injected a {@link Logger} into every field or parameter of that type, and
+ * Up to 0.4.x the cockpit injected a {@link Logger} into every field or parameter of that type, and
  * the cockpit no longer does. An application which still asks for one has to learn at the start what
  * to write instead.
  * <p>
@@ -29,10 +29,10 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 @ExtendWith(SuppressOutputExtension.class)
 class AnInjectedLoggerIsExplainedTest {
 
-  private static final String OUR_DESCRIPTION = "Version 1 of the Business Cockpit had a bean which handed a "
+  private static final String OUR_DESCRIPTION = "Up to 0.4.x, the Business Cockpit had a bean which handed a "
       + "logger to every field or parameter of this type. The cockpit no longer has it.";
 
-  /** Asks for the logger at a field, the way most version 1 code did. */
+  /** Asks for the logger at a field, the way most code written for 0.4.x did. */
   static class AsksForALoggerAtAField {
 
     @Autowired
