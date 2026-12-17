@@ -28,6 +28,9 @@
   <description>The versions of the cockpit artifacts of one release, and the VanillaBP BOM they are
     built against. It names no Spring Boot, Spring Cloud or Quarkus version, so it fits an application
     on Spring Boot and one on Quarkus. Import it in the dependencyManagement of the application.</description>
+  <!-- Written out, like <scm> below. Without it, this POM inherits the address of the release
+       parent with its own artifactId appended, and there is no page there. -->
+  <url>https://github.com/vanillabp/business-cockpit</url>
 
   <licenses>
     <license>
