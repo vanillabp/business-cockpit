@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import io.vanillabp.integration.test.utils.PublishedPom;
 import io.vanillabp.integration.test.utils.PublishedPoms;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
@@ -38,9 +39,18 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
  * import wins for every library the two have in common, and the module builds with versions the
  * other platform chose. This check reads the source POMs, because the parents and the imports
  * are written there. See decision 140 in the repository's DECISIONS.md.
+ * <p>
+ * A third check is about the addresses in the POM of this module. Maven appends the name of
+ * each module to the url and the scm addresses it inherits, and such an address opens nothing.
+ * This module inherits them through two parents, like the published modules. So if the root POM
+ * stops switching the appending off, this module shows it too. The BOM does not inherit the root
+ * POM and writes its addresses out itself.
  */
 @ExtendWith(SuppressOutputExtension.class)
 public class PublishedPomsTest {
+
+  /** The one address every artifact of this repository names, whichever module it is. */
+  private static final String REPOSITORY = "https://github.com/vanillabp/business-cockpit";
 
   /**
    * The tools of this build, each as {@code groupId:artifactId}. When this repository starts to
@@ -69,6 +79,16 @@ public class PublishedPomsTest {
     PublishedPoms
         .ofTheRepositoryUnderTest(PublishedPoms.THE_SOURCE_POM)
         .onlyOnePlatformBomPerModule();
+
+  }
+
+  @Test
+  @DisplayName("the published POM of this module names an address which opens")
+  public void thePublishedPomNamesAnAddressWhichOpens() {
+
+    PublishedPom
+        .ofTheModuleUnderTest()
+        .pointsAt(REPOSITORY);
 
   }
 

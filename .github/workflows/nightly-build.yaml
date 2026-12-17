@@ -33,9 +33,9 @@ jobs:
   # waiting, and the build only then joins the group.
   publish-is-quiet:
     runs-on: ubuntu-latest
-    # The step below gives up after an hour by itself. The limit is a little above that, so
-    # the step's own message is what ends a long wait, and a hang anywhere else still ends.
-    timeout-minutes: 70
+    # The step below gives up after 100 minutes by itself. The limit is a little above that,
+    # so the step's own message is what ends a long wait, and a hang anywhere else still ends.
+    timeout-minutes: 110
     permissions:
       actions: read
     steps:
@@ -43,11 +43,12 @@ jobs:
         env:
           GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           GH_REPO: "${{ github.repository }}"
-        # Over the last thirty publish runs of main the longest took 15 minutes. An hour
-        # leaves room for one which runs, one which waits behind it and a slow runner.
+        # The last thirty publish runs of main, from 29 October to 17 December 2026, took
+        # 38 minutes at the longest and 27 in the median. One which runs and one which waits
+        # behind it take up to 77 minutes. 100 minutes leaves room for a slow runner on top.
         run: |
           set -euo pipefail
-          deadline=$(( $(date +%s) + 60 * 60 ))
+          deadline=$(( $(date +%s) + 100 * 60 ))
           while :; do
             busy=$(gh run list --workflow publish-snapshots.yaml --branch main \
               --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length')
@@ -56,7 +57,7 @@ jobs:
               exit 0
             fi
             if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "A publish of main has been running or waiting for an hour. The build does" >&2
+              echo "A publish of main has been running or waiting for 100 minutes. The build does" >&2
               echo "not join its group, so it cannot take the place of a waiting publish." >&2
               exit 1
             fi
