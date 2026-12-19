@@ -33,7 +33,7 @@
   <properties>
     <!-- the Spring Boot line the cockpit is built with. A derived cockpit takes the same line,
          and bin/check-the-chain.sh compares it with the adapter repositories every night. -->
-    <version.spring-boot>4.1.3</version.spring-boot>
+    <version.spring-boot>4.2.0</version.spring-boot>
     <!-- a parent POM is not published, see the root POM. Written out, so that the modules below
          inherit a name which is not theirs. -->
     <central.publishing.excluded>business-cockpit-spring-boot-parent</central.publishing.excluded>
