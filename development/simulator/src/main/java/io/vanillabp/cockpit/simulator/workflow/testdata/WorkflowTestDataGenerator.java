@@ -1,6 +1,7 @@
 package io.vanillabp.cockpit.simulator.workflow.testdata;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
@@ -45,6 +46,9 @@ public class WorkflowTestDataGenerator implements Runnable {
   private WorkflowTestDataParameters parameters;
 
   private List<WorkflowCreatedEvent> created = new LinkedList<>();
+
+  /** The workflows created which have not ended yet, the only ones a later report is about */
+  private List<WorkflowCreatedEvent> open = new ArrayList<>();
 
   private Logger logger;
 
@@ -91,10 +95,10 @@ public class WorkflowTestDataGenerator implements Runnable {
     while (!shutdown) {
       ++current;
       final var onlyUpdatesLeft = (created.size() * 100 / noOfEvents) > (100 - parameters.getPercentageUpdates());
-      final var updateWanted = created.size() > 0 && random.nextInt(100) < parameters.getPercentageUpdates();
-      if (onlyUpdatesLeft || updateWanted) {
-        final var createdEvent = created.get(
-            random.nextInt(created.size()));
+      final var updateWanted = random.nextInt(100) < parameters.getPercentageUpdates();
+      if (!open.isEmpty() && (onlyUpdatesLeft || updateWanted)) {
+        final var createdEvent = open.get(
+            random.nextInt(open.size()));
         final var doUpdate = random.nextBoolean();
         if (doUpdate) {
           final var updatedEvent = buildUpdatedEvent(createdEvent);
@@ -106,10 +110,12 @@ public class WorkflowTestDataGenerator implements Runnable {
             bpmsApi.workflowCompletedEvent(
                 createdEvent.getWorkflowId(),
                 buildCompletedEvent(createdEvent));
+            open.remove(createdEvent);
           } else {
             bpmsApi.workflowCancelledEvent(
                 createdEvent.getWorkflowId(),
                 buildCancelledEvent(createdEvent));
+            open.remove(createdEvent);
           }
         }
       } else {
@@ -118,6 +124,7 @@ public class WorkflowTestDataGenerator implements Runnable {
           return;
         }
         created.add(event);
+        open.add(event);
         bpmsApi.workflowCreatedEvent(event);
 
       }
