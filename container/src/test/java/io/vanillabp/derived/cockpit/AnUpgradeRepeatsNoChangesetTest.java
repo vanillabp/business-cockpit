@@ -23,6 +23,7 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.model.IndexOptions;
 
+import io.vanillabp.integration.test.utils.ContainerImages;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -71,7 +72,7 @@ class AnUpgradeRepeatsNoChangesetTest {
   private static final String RECORD_OF_THE_MODULE_COLLECTION = MODULES
       + "createWorkflowModuleCollection";
 
-  private static final MongoDBContainer MONGODB = new MongoDBContainer("mongo:7.0").withReplicaSet();
+  private static final MongoDBContainer MONGODB = new MongoDBContainer(ContainerImages.MONGODB).withReplicaSet();
 
   private static MongoClient client;
 

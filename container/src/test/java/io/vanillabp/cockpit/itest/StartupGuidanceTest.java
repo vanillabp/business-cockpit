@@ -39,6 +39,7 @@ import io.vanillabp.cockpit.config.CockpitMongoTemplate;
 import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
 import io.vanillabp.cockpit.config.startup.CockpitIsNotConfiguredException;
 import io.vanillabp.cockpit.config.startup.WritesAreNotAcknowledgedException;
+import io.vanillabp.integration.test.utils.ContainerImages;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -59,7 +60,7 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 @SuppressOutputExtension.SuppressBackgroundOutput
 class StartupGuidanceTest {
 
-  private static final MongoDBContainer MONGODB = new MongoDBContainer("mongo:7.0").withReplicaSet();
+  private static final MongoDBContainer MONGODB = new MongoDBContainer(ContainerImages.MONGODB).withReplicaSet();
 
   private static final HttpClient HTTP = HttpClient
       .newBuilder()

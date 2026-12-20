@@ -27,6 +27,7 @@ import org.testcontainers.mongodb.MongoDBContainer;
 import com.sun.net.httpserver.HttpServer;
 
 import io.vanillabp.cockpit.BusinessCockpitStandaloneApplication;
+import io.vanillabp.integration.test.utils.ContainerImages;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -52,7 +53,7 @@ class ProxyAfterRestartTest {
   private static final String USER_MARTIN = "martin";
   private static final String GUI_PASSWORD = "test";
 
-  private static final MongoDBContainer MONGODB = new MongoDBContainer("mongo:7.0").withReplicaSet();
+  private static final MongoDBContainer MONGODB = new MongoDBContainer(ContainerImages.MONGODB).withReplicaSet();
 
   private static final HttpClient HTTP = HttpClient
       .newBuilder()

@@ -33,6 +33,7 @@ import com.jayway.jsonpath.Option;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.vanillabp.integration.test.utils.ContainerImages;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -59,7 +60,7 @@ class ApplicationWithoutTheBaseClassTest {
 
   private static final String BPMS_API_PASSWORD = "secret";
 
-  private static final MongoDBContainer MONGODB = new MongoDBContainer("mongo:7.0").withReplicaSet();
+  private static final MongoDBContainer MONGODB = new MongoDBContainer(ContainerImages.MONGODB).withReplicaSet();
 
   private static final HttpClient HTTP = HttpClient
       .newBuilder()
