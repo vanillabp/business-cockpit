@@ -118,4 +118,46 @@ class WhatTheTestDataGeneratorsSendTest {
 
   }
 
+  /**
+   * The generator of workflows sends updates and ends, and nothing about a workflow after its
+   * end. It used to pick from every workflow it had created, so it reported on ended ones again.
+   */
+  @Test
+  void theWorkflowGeneratorSendsNothingAboutAWorkflowAfterItsEnd() {
+
+    final var calls = new ArrayList<List<Object>>();
+    final var bpmsApi = mock(BpmsApi.class, Mockito.withSettings().defaultAnswer(invocation -> {
+      final var call = new ArrayList<Object>();
+      call.add(invocation.getMethod().getName());
+      call.add(invocation.getArguments()[0]);
+      calls.add(call);
+      return null;
+    }));
+
+    final var parameters = new WorkflowTestDataParameters();
+    parameters.setPercentageUpdates(60);
+    parameters.setThrottling(0);
+    new WorkflowTestDataGenerator(1, 600, bpmsApi, fairies, parameters).run();
+
+    final var kinds = calls.stream().map(call -> call.get(0)).toList();
+    assertThat(kinds).contains(
+        "workflowCreatedEvent",
+        "workflowUpdatedEvent",
+        "workflowCompletedEvent",
+        "workflowCancelledEvent");
+
+    final var ended = new HashSet<Object>();
+    for (final var call : calls) {
+      final var kind = call.get(0);
+      if (kind.equals("registerWorkflowModule") || kind.equals("workflowCreatedEvent")) {
+        continue;
+      }
+      assertThat(ended).as("a report after the end of %s", call.get(1)).doesNotContain(call.get(1));
+      if (kind.equals("workflowCompletedEvent") || kind.equals("workflowCancelledEvent")) {
+        ended.add(call.get(1));
+      }
+    }
+
+  }
+
 }

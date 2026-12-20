@@ -24,6 +24,7 @@ import org.testcontainers.mongodb.MongoDBContainer;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.vanillabp.integration.test.utils.ContainerImages;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -39,7 +40,7 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 @SuppressOutputExtension.SuppressBackgroundOutput
 class AnApplicationWithoutChainsTest {
 
-  private static final MongoDBContainer MONGODB = new MongoDBContainer("mongo:7.0").withReplicaSet();
+  private static final MongoDBContainer MONGODB = new MongoDBContainer(ContainerImages.MONGODB).withReplicaSet();
 
   private static final HttpClient HTTP = HttpClient
       .newBuilder()

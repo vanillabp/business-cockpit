@@ -22,10 +22,11 @@ import com.sun.net.httpserver.HttpServer;
 
 /**
  * Sends a request through the proxy under {@code /wm/<id>/} and records the forwarded headers which
- * reach the workflow module. The subclasses differ only in the value of
- * {@code spring.cloud.gateway.server.webmvc.trusted-proxies}, which the gateway reads at startup.
- * Each of them pins down what a module receives with that value, so that an upgrade of the gateway
- * cannot change it without a red test.
+ * reach the workflow module. The subclasses differ in the value of
+ * {@code spring.cloud.gateway.server.webmvc.trusted-proxies}, which the gateway reads at startup,
+ * and in whether {@code server.forward-headers-strategy} is {@code native}, as Spring Boot sets it
+ * on Kubernetes. Each of them pins down what a module receives with those values, so that an
+ * upgrade of the gateway or of Tomcat cannot change it without a red test.
  * <p>
  * Every test client connects from the loopback address. A subclass which wants the client to be
  * the ingress trusts that address, and a subclass which wants the client to reach the cockpit

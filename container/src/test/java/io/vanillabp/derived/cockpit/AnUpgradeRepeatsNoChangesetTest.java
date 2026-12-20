@@ -23,6 +23,7 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.model.IndexOptions;
 
+import io.vanillabp.integration.test.utils.ContainerImages;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -37,10 +38,10 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
  * record twice. That Spring Data reads such a record anyway was concluded from its code before.
  * This test measures it.
  * <p>
- * Which changeset counts as done is decided by the id and by the order together. The library looks
- * a record up in a map sorted by order. So a record whose order differs from today's changeset is
- * not found, and that changeset runs a second time. The orders below are those of the releases,
- * read from the tags.
+ * The library decides by the id alone whether a changeset is done. Before that, it compares the
+ * orders. A record with the id of today's changeset but another order stops the start with a
+ * message, and so does a record whose order today belongs to a changeset with another id. So the
+ * orders below must be those of the releases. They are read from the tags.
  * <p>
  * The collections and indexes of the release are written as well, also by the driver alone. They
  * are what stood after the last changeset of the release, read from the tags, together with the
@@ -71,7 +72,7 @@ class AnUpgradeRepeatsNoChangesetTest {
   private static final String RECORD_OF_THE_MODULE_COLLECTION = MODULES
       + "createWorkflowModuleCollection";
 
-  private static final MongoDBContainer MONGODB = new MongoDBContainer("mongo:7.0").withReplicaSet();
+  private static final MongoDBContainer MONGODB = new MongoDBContainer(ContainerImages.MONGODB).withReplicaSet();
 
   private static MongoClient client;
 
