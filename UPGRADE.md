@@ -561,7 +561,7 @@ Nothing to change.
 The library reads `mongodb.changesets.mode`, and the cockpit hands it the value of its own
 `mongodb.mode`. So `mongodb.mode` stays the key to set, and `mongodb.changesets.mode` must not be
 set: the cockpit binds the prefix `mongodb` strictly, and a key below it which the cockpit does not
-know ends the start.
+know ends the start. The message of that start says to set `mongodb.mode` instead.
 
 ### `WorkflowDetailsProviders` is gone
 
