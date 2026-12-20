@@ -118,6 +118,15 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <!-- the client a user interface generates from the official GUI API, as Java. The tests of
+           what the skill business-cockpit-creator promises about the server call the cockpit
+           with it, see GuiApiSkillTestBase -->
+      <groupId>${project.groupId}</groupId>
+      <artifactId>official-gui-api-spring-boot-client</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <!-- the output suppression every test class of this module registers -->
       <groupId>io.vanillabp</groupId>
       <artifactId>test-utils</artifactId>
