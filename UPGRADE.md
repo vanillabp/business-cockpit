@@ -233,7 +233,8 @@ VanillaBP do not read them. Otherwise set
 addresses of your ingress, for example `10\.0\.0\.5|10\.0\.0\.6`. Do not set it to `.*`: then
 every client which reaches the cockpit directly can put the prefix of another module in front of
 the real one. A module should know its id from its own configuration and not take it from a header.
-The wiki page
+On Kubernetes, Spring Boot sets `server.forward-headers-strategy` to `native` by itself, and then
+Tomcat reads some of these headers before the proxy does. The wiki page
 [Connecting a workflow module](https://github.com/vanillabp/business-cockpit/wiki/Connecting-a-workflow-module#the-headers-a-module-gets-from-the-proxy)
 shows what a module receives with each value, and why.
 
