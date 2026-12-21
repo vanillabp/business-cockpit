@@ -14,6 +14,23 @@
   <name>Test coverage report - Business Cockpit support (Quarkus)</name>
   <description>Coverage of what a Quarkus workflow module gets from the Business Cockpit support: the core which knows no platform, the Quarkus module and its helper for tests, tested on its own and as the dependency of an application. The Spring Boot module is not listed, so no Spring Boot test counts here. The core appears in this report and in the one of the container, which carries the Spring Boot module. The Quarkus client of the official GUI API is here as well, without its generated classes.</description>
 
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- The parent of this module is the one of the reports, which brings no platform BOM. The
+             helper for tests below brings the Quarkus test framework along, and with it the
+             libraries of Maven's own resolver. Without the Quarkus BOM those take the versions
+             Maven chose and not the ones Quarkus chose. See decision 140 in the repository's
+             DECISIONS.md. -->
+        <groupId>io.quarkus</groupId>
+        <artifactId>quarkus-bom</artifactId>
+        <version>${version.quarkus}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
