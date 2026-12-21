@@ -285,6 +285,10 @@
                'skip.central.release'. -->
           <groupId>org.sonatype.central</groupId>
           <artifactId>central-publishing-maven-plugin</artifactId>
+          <!-- the version here as well, not only in the release profile: without it every
+               other build asks Maven Central for the plugin's metadata to find a version,
+               and a refusal there (HTTP 429) ends the build -->
+          <version>0.12.0</version>
           <configuration>
             <excludeArtifacts>
               <excludeArtifact>${central.publishing.excluded}</excludeArtifact>
