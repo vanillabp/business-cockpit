@@ -19,12 +19,18 @@ What an application has to change when it moves to a new version of the cockpit 
 
 **Contents:**
 
-1. [Building it](#building-it)
-2. [Test coverage](#test-coverage)
-3. [The modules](#the-modules)
-4. [Security audit](#security-audit)
-5. [Noteworthy & Contributors](#noteworthy--contributors)
-6. [License](#license)
+1. [Building it](#building-it)<br>
+   The Maven build, the checks of a pull request and the nightly build.
+2. [Test coverage](#test-coverage)<br>
+   How coverage is measured and where the build breaks.
+3. [The modules](#the-modules)<br>
+   What each module of the repository is for.
+4. [Security audit](#security-audit)<br>
+   When the code was audited last and where the results are.
+5. [Noteworthy & Contributors](#noteworthy--contributors)<br>
+   Who develops VanillaBP.
+6. [License](#license)<br>
+   The license of the code.
 
 ## Building it
 

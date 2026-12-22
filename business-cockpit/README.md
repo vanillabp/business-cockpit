@@ -5,6 +5,17 @@ API, the security extension points, the part which takes in what workflow module
 notification feature and the proxy to workflow modules. The jar carries no user interface, see
 decision 63 in the repository's [DECISIONS.md](../DECISIONS.md).
 
+1. [How its beans reach an application](#how-its-beans-reach-an-application)<br>
+   The auto-configurations which bring the library into an application.
+2. [The cockpit's own part of the GUI API](#the-cockpits-own-part-of-the-gui-api)<br>
+   The part of the GUI API which only the cockpit has.
+3. [The write concern the cockpit needs](#the-write-concern-the-cockpit-needs)<br>
+   Why the cockpit needs a write concern which survives a failover.
+4. [A key with a dot in the business data](#a-key-with-a-dot-in-the-business-data)<br>
+   What happens to a report whose business data has a key with a dot.
+5. [A suspended task or case](#a-suspended-task-or-case)<br>
+   How the cockpit shows a task or a case which the BPMS suspended.
+
 It has no main class and builds no runnable jar. What makes it start is [container](../container),
 and that split is explained in [its README](../container/README.md#why-the-library-and-the-application-are-two-modules).
 A custom cockpit depends on this module, which the wiki describes under

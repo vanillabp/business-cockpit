@@ -121,3 +121,18 @@ jobs:
         uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
         with:
           step: report
+
+  # A README with four or more sections gets a table of contents at the top, so a reader sees
+  # at once what the page holds and where to jump. The check needs a checkout and nothing else,
+  # so it answers in seconds, beside the Maven build. It finds a README which has no table of
+  # contents at all; it does not compare the entries with the headings. The script lives in
+  # vanillabp/maven-release-parent, which also runs its self test.
+  readme-toc-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every long README has a table of contents
+        uses: vanillabp/maven-release-parent/.github/actions/check-readme-toc@main

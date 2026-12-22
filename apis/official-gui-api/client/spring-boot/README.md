@@ -3,6 +3,15 @@
 The HTTP interface clients of the official GUI API for a Spring Boot application, published as
 `io.vanillabp.businesscockpit:official-gui-api-spring-boot-client`.
 
+1. [Where the keys live](#where-the-keys-live)<br>
+   The keys of the client and where Spring Boot reads them.
+2. [Without the address there is no client](#without-the-address-there-is-no-client)<br>
+   An application without the address of the cockpit starts without a client.
+3. [Two workflow modules with different keys](#two-workflow-modules-with-different-keys)<br>
+   How two workflow modules of one application get clients with their own keys.
+4. [The user's cookie goes along](#the-users-cookie-goes-along)<br>
+   Why the cockpit answers as the user who sent the request.
+
 The module holds the interfaces the generator `spring` writes with the library
 `spring-http-interface`, one per tag of the OpenAPI file: `OfficialTasklistApi`,
 `OfficialWorkflowlistApi`, `OfficialWorkflowModulesApi`, `OfficialNotificationConfigApi` and
