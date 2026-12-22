@@ -219,6 +219,25 @@ class JwtRenewalTest {
 
   }
 
+  /**
+   * A renewed cookie is secure on the same terms as the one the login wrote: over HTTPS it is,
+   * even where nobody set {@code secure}.
+   */
+  @Test
+  void theFilterWritesASecureCookieForARequestOverHttps() throws Exception {
+
+    final var loginAt = Instant.now().minus(Duration.ofHours(7));
+    final var old = decode(token(loginAt, loginAt, loginAt.plus(EXPIRES)));
+    final var request = new MockHttpServletRequest("GET", "/gui/api/v1/app/current-user");
+    request.setSecure(true);
+
+    final var response = filter(request, new JwtAuthenticationToken(old, List.of()));
+
+    assertThat(properties.getCookie().isSecure()).isFalse();
+    assertThat(response.getCookie(properties.getCookie().getName()).getSecure()).isTrue();
+
+  }
+
   @Test
   void theFilterLeavesAnExcludedRequestAlone() throws Exception {
 

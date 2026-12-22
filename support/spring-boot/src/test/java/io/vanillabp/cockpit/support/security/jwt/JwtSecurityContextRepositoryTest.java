@@ -114,6 +114,45 @@ class JwtSecurityContextRepositoryTest {
 
   }
 
+  /**
+   * Without the setting {@code secure} the cookie works on a developer's machine over plain HTTP.
+   * A request which came over HTTPS still gets a secure cookie, so the login is never sent over
+   * plain HTTP afterwards.
+   */
+  @Test
+  void theCookieIsSecureForARequestOverHttpsEvenWithoutTheSetting() {
+
+    final var overHttps = new MockHttpServletRequest();
+    overHttps.setSecure(true);
+    final var overHttpsResponse = new MockHttpServletResponse();
+    final var overHttp = new MockHttpServletResponse();
+
+    repository.saveContext(contextOf("john", "ADMIN"), overHttps, overHttpsResponse);
+    repository.saveContext(contextOf("john", "ADMIN"), new MockHttpServletRequest(), overHttp);
+
+    assertThat(properties.getCookie().isSecure()).isFalse();
+    assertThat(overHttpsResponse.getCookie("bc").getSecure()).isTrue();
+    assertThat(overHttp.getCookie("bc").getSecure())
+        .as("over plain HTTP only the setting makes the cookie secure")
+        .isFalse();
+
+  }
+
+  @Test
+  void theSettingMakesTheCookieSecureOverPlainHttpToo() {
+
+    properties.getCookie().setSecure(true);
+    final var response = new MockHttpServletResponse();
+
+    repository.saveContext(contextOf("john", "ADMIN"), new MockHttpServletRequest(), response);
+    JwtSecurityContextRepository.addCookie(properties, response, "token", Instant.now().plusSeconds(60));
+
+    assertThat(response.getCookies())
+        .hasSize(2)
+        .allSatisfy(cookie -> assertThat(cookie.getSecure()).isTrue());
+
+  }
+
   @Test
   void aRequestWithoutTheCookieGetsAnEmptyContext() {
 
@@ -230,6 +269,23 @@ class JwtSecurityContextRepositoryTest {
     assertThat(loggedOut.getAttribute("SameSite"))
         .isEqualTo(loggedIn.getAttribute("SameSite"))
         .isEqualTo("Lax");
+
+  }
+
+  @Test
+  void theCookieWhichLogsOutOverHttpsIsSecureLikeTheOneWhichLoggedIn() {
+
+    final var overHttps = new MockHttpServletRequest();
+    overHttps.setSecure(true);
+    final var loggedIn = new MockHttpServletResponse();
+    repository.saveContext(contextOf("john", "ADMIN"), overHttps, loggedIn);
+    final var loggedOut = new MockHttpServletResponse();
+
+    JwtSecurityContextRepository.clearCookie(properties, overHttps, loggedOut);
+
+    assertThat(loggedOut.getCookie("bc").getSecure())
+        .isEqualTo(loggedIn.getCookie("bc").getSecure())
+        .isTrue();
 
   }
 
