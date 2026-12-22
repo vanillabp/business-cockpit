@@ -67,7 +67,7 @@ public class JwtRenewalFilter extends OncePerRequestFilter {
       jwtMapper
           .renew(authentication)
           .ifPresent(token -> JwtSecurityContextRepository.addCookie(
-              properties, response, token.getKey(), token.getValue()));
+              properties, request, response, token.getKey(), token.getValue()));
     }
 
     filterChain.doFilter(request, response);

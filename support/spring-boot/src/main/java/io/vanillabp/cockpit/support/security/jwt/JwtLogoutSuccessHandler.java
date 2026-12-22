@@ -35,7 +35,7 @@ public class JwtLogoutSuccessHandler extends SimpleUrlLogoutSuccessHandler {
       final HttpServletResponse response,
       final Authentication authentication) throws IOException, ServletException {
 
-    JwtSecurityContextRepository.clearCookie(properties, response);
+    JwtSecurityContextRepository.clearCookie(properties, request, response);
 
     super.onLogoutSuccess(request, response, authentication);
 

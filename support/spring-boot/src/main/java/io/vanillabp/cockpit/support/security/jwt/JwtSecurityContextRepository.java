@@ -87,7 +87,8 @@ public class JwtSecurityContextRepository implements SecurityContextRepository {
 
     jwtMapper
         .toToken(context)
-        .ifPresent(token -> addCookie(properties, response, token.getKey(), token.getValue()));
+        .ifPresent(
+            token -> addCookie(properties, request, response, token.getKey(), token.getValue()));
 
   }
 
@@ -102,6 +103,10 @@ public class JwtSecurityContextRepository implements SecurityContextRepository {
   /**
    * Overwrites the JWT cookie with an already expired one, which makes the browser drop it. Used
    * on logout and whenever a token turns out to be unusable.
+   * <p>
+   * This method does not see the request, so the cookie is secure only if the configuration says
+   * so. Use {@link #clearCookie(JwtProperties, HttpServletRequest, HttpServletResponse)} where the
+   * request is at hand.
    *
    * @param properties The token settings, the cookie settings among them
    * @param response   The response which drops the cookie
@@ -110,16 +115,39 @@ public class JwtSecurityContextRepository implements SecurityContextRepository {
       final JwtProperties properties,
       final HttpServletResponse response) {
 
-    // the same attributes as the cookie it replaces. A browser drops a cookie only for a match of
-    // name, path and domain, and a cookie without SameSite next to one with it is what a strict
-    // browser may refuse to take
-    response.addCookie(buildCookie(properties, "", Duration.ZERO));
+    clearCookie(properties, null, response);
 
   }
 
   /**
-   * Writes the JWT cookie, which lives as long as the token in it. Used on login and whenever a
-   * token is renewed, see {@link JwtRenewalFilter}.
+   * Overwrites the JWT cookie with an already expired one, which makes the browser drop it. Used
+   * on logout and whenever a token turns out to be unusable. The cookie is secure on the same
+   * terms as the one which logged in, see
+   * {@link #addCookie(JwtProperties, HttpServletRequest, HttpServletResponse, String, Instant)}.
+   *
+   * @param properties The token settings, the cookie settings among them
+   * @param request    The request the response answers
+   * @param response   The response which drops the cookie
+   */
+  public static void clearCookie(
+      final JwtProperties properties,
+      final HttpServletRequest request,
+      final HttpServletResponse response) {
+
+    // the same attributes as the cookie it replaces. A browser drops a cookie only for a match of
+    // name, path and domain, and a cookie without SameSite next to one with it is what a strict
+    // browser may refuse to take
+    response.addCookie(buildCookie(properties, request, "", Duration.ZERO));
+
+  }
+
+  /**
+   * Writes the JWT cookie, which lives as long as the token in it.
+   * <p>
+   * This method does not see the request, so the cookie is secure only if the configuration says
+   * so. Use
+   * {@link #addCookie(JwtProperties, HttpServletRequest, HttpServletResponse, String, Instant)}
+   * where the request is at hand.
    *
    * @param properties The token settings, the cookie settings among them
    * @param response   The response which carries the cookie
@@ -132,12 +160,39 @@ public class JwtSecurityContextRepository implements SecurityContextRepository {
       final String token,
       final Instant expiresAt) {
 
-    response.addCookie(buildCookie(properties, token, Duration.between(Instant.now(), expiresAt)));
+    addCookie(properties, null, response, token, expiresAt);
+
+  }
+
+  /**
+   * Writes the JWT cookie, which lives as long as the token in it. Used on login and whenever a
+   * token is renewed, see {@link JwtRenewalFilter}.
+   * <p>
+   * The cookie is secure if the configuration says so, and also if the request came over HTTPS.
+   * So a cockpit reached over HTTPS never hands out its login for plain HTTP, even where nobody
+   * set {@code secure}. On a developer's machine without HTTPS the cookie still works.
+   *
+   * @param properties The token settings, the cookie settings among them
+   * @param request    The request the response answers
+   * @param response   The response which carries the cookie
+   * @param token      The token
+   * @param expiresAt  When the token expires, and so the cookie
+   */
+  public static void addCookie(
+      final JwtProperties properties,
+      final HttpServletRequest request,
+      final HttpServletResponse response,
+      final String token,
+      final Instant expiresAt) {
+
+    response.addCookie(
+        buildCookie(properties, request, token, Duration.between(Instant.now(), expiresAt)));
 
   }
 
   private static Cookie buildCookie(
       final JwtProperties properties,
+      final HttpServletRequest request,
       final String token,
       final Duration maxAge) {
 
@@ -147,7 +202,9 @@ public class JwtSecurityContextRepository implements SecurityContextRepository {
     if (properties.getCookie().getDomain() != null) {
       cookie.setDomain(properties.getCookie().getDomain());
     }
-    cookie.setSecure(properties.getCookie().isSecure());
+    if (properties.getCookie().isSecure() || ((request != null) && request.isSecure())) {
+      cookie.setSecure(true);
+    }
     cookie.setHttpOnly(true);
     final var sameSite = properties.getCookie().getSameSite();
     if (sameSite != null) {

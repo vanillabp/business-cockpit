@@ -11,12 +11,17 @@ import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
 
 /**
  * The form of a user task in a workflow module which has its own way to tell the user, here a
  * header, and only throws the exceptions of a user task. It knows nothing about status codes.
+ * <p>
+ * It answers plain text. An answer which repeats what the request sent is never read as HTML.
  */
 @Path("/loan-approval")
+@Produces(MediaType.TEXT_PLAIN)
 public class AssessRiskForm {
 
   private static final String WORKFLOW = "loan-approval";

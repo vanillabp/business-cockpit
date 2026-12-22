@@ -35,9 +35,22 @@ env:
   # would run as code.
   VERSION: "${{ inputs.release_version }}"
   TRAIN: "${{ inputs.train }}"
+# Nothing by default. The job below names what it needs.
+permissions: {}
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      # pushes the release commit, the tag and the release branch, and drafts the GitHub release
+      contents: write
+      # opens the pull request which merges the release branch
+      pull-requests: write
+      # reads the runs of this commit to refuse one which has not passed all tests
+      actions: read
+      # with actions: read, the check runs and the commit statuses are what the release script
+      # reads to refuse a commit which has not passed all tests
+      checks: read
+      statuses: read
     # Over the last 18 releases the longest took 39.2 minutes, a green one. 200 minutes is about
     # five times that. It leaves room for a slow upload to Maven Central, and a release which
     # hangs still frees its runner long before the six hours GitHub gives a job.

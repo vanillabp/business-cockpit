@@ -64,7 +64,7 @@ class LogoutAtTheProvider implements LogoutSuccessHandler {
       final HttpServletResponse response,
       final Authentication authentication) throws IOException {
 
-    JwtSecurityContextRepository.clearCookie(jwtProperties, response);
+    JwtSecurityContextRepository.clearCookie(jwtProperties, request, response);
     final var kept = KeepTheIdTokenForTheLogout.keptIn(request);
     KeepTheIdTokenForTheLogout.forget(response);
 
