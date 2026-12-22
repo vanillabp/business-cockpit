@@ -30,6 +30,7 @@ public class AFormWithoutQuarkusSecurityTest {
         .post("/loan-approval/assess-risk/task-1")
         .then()
         .statusCode(200)
+        .contentType(startsWith("text/plain"))
         .body(equalTo("completed by john"));
 
   }
