@@ -76,6 +76,10 @@ public class KafkaConfiguration {
    * @param bpmsApiProperties The settings of the BPMS API, for the suffix of the consumer group id
    * @return The consumer factory
    */
+  // Spring Boot 4.2 deprecates buildConsumerProperties() for removal in 4.4, in favour of
+  // KafkaConfigBuilder. That class is new in 4.2, so a cockpit on Spring Boot 4.1 would not start
+  // with it. The method works on both lines. Switch to KafkaConfigBuilder with Spring Boot 4.3.
+  @SuppressWarnings("removal")
   @Bean
   public DefaultKafkaConsumerFactory<?, ?> kafkaConsumerFactory(
       KafkaProperties kafkaProperties,
