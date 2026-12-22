@@ -318,8 +318,12 @@ public class GuiSecurityConfiguration {
             // a request dispatched again, for the update stream when it answers from another
             // thread or when the browser has gone away. Its first dispatch passed this chain
             // already. PassiveJwtSecurityFilter reads the cookie once per request, so on this
-            // dispatch there is no login, and the check would only log an error
-            .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+            // dispatch there is no login, and the check would only log an error. When Tomcat finds
+            // the connection gone before Spring does, it shows the error page of the stream. The
+            // answer has started already, so Tomcat includes the page instead of forwarding to it,
+            // and that dispatch is an INCLUDE and not an ERROR. Only the server itself can
+            // dispatch a request again, so none of these comes from a browser
+            .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR, DispatcherType.INCLUDE)
             .permitAll()
             // open to everybody. The proxy to the workflow modules is not: each module checks the
             // login itself, but the cockpit lets nobody through to a module who is not logged in
