@@ -51,6 +51,7 @@ import io.vanillabp.cockpit.support.security.jwt.JwtSecurityContextRepository;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
 import io.vanillabp.cockpit.support.security.usercontext.UserDirectoryService;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 
 /**
@@ -493,6 +494,33 @@ class SecurityChainsTest {
           .as("the request reaches the proxy")
           .isNotNull();
       assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
+    }
+
+  }
+
+  /**
+   * A browser closes the update stream, and Tomcat notices that before the next ping of Spring
+   * does. Tomcat then shows the error page, and since the answer has started already, it includes
+   * the page. That dispatch carries no login, because the JWT filter reads the cookie once per
+   * request. If the chain checked it, Spring Security would log an error for a browser which only
+   * went away. The first dispatch of the request was checked already, so this one passes.
+   */
+  @Test
+  void theErrorPageOfAStreamWhoseBrowserWentAwayPassesWithoutALogin() throws Exception {
+
+    for (final var chain : bothGuiChains()) {
+      for (final var dispatch : List.of(DispatcherType.ASYNC, DispatcherType.ERROR, DispatcherType.INCLUDE)) {
+        final var request = new MockHttpServletRequest("GET", "/error");
+        request.setDispatcherType(dispatch);
+        final var response = new MockHttpServletResponse();
+        final var passedOn = new MockFilterChain();
+
+        new FilterChainProxy(chain).doFilter(request, response, passedOn);
+
+        assertThat(passedOn.getRequest())
+            .as("a dispatch of type %s reaches the error page", dispatch)
+            .isNotNull();
+      }
     }
 
   }
