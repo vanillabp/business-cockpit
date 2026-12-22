@@ -103,7 +103,7 @@ Import `io.vanillabp.businesscockpit:business-cockpit-bom` in the `dependencyMan
 application. It names the version of `business-cockpit` and of every other artifact of the cockpit,
 and it imports the VanillaBP BOM. It names no version of Spring Boot or Spring Cloud. So keep what
 gives your application its Spring Boot versions today, `spring-boot-starter-parent` as the parent or
-an import of `spring-boot-dependencies`, and take the Spring Boot 4.1 line the cockpit is built with.
+an import of `spring-boot-dependencies`, and take the Spring Boot 4.2 line the cockpit is built with.
 Without one of them, the Spring Boot starters of your POM have no version and the build stops.
 
 The cockpit's proxy under `/wm/` uses the Spring Cloud gateway, and the library brings it in the

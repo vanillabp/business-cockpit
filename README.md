@@ -92,7 +92,7 @@ nightly build waits for it, so the two never run at the same time. A red night b
 with the label `nightly-build`, and a night which is still red is a comment on that issue. The two
 adapter repositories for Camunda 7 and the Process Engine API have the same workflow.
 
-The application runs on Spring Boot 4.1 and Java 21, on Spring MVC with virtual threads. There is no
+The application runs on Spring Boot 4.2 and Java 21, on Spring MVC with virtual threads. There is no
 dual build. The Spring Boot 3 code paths are gone, and applications still on Spring Boot 3.5 stay on
 the 0.3.x line. The consequences for somebody deriving an application from the cockpit are in the
 wiki, under [Releases](https://github.com/vanillabp/business-cockpit/wiki/Releases).
