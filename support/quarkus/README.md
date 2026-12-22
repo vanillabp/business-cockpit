@@ -4,6 +4,17 @@ What a workflow module behind the Business Cockpit needs on Quarkus. It is publi
 `io.vanillabp.businesscockpit:business-cockpit-quarkus-support`. It is the twin of
 [spring-boot](../spring-boot), and both bring the same [core](../core).
 
+1. [The Quarkus extensions it needs](#the-quarkus-extensions-it-needs)<br>
+   Which extensions a workflow module adds for what it uses.
+2. [The login token](#the-login-token)<br>
+   How a request from the cockpit is logged in.
+3. [REST clients](#rest-clients)<br>
+   A bean which builds REST clients from keys.
+4. [A library, not an extension](#a-library-not-an-extension)<br>
+   Why the module is a plain jar and how Quarkus still finds its classes.
+5. [Tests](#tests)<br>
+   What the tests of the module prove.
+
 With this module as its only dependency, a Quarkus workflow module compiles. It brings the cockpit's
 SPI, `io.vanillabp.businesscockpit:spi-for-java`, and through it the SPI of VanillaBP, as the Spring
 Boot module does. The module

@@ -36,10 +36,10 @@
         two BOMs changes it, and only then. Renovate leaves this file alone for that reason, and
         SharedVersionsTest fails when it is not the older of the two. -->
       <dependency>
-        <!-- Spring Boot manages 6.0.3, Quarkus 6.1.3 -->
+        <!-- Spring Boot manages 6.1.3, Quarkus 6.1.3 -->
         <groupId>org.junit.jupiter</groupId>
         <artifactId>junit-jupiter</artifactId>
-        <version>6.0.3</version>
+        <version>6.1.3</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

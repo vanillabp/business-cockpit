@@ -34,7 +34,7 @@
     <!-- Nimbus checks the signature of the cockpit's login token in support/core. The Quarkus BOM
          manages Nimbus. The Spring Boot BOM does not: a Spring Boot application gets Nimbus
          through spring-security-oauth2-jose. So the version below is the older of the two,
-         today 10.9.1 on both sides (Spring Security 7.1.3 and Quarkus 3.40.2). SharedVersionsTest
+         today 10.9.1 on both sides (Spring Security 7.2.1 and Quarkus 3.40.2). SharedVersionsTest
          compares it with the Quarkus BOM only, so check Spring Security by hand. In a Spring Boot
          application this version wins over the one Spring Security asks for, because it is
          nearer in the dependency tree. So it must never be newer than that one. -->
@@ -67,10 +67,10 @@
         <scope>import</scope>
       </dependency>
       <dependency>
-        <!-- Spring Boot manages 6.0.3, Quarkus 6.1.3 -->
+        <!-- Spring Boot manages 6.1.3, Quarkus 6.1.3 -->
         <groupId>org.junit.jupiter</groupId>
         <artifactId>junit-jupiter</artifactId>
-        <version>6.0.3</version>
+        <version>6.1.3</version>
       </dependency>
       <dependency>
         <!-- Spring Boot manages 3.27.7, Quarkus does not manage it -->
@@ -85,13 +85,13 @@
         <version>2.0.18</version>
       </dependency>
       <dependency>
-        <!-- Spring Boot manages 2.21.8, Quarkus 2.21.8 -->
+        <!-- Spring Boot manages 2.21.9, Quarkus 2.21.8 -->
         <groupId>com.fasterxml.jackson.core</groupId>
         <artifactId>jackson-databind</artifactId>
         <version>2.21.8</version>
       </dependency>
       <dependency>
-        <!-- Spring Boot manages 2.21.8, Quarkus 2.21.8 -->
+        <!-- Spring Boot manages 2.21.9, Quarkus 2.21.8 -->
         <groupId>com.fasterxml.jackson.datatype</groupId>
         <artifactId>jackson-datatype-jsr310</artifactId>
         <version>2.21.8</version>
@@ -116,10 +116,24 @@
         <version>4.35.0</version>
       </dependency>
       <dependency>
-        <!-- Spring Boot manages 4.2.2, Quarkus 4.2.2 -->
+        <!-- Spring Boot manages 4.4.0, Quarkus 4.2.2 -->
         <groupId>org.apache.kafka</groupId>
         <artifactId>kafka-clients</artifactId>
         <version>4.2.2</version>
+      </dependency>
+      <dependency>
+        <!-- Quarkus manages 1.11.4. The Spring Boot BOM does not manage it, parents/spring-boot
+             pins the same version and says why. -->
+        <groupId>at.yawk.lz4</groupId>
+        <artifactId>lz4-java</artifactId>
+        <version>1.11.4</version>
+      </dependency>
+      <dependency>
+        <!-- Quarkus manages 1.1.10.11. The Spring Boot BOM does not manage it, parents/spring-boot
+             pins the same version and says why. -->
+        <groupId>org.xerial.snappy</groupId>
+        <artifactId>snappy-java</artifactId>
+        <version>1.1.10.11</version>
       </dependency>
       <dependency>
         <!-- Spring Boot manages 2.3.35, Quarkus does not manage it -->
