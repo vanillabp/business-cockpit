@@ -122,15 +122,15 @@
         <version>4.2.2</version>
       </dependency>
       <dependency>
-        <!-- Quarkus manages 1.11.4. The Spring Boot BOM does not manage it, parents/spring-boot
-             pins the same version and says why. -->
+        <!-- Quarkus manages 1.11.4, the Spring Boot BOM does not manage it. parents/spring-boot
+             takes a newer release for the Spring Boot modules and says why. -->
         <groupId>at.yawk.lz4</groupId>
         <artifactId>lz4-java</artifactId>
         <version>1.11.4</version>
       </dependency>
       <dependency>
-        <!-- Quarkus manages 1.1.10.11. The Spring Boot BOM does not manage it, parents/spring-boot
-             pins the same version and says why. -->
+        <!-- Quarkus manages 1.1.10.11, the Spring Boot BOM does not manage it. parents/spring-boot
+             takes a newer release for the Spring Boot modules and says why. -->
         <groupId>org.xerial.snappy</groupId>
         <artifactId>snappy-java</artifactId>
         <version>1.1.10.11</version>
