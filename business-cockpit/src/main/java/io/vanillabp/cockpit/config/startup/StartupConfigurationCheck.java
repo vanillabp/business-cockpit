@@ -22,6 +22,7 @@ import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.SMTP_FROM
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.SPA_DEFAULT_FILE;
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.TITLE_LONG;
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.TITLE_SHORT;
+import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.TRUST_FORWARDED_HEADERS_OF_PRIVATE_NETWORKS;
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.WORKER_ID;
 
 import java.time.Duration;
@@ -477,7 +478,8 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
   /**
    * Throws {@link UserDetailsProviderIsMissingException} if the application has no user details
    * provider, and logs a warning for each security chain the application does not have. The
-   * library brings no chain, so this is how a developer learns about them.
+   * library brings no chain, so this is how a developer learns about them. Another warning says that
+   * Tomcat believes the forwarded headers of every client in a private network.
    * <p>
    * The chains are looked for by their bean names. That is the one thing the check can see before
    * the first bean is built, and the module {@code container} uses the same names.
@@ -497,6 +499,7 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
     if (!beanFactory.containsBean(BPMS_API_CHAIN)) {
       warnAboutTheMissingBpmsApiChain(environment);
     }
+    warnAboutForwardedHeadersOfEveryPrivateNetwork(environment, beanFactory);
 
   }
 
@@ -633,6 +636,62 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
         'container' of the Business Cockpit does. The wiki says what the chain has to keep:
         {}""", BPMS_API_CHAIN, BpmsApiAuthority.BPMS_API_AUTHORITY, howTheReferenceDoesIt,
         BPMS_API_CHAIN, WIKI_SECURITY);
+
+  }
+
+  /**
+   * On Kubernetes, Spring Boot lets Tomcat read the forwarded headers without being asked, and
+   * Tomcat believes every private network. The cockpit keeps that default, because it cannot know
+   * the addresses of the ingress and a login behind an ingress needs the headers. So the start says
+   * what the default means. An application which protects itself another way ends the warning with
+   * a key.
+   */
+  private void warnAboutForwardedHeadersOfEveryPrivateNetwork(
+      final Environment environment,
+      final ConfigurableListableBeanFactory beanFactory) {
+
+    final var reason = ForwardedHeaders.whyEveryPrivateNetworkIsTrusted(environment, beanFactory, classLoader);
+    if (reason.isEmpty()) {
+      return;
+    }
+
+    final var outweighing = ForwardedHeaders.keysWhichOutweighTheStrategy(environment);
+    final var whatHasToGoAsWell = outweighing.isEmpty()
+        ? ""
+        : " Also remove '%s', because Tomcat reads the headers as long as it finds this setting."
+            .formatted(String.join("' and '", outweighing));
+
+    logger.warn("""
+        Every client in a private network can make the cockpit believe a wrong host, scheme, port \
+        and client address. Tomcat takes them from the forwarded headers of a request, such as \
+        'X-Forwarded-Host' and 'X-Forwarded-For', because {}. '{}' is not set, so Tomcat believes \
+        these headers from the loopback address and from all private networks. On Kubernetes that \
+        is usually every pod of the cluster. The cockpit builds the address a login returns to \
+        from these values, and a workflow module behind its proxy can receive them. Choose one of \
+        these:
+
+        1. Trust your ingress only. Write its addresses as a regular expression, or as a list of \
+        networks separated by commas, such as '10.0.0.0/28':
+
+          {}: '10\\.0\\.0\\.5|10\\.0\\.0\\.6'
+
+        2. Ignore the headers, if nobody needs them. The cockpit then sees the address and the \
+        scheme the ingress calls it with, and not those of the browser. A login at an OpenID \
+        Connect provider may return to a wrong address, and behind an ingress which ends HTTPS \
+        the login cookie is secure only with '{}: true'.{}
+
+          {}: none
+
+        3. Keep it as it is, if you do not know the addresses in advance and something else, such \
+        as a NetworkPolicy, lets only the ingress reach the cockpit. This key changes nothing, it \
+        only ends the warning:
+
+          {}: true""",
+        reason.get(), ForwardedHeaders.INTERNAL_PROXIES,
+        ForwardedHeaders.INTERNAL_PROXIES,
+        JWT_SECURE, whatHasToGoAsWell,
+        ForwardedHeaders.strategyKeyToWrite(environment, classLoader),
+        TRUST_FORWARDED_HEADERS_OF_PRIVATE_NETWORKS);
 
   }
 

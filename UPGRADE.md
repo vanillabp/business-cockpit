@@ -219,7 +219,7 @@ An event of another kind, and an event without an id, reaches every stream.
 
 ### A module behind the proxy gets no forwarded headers until you trust a proxy
 
-No start shows you this.
+No start shows you this. A start on Kubernetes warns only about whose headers Tomcat believes.
 
 The proxy of 0.4.x added `X-Forwarded-*` headers to every request it sent on to a workflow module
 under `/wm/<id>/`, among them `X-Forwarded-Prefix: /wm/<id>`. The proxy of 1.0 runs on Spring MVC.
@@ -237,7 +237,10 @@ addresses of your ingress, for example `10\.0\.0\.5|10\.0\.0\.6`. Do not set it 
 every client which reaches the cockpit directly can put the prefix of another module in front of
 the real one. A module should know its id from its own configuration and not take it from a header.
 On Kubernetes, Spring Boot sets `server.forward-headers-strategy` to `native` by itself, and then
-Tomcat reads some of these headers before the proxy does. The wiki page
+Tomcat reads some of these headers before the proxy does. Tomcat believes them from every client in a
+private network, so usually from every pod of the cluster. 1.0 warns about that on every start and
+names three ways out. One of them is the new key
+`business-cockpit.trust-forwarded-headers-of-private-networks`, which only ends the warning. The wiki page
 [Connecting a workflow module](https://github.com/vanillabp/business-cockpit/wiki/Connecting-a-workflow-module#the-headers-a-module-gets-from-the-proxy)
 shows what a module receives with each value, and why.
 

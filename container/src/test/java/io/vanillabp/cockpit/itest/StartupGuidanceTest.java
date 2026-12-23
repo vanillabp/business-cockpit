@@ -392,4 +392,38 @@ class StartupGuidanceTest {
 
   }
 
+  /**
+   * Spring Boot lets Tomcat read the forwarded headers on Kubernetes. The start names the platform
+   * and the three ways out, and the application runs.
+   */
+  @Test
+  void startingOnKubernetesWarnsAboutTheForwardedHeadersOfEveryPrivateNetwork() {
+
+    try (var application = startWith("--spring.main.cloud-platform=kubernetes")) {
+
+      assertThat(warnings())
+          .contains("KUBERNETES")
+          .contains("server.tomcat.remoteip.internal-proxies: ")
+          .contains("server.request.header.forwarded.strategy: none")
+          .contains(CockpitConfiguration.TRUST_FORWARDED_HEADERS_OF_PRIVATE_NETWORKS
+              + ": true");
+
+    }
+
+  }
+
+  @Test
+  void startingOnKubernetesWithTheTrustOnPurposeSaysNothingAboutForwardedHeaders() {
+
+    try (var application = startWith("--spring.main.cloud-platform=kubernetes", "--"
+        + CockpitConfiguration.TRUST_FORWARDED_HEADERS_OF_PRIVATE_NETWORKS
+        + "=true")) {
+
+      assertThat(application.isRunning()).isTrue();
+      assertThat(warnings()).doesNotContain("server.tomcat.remoteip.internal-proxies");
+
+    }
+
+  }
+
 }

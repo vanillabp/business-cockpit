@@ -14,16 +14,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.boot.env.PropertiesPropertySourceLoader;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.test.context.FilteredClassLoader;
+import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.web.context.support.ServletContextPropertySource;
+import org.springframework.web.context.support.StandardServletEnvironment;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -1120,6 +1126,235 @@ class StartupConfigurationCheckTest {
     assertThat(analysis.getAction())
         .contains(OldAutoConfigurationNames.EXCLUDE
             + ": com.phactum.mongodb.changesets.ChangesetAutoConfiguration");
+
+  }
+
+  /**
+   * An application with both chains which starts a Tomcat of its own, so the only warning left is
+   * the one about the forwarded headers.
+   */
+  private DefaultListableBeanFactory applicationOnTomcat() {
+
+    final var beanFactory = applicationWith(
+        StartupConfigurationCheck.GUI_CHAIN, StartupConfigurationCheck.BPMS_API_CHAIN);
+    beanFactory.registerBeanDefinition(
+        "tomcatServletWebServerFactory", new RootBeanDefinition(TomcatServletWebServerFactory.class));
+    return beanFactory;
+
+  }
+
+  /**
+   * Adds the variables Kubernetes gives every container. Spring Boot looks for them in the
+   * environment variables only, so they cannot be plain properties.
+   */
+  private MockEnvironment onKubernetes(
+      final MockEnvironment environment) {
+
+    environment
+        .getPropertySources()
+        .addLast(new SystemEnvironmentPropertySource(
+            StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, Map.of(
+                "KUBERNETES_SERVICE_HOST", "10.96.0.1", "KUBERNETES_SERVICE_PORT", "443")));
+    return environment;
+
+  }
+
+  private void theStartSaysNothingAboutForwardedHeaders(
+      final MockEnvironment environment) {
+
+    check.checkTheSecurityOf(environment, applicationOnTomcat());
+
+    assertThat(warnings()).isEmpty();
+
+  }
+
+  @Test
+  void onKubernetesTheTrustInEveryPrivateNetworkIsAWarningWithThreeWaysOut() {
+
+    check.checkTheSecurityOf(onKubernetes(configurationWithout()), applicationOnTomcat());
+
+    assertThat(warnings())
+        .contains("KUBERNETES")
+        .contains("\n  server.tomcat.remoteip.internal-proxies: '10\\.0\\.0\\.5|10\\.0\\.0\\.6'\n")
+        .contains("\n  server.request.header.forwarded.strategy: none\n")
+        .endsWith("\n  business-cockpit.trust-forwarded-headers-of-private-networks: true");
+
+  }
+
+  /**
+   * Spring Boot 4.1 does not read the newer key, so the start must not propose it there.
+   */
+  @Test
+  void onSpringBoot41TheWarningProposesTheKeyWhichSpringBootReads() {
+
+    check.setBeanClassLoader(new FilteredClassLoader(
+        "org.springframework.boot.web.server.autoconfigure.ForwardedHeaderStrategy"));
+
+    check.checkTheSecurityOf(onKubernetes(configurationWithout()), applicationOnTomcat());
+
+    assertThat(warnings())
+        .contains("\n  server.forward-headers-strategy: none\n")
+        .doesNotContain(ForwardedHeaders.STRATEGY_SINCE_4_2);
+
+  }
+
+  @Test
+  void onSpringBoot41TheNewerKeyDoesNotEndTheWarning() {
+
+    check.setBeanClassLoader(new FilteredClassLoader(
+        "org.springframework.boot.web.server.autoconfigure.ForwardedHeaderStrategy"));
+
+    check.checkTheSecurityOf(
+        onKubernetes(configurationWithout()).withProperty(ForwardedHeaders.STRATEGY_SINCE_4_2, "none"),
+        applicationOnTomcat());
+
+    assertThat(warnings()).contains(ForwardedHeaders.INTERNAL_PROXIES);
+
+  }
+
+  /**
+   * Spring Boot refuses to start with both keys, so the way out names the key which is set already.
+   */
+  @ParameterizedTest
+  @CsvSource({
+      "server.forward-headers-strategy, native", "server.forward-headers-strategy, NATIVE", "server.request.header.forwarded.strategy, web-server", "server.request.header.forwarded.strategy, WEB_SERVER"
+  })
+  void aStrategyWhichLetsTomcatReadTheHeadersIsAWarningOnEveryPlatform(
+      final String key,
+      final String strategy) {
+
+    check.checkTheSecurityOf(configurationWithout().withProperty(key, strategy), applicationOnTomcat());
+
+    assertThat(warnings())
+        .contains("'"
+            + key
+            + "' is '"
+            + strategy
+            + "'")
+        .contains("\n  "
+            + key
+            + ": none\n");
+
+  }
+
+  @Test
+  void withoutAStrategyAndWithoutACloudPlatformThereIsNothingToSay() {
+
+    theStartSaysNothingAboutForwardedHeaders(configurationWithout());
+
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      "server.forward-headers-strategy, none", "server.forward-headers-strategy, framework", "server.request.header.forwarded.strategy, none", "server.request.header.forwarded.strategy, framework", "spring.main.cloud-platform, none"
+  })
+  void onKubernetesASettingWhichKeepsTomcatFromReadingTheHeadersEndsTheWarning(
+      final String key,
+      final String value) {
+
+    theStartSaysNothingAboutForwardedHeaders(onKubernetes(configurationWithout()).withProperty(key, value));
+
+  }
+
+  /**
+   * An empty value counts as well, because Tomcat then believes nobody.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "10\\.0\\.0\\.5", ""
+  })
+  void theAddressesOfTheIngressEndTheWarning(
+      final String internalProxies) {
+
+    theStartSaysNothingAboutForwardedHeaders(onKubernetes(configurationWithout())
+        .withProperty(ForwardedHeaders.INTERNAL_PROXIES, internalProxies));
+
+  }
+
+  /**
+   * The key adds clients Tomcat believes. The private networks stay among them.
+   */
+  @Test
+  void trustedProxiesDoNotEndTheWarning() {
+
+    check.checkTheSecurityOf(onKubernetes(configurationWithout())
+        .withProperty("server.tomcat.remoteip.trusted-proxies", "10\\.0\\.0\\.5"), applicationOnTomcat());
+
+    assertThat(warnings()).contains(ForwardedHeaders.INTERNAL_PROXIES);
+
+  }
+
+  @Test
+  void theTrustOnPurposeEndsTheWarning() {
+
+    theStartSaysNothingAboutForwardedHeaders(onKubernetes(configurationWithout())
+        .withProperty(CockpitConfiguration.TRUST_FORWARDED_HEADERS_OF_PRIVATE_NETWORKS, "true"));
+
+  }
+
+  @Test
+  void theKeyOfTheTrustSetToFalseKeepsTheWarning() {
+
+    check.checkTheSecurityOf(onKubernetes(configurationWithout())
+        .withProperty(CockpitConfiguration.TRUST_FORWARDED_HEADERS_OF_PRIVATE_NETWORKS, "false"),
+        applicationOnTomcat());
+
+    assertThat(warnings()).contains(ForwardedHeaders.INTERNAL_PROXIES);
+
+  }
+
+  /**
+   * With one of these keys Tomcat reads the headers although the strategy is {@code none}. So the
+   * second way out works only if the key goes as well.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "server.tomcat.remoteip.remote-ip-header", "server.tomcat.remoteip.protocol-header"
+  })
+  void aKeyWhichOutweighsTheStrategyIsNamed(
+      final String key) {
+
+    check.checkTheSecurityOf(onKubernetes(configurationWithout()).withProperty(key, "x-some-header"),
+        applicationOnTomcat());
+
+    assertThat(warnings()).contains("Also remove '"
+        + key
+        + "'");
+
+  }
+
+  @Test
+  void anotherServerThanTomcatIsToldNothingAboutTomcat() {
+
+    check.checkTheSecurityOf(onKubernetes(configurationWithout()), applicationWith(
+        StartupConfigurationCheck.GUI_CHAIN, StartupConfigurationCheck.BPMS_API_CHAIN));
+
+    assertThat(warnings()).isEmpty();
+
+  }
+
+  @Test
+  void anApplicationWithoutTomcatOnItsClasspathIsToldNothingAboutTomcat() {
+
+    check.setBeanClassLoader(new FilteredClassLoader(TomcatServletWebServerFactory.class));
+
+    theStartSaysNothingAboutForwardedHeaders(onKubernetes(configurationWithout()));
+
+  }
+
+  /**
+   * The keys of Spring Boot do not reach a Tomcat which was there before the application.
+   */
+  @Test
+  void anApplicationDeployedIntoAServerIsToldNothingAboutTomcat() {
+
+    final var environment = onKubernetes(configurationWithout());
+    environment
+        .getPropertySources()
+        .addLast(new ServletContextPropertySource(
+            StandardServletEnvironment.SERVLET_CONTEXT_PROPERTY_SOURCE_NAME, new MockServletContext()));
+
+    theStartSaysNothingAboutForwardedHeaders(environment);
 
   }
 

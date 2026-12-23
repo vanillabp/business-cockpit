@@ -105,6 +105,12 @@ public final class CockpitConfiguration {
   public static final String JWT_SECURE = "business-cockpit.jwt.cookie.secure";
 
   /**
+   * Says that trusting the forwarded headers of every private network is wanted. It changes nothing
+   * but the warning of the start. Unset means {@code false}.
+   */
+  public static final String TRUST_FORWARDED_HEADERS_OF_PRIVATE_NETWORKS = "business-cockpit.trust-forwarded-headers-of-private-networks";
+
+  /**
    * The realm of the HTTP basic authentication which protects the BPMS API.
    */
   public static final String BPMS_API_REALM_NAME = "bpms-api.realm-name";
