@@ -36,6 +36,13 @@ public class ApplicationProperties {
    */
   private Locale defaultLocale;
 
+  /**
+   * Whether it is wanted that Tomcat trusts the forwarded headers of every client in a private
+   * network. This changes nothing but the warning of the start: with true the warning ends. Set it
+   * only if something else, such as a NetworkPolicy, lets nobody but the ingress reach the cockpit.
+   */
+  private boolean trustForwardedHeadersOfPrivateNetworks = false;
+
   private Map<String, Object> additionalProperties;
 
   /**
@@ -196,6 +203,28 @@ public class ApplicationProperties {
   public void setBuildTimestamp(
       String buildTimestamp) {
     this.buildTimestamp = buildTimestamp;
+  }
+
+  /**
+   * Whether it is wanted that Tomcat trusts the forwarded headers of every client in a private
+   * network. The cockpit reads this only to decide whether the start warns about that trust. Which
+   * clients Tomcat trusts is set with {@code server.tomcat.remoteip.internal-proxies}.
+   *
+   * @return {@code true} if the start does not warn
+   */
+  public boolean isTrustForwardedHeadersOfPrivateNetworks() {
+    return trustForwardedHeadersOfPrivateNetworks;
+  }
+
+  /**
+   * Sets whether it is wanted that Tomcat trusts the forwarded headers of every client in a private
+   * network.
+   *
+   * @param trustForwardedHeadersOfPrivateNetworks {@code true} to end the warning of the start
+   */
+  public void setTrustForwardedHeadersOfPrivateNetworks(
+      boolean trustForwardedHeadersOfPrivateNetworks) {
+    this.trustForwardedHeadersOfPrivateNetworks = trustForwardedHeadersOfPrivateNetworks;
   }
 
   /**

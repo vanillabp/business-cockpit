@@ -307,6 +307,21 @@
   <build>
     <plugins>
       <plugin>
+        <!-- the configuration processor writes META-INF/spring-configuration-metadata.json from the
+             Javadoc of the properties classes. An IDE reads that file to offer and check the keys
+             in application.yaml -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <annotationProcessorPaths combine.children="append">
+            <path>
+              <groupId>org.springframework.boot</groupId>
+              <artifactId>spring-boot-configuration-processor</artifactId>
+            </path>
+          </annotationProcessorPaths>
+        </configuration>
+      </plugin>
+      <plugin>
         <groupId>org.openapitools</groupId>
         <artifactId>openapi-generator-maven-plugin</artifactId>
         <version>7.28.0</version>

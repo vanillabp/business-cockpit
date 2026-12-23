@@ -1,5 +1,6 @@
 package io.vanillabp.cockpit.devshell.simulator.businesscockpit;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,11 +48,11 @@ public class OfficialApiCurrentUserController implements OfficialCurrentUserApi 
 
   /**
    * The user signed in, with the groups of the configuration completed by the group hierarchies
-   * of all registered workflow modules, as the cockpit does it. Like the cockpit, the simulator
-   * answers 200 without a body if nobody is signed in. A user who is no longer in the
-   * configuration counts as nobody.
+   * of all registered workflow modules, as the cockpit does it. If nobody is signed in, the simulator
+   * answers 401, as the cockpit does. A user interface which misses the 401 then fails in the dev
+   * shell already. A user who is no longer in the configuration counts as nobody.
    *
-   * @return The user signed in, or no body
+   * @return The user signed in, or 401
    */
   @Override
   public ResponseEntity<User> currentUser() {
@@ -60,7 +61,7 @@ public class OfficialApiCurrentUserController implements OfficialCurrentUserApi 
         .id()
         .flatMap(userDirectory::getUser);
     if (userFound.isEmpty()) {
-      return ResponseEntity.ok().build();
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
 
     final var user = userFound.get();

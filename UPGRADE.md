@@ -41,7 +41,7 @@ No start shows you the way for these.
 - The profile `local` of `container` [logs in at the simulator](#the-runnable-jar-logs-a-person-in-at-the-simulator), so start the simulator first.
 - In the data, you may drop a [table of the version 1 Camunda 8 adapter](#a-table-of-the-version-1-camunda-8-adapter-stays-behind), check the guessed [`endReason`](#a-task-and-a-case-say-why-they-ended), and set [`latestChange`](#an-event-of-the-update-stream-names-who-made-the-change) in code which writes the collections directly.
 - The first start builds new indexes, which takes a while on a large database: see [count endpoints](#two-count-endpoints) and [workflow modules](#a-list-can-be-limited-to-workflow-modules).
-- A user interface of your own follows the GUI API: [update stream](#the-update-stream-tells-each-tab-only-what-it-may-see), [`uiUri`](#uiuritype-is-a-string-and-the-address-is-the-user-interfaces-business), [`mode`](#opentasks-is-gone), [ended tasks](#an-ended-user-task-refuses-claim-and-assign), [giving back](#giving-back-somebody-elses-task-answers-400), [suspended tasks](#nobody-can-work-on-a-suspended-task-through-the-gui-api), [literal search](#the-search-takes-the-text-literally), [two filters on one path](#two-filters-on-one-path-are-joined-with-or) and [suggestions](#the-suggestions-of-a-search-field-are-the-most-frequent-words).
+- A user interface of your own follows the GUI API: [update stream](#the-update-stream-tells-each-tab-only-what-it-may-see), [`uiUri`](#uiuritype-is-a-string-and-the-address-is-the-user-interfaces-business), [`mode`](#opentasks-is-gone), [ended tasks](#an-ended-user-task-refuses-claim-and-assign), [giving back](#giving-back-somebody-elses-task-answers-400), [401 without a login](#the-user-signed-in-is-part-of-the-official-gui-api), [suspended tasks](#nobody-can-work-on-a-suspended-task-through-the-gui-api), [literal search](#the-search-takes-the-text-literally), [two filters on one path](#two-filters-on-one-path-are-joined-with-or) and [suggestions](#the-suggestions-of-a-search-field-are-the-most-frequent-words).
 
 Every other entry says at its top whether the start or the build tells you, or that nothing has to
 change.
@@ -219,7 +219,7 @@ An event of another kind, and an event without an id, reaches every stream.
 
 ### A module behind the proxy gets no forwarded headers until you trust a proxy
 
-No start shows you this.
+No start shows you this. Releases after 1.0.0 warn, but only about whose headers Tomcat believes.
 
 The proxy of 0.4.x added `X-Forwarded-*` headers to every request it sent on to a workflow module
 under `/wm/<id>/`, among them `X-Forwarded-Prefix: /wm/<id>`. The proxy of 1.0 runs on Spring MVC.
@@ -237,7 +237,11 @@ addresses of your ingress, for example `10\.0\.0\.5|10\.0\.0\.6`. Do not set it 
 every client which reaches the cockpit directly can put the prefix of another module in front of
 the real one. A module should know its id from its own configuration and not take it from a header.
 On Kubernetes, Spring Boot sets `server.forward-headers-strategy` to `native` by itself, and then
-Tomcat reads some of these headers before the proxy does. The wiki page
+Tomcat reads some of these headers before the proxy does. Tomcat believes them from every client in
+a private network, so usually from every pod of the cluster. Releases after 1.0.0 warn about that on
+every start and name three ways out. One of them is the new key
+`business-cockpit.trust-forwarded-headers-of-private-networks`, which only ends the warning. The wiki
+page
 [Connecting a workflow module](https://github.com/vanillabp/business-cockpit/wiki/Connecting-a-workflow-module#the-headers-a-module-gets-from-the-proxy)
 shows what a module receives with each value, and why.
 
@@ -1124,7 +1128,15 @@ The build tells you this.
 
 `GET /gui/api/v1/app/current-user` moved from the cockpit's own OpenAPI file to the official one,
 `apis/official-gui-api/openapi/v1.yaml`, so a workflow module can ask it with a generated client.
-The path, the answer and the security chains stay as they are. A user interface which generates
+The path, the user it answers and the security chains stay as they are.
+
+One answer changed, and neither the build nor the start tells you. Without a login, 0.4.x answered
+200 without a body. Now the cockpit answers 401. A user interface of your own which takes the empty
+answer as "nobody is signed in" has to look for 401 instead. The request which logs in itself, for
+example with HTTP basic authentication, still gets 200 without a body. Ask again with the cookie it
+got.
+
+A user interface which generates
 its client from both files finds the operation `currentUser` under the new tag
 `officialCurrentUser` instead of `login`. In a TypeScript client that is `OfficialCurrentUserApi`
 instead of `LoginApi`. The model `User` moved along: it is in `official-gui-api-server` now, in the

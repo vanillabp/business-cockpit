@@ -7,6 +7,8 @@ import java.net.http.HttpRequest;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
@@ -50,6 +52,25 @@ class UnknownPathsTest extends ItestBase {
   void anUnknownPathWithoutAuthenticationIsRejected() {
 
     assertThat(get("/tasklist/some-task-id", null).statusCode()).isEqualTo(401);
+
+  }
+
+  /**
+   * The security chain lets this path through, and the cockpit itself refuses the request. So a user
+   * interface can ask who is signed in, and the browser neither follows a redirect nor asks for a
+   * password.
+   */
+  @Test
+  void theCurrentUserWithoutALoginIsAnswered401WithoutALoginPage() {
+
+    final var response = send(HttpRequest
+        .newBuilder(URI.create(url("/gui/api/v1/app/current-user")))
+        .GET()
+        .build());
+
+    assertThat(response.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+    assertThat(response.headers().firstValue(HttpHeaders.LOCATION)).isEmpty();
+    assertThat(response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE)).isEmpty();
 
   }
 

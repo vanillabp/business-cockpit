@@ -42,10 +42,11 @@ client adds `/gui/api/v1` as it does for the cockpit. See decision 114 in the re
 Of the official GUI API it answers the lists, a single user task or case, the workflow modules the
 user signed in sees at `/workflow-module`, the user signed in at `/app/current-user` and the
 notification settings of that user. The user signed in comes with his groups completed by the group
-hierarchies of the registered workflow modules, as the cockpit does it. The same groups decide which
-workflow modules he sees: a module which registered groups is listed for their members, a module
-without groups for nobody. The simulator sends no notifications, so it offers no medium, and it keeps the notification
-settings in memory only.
+hierarchies of the registered workflow modules, as the cockpit does it. If nobody is signed in,
+`/app/current-user` answers 401, as in the cockpit. The groups of the user also decide which workflow
+modules he sees: a module which registered groups is listed for their members, a module without
+groups for nobody. The simulator sends no notifications, so it offers no medium, and it keeps the
+notification settings in memory only.
 
 It does not answer what only the cockpit's own frame needs, such as
 `/gui/api/v1/app/current-user/group-hierarchy`, which tells the menu of the cockpit where the rights

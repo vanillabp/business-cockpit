@@ -3,6 +3,8 @@ package io.vanillabp.cockpit.devshell.simulator.businesscockpit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 
 import io.vanillabp.cockpit.devshell.simulator.businesscockpit.model.WorkflowModuleRepository;
+import io.vanillabp.cockpit.devshell.simulator.config.Properties;
 import io.vanillabp.cockpit.gui.api.v1.Group;
 import io.vanillabp.cockpit.gui.api.v1.User;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
@@ -21,8 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
  * A workflow module asks the cockpit who is signed in, with the user's cookie and the generated
  * client of the official GUI API, for example to tell whether another user claimed a task. The
  * simulator answers {@code GET /official-api/gui/api/v1/app/current-user} the way the cockpit answers it:
- * the user with all groups, completed by the group hierarchies of the workflow modules, and 200
- * without a body if nobody is signed in.
+ * the user with all groups, completed by the group hierarchies of the workflow modules, and 401
+ * if nobody is signed in.
  */
 @ExtendWith(SuppressOutputExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -39,6 +42,9 @@ class TheSimulatorAnswersTheUserSignedInLikeTheCockpitTest {
   private JsonMapper jsonMapper;
 
   @Autowired
+  private Properties properties;
+
+  @Autowired
   private WorkflowModuleRepository workflowModules;
 
   @AfterEach
@@ -49,12 +55,36 @@ class TheSimulatorAnswersTheUserSignedInLikeTheCockpitTest {
   }
 
   @Test
-  void withoutALoginTheAnswerHasNoBody() throws Exception {
+  void withoutALoginTheAnswerIs401() throws Exception {
 
     final var answer = new Browser(port).get(CURRENT_USER);
 
-    assertThat(answer.statusCode()).isEqualTo(HttpStatus.OK.value());
+    assertThat(answer.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
     assertThat(answer.body()).isEmpty();
+
+  }
+
+  /**
+   * The login cookie of a user outlives his entry in the configuration, for example after a restart
+   * of the simulator with other users.
+   */
+  @Test
+  void aUserWhoIsNoLongerInTheConfigurationCountsAsNobody() throws Exception {
+
+    final var browser = new Browser(port).signIn("john");
+    assertThat(browser.get(CURRENT_USER).statusCode()).isEqualTo(HttpStatus.OK.value());
+
+    final var configuredUsers = properties.getUsers();
+    try {
+      properties.setUsers(List.of());
+
+      final var answer = browser.get(CURRENT_USER);
+
+      assertThat(answer.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+      assertThat(answer.body()).isEmpty();
+    } finally {
+      properties.setUsers(configuredUsers);
+    }
 
   }
 
