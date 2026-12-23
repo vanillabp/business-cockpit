@@ -1,5 +1,6 @@
 package io.vanillabp.cockpit.config.startup;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -18,6 +19,12 @@ import org.springframework.web.context.support.StandardServletEnvironment;
  * Finds out whether Tomcat believes the forwarded headers of every client in a private network.
  * Such a client can then claim any host, scheme, port and client address.
  * <p>
+ * Tomcat reads the headers for one of two reasons: the strategy asks for it, or one of the keys
+ * {@code server.tomcat.remoteip.remote-ip-header} and
+ * {@code server.tomcat.remoteip.protocol-header} is set. The keys work with every strategy. With the
+ * strategy {@code framework} and without these keys there is nothing to find here: Spring reads the
+ * headers then, and the keys of Tomcat play no part.
+ * <p>
  * Spring Boot and Tomcat read the keys named here, the cockpit only looks at them. They are read as
  * text, because the classes behind them differ between Spring Boot 4.1 and 4.2 and the cockpit runs
  * on both.
@@ -33,12 +40,16 @@ final class ForwardedHeaders {
   /** The clients whose forwarded headers Tomcat believes. */
   static final String INTERNAL_PROXIES = "server.tomcat.remoteip.internal-proxies";
 
+  private static final String REMOTE_IP_HEADER = "server.tomcat.remoteip.remote-ip-header";
+
+  private static final String PROTOCOL_HEADER = "server.tomcat.remoteip.protocol-header";
+
   /**
    * Each of these keys makes Tomcat read the forwarded headers, whatever the strategy is. Spring
    * Boot keeps that for applications which are older than the strategy.
    */
   private static final List<String> KEYS_WHICH_MAKE_TOMCAT_READ_THE_HEADERS = List.of(
-      "server.tomcat.remoteip.remote-ip-header", "server.tomcat.remoteip.protocol-header");
+      REMOTE_IP_HEADER, PROTOCOL_HEADER);
 
   /** Spring Boot reads {@link #STRATEGY_SINCE_4_2} if it has this class. */
   private static final String STRATEGY_CLASS_SINCE_4_2 = "org.springframework.boot.web.server.autoconfigure.ForwardedHeaderStrategy";
@@ -94,7 +105,8 @@ final class ForwardedHeaders {
   }
 
   /**
-   * The keys which have to go as well before the strategy {@code none} has an effect.
+   * The keys which make Tomcat read the headers whatever the strategy is. Spring Boot ignores such a
+   * key if its value is empty or blank, so it does not count then.
    *
    * @param environment The configuration of the application
    * @return The names of the keys which are set
@@ -109,31 +121,104 @@ final class ForwardedHeaders {
 
   }
 
+  /**
+   * The names of the headers Tomcat takes the host, the scheme, the port and the address of the
+   * client from. An application can change each of them.
+   *
+   * @param environment The configuration of the application
+   * @return The names of the four headers
+   */
+  static List<String> headersTomcatReads(
+      final Environment environment) {
+
+    return List.of(
+        CockpitConfiguration.valueOf(environment, "server.tomcat.remoteip.host-header").orElse("X-Forwarded-Host"),
+        CockpitConfiguration.valueOf(environment, PROTOCOL_HEADER).orElse("X-Forwarded-Proto"),
+        CockpitConfiguration.valueOf(environment, "server.tomcat.remoteip.port-header").orElse("X-Forwarded-Port"),
+        CockpitConfiguration.valueOf(environment, REMOTE_IP_HEADER).orElse("X-Forwarded-For"));
+
+  }
+
+  /**
+   * Whether the headers are still read once the {@link #keysWhichOutweighTheStrategy} are gone, by
+   * Tomcat or by Spring. Only the strategy {@code none} ends that.
+   *
+   * @param environment The configuration of the application
+   * @param classLoader Loads the classes of the application
+   * @return {@code true} if the strategy switches the headers on
+   */
+  static boolean theStrategySwitchesTheHeadersOn(
+      final Environment environment,
+      final ClassLoader classLoader) {
+
+    return whyTheStrategyLetsTomcatReadTheHeaders(environment, classLoader)
+        .isPresent() || springReadsTheHeaders(environment, classLoader);
+
+  }
+
+  /**
+   * Whether the strategy is {@code framework}. Spring then believes the headers of every client,
+   * whatever Tomcat trusts.
+   *
+   * @param environment The configuration of the application
+   * @param classLoader Loads the classes of the application
+   * @return {@code true} if Spring reads the headers
+   */
+  static boolean springReadsTheHeaders(
+      final Environment environment,
+      final ClassLoader classLoader) {
+
+    return CockpitConfiguration
+        .valueOf(environment, strategyKeyToWrite(environment, classLoader))
+        .filter(strategy -> isTheConstant(strategy, "framework"))
+        .isPresent();
+
+  }
+
   private static Optional<String> whyTomcatReadsTheHeaders(
       final Environment environment,
       final ClassLoader classLoader) {
 
-    final var strategySince42 = knowsTheKeySince42(classLoader)
-        ? CockpitConfiguration.valueOf(environment, STRATEGY_SINCE_4_2)
-        : Optional.<String>empty();
-    if (strategySince42.isPresent()) {
-      return strategySince42
-          .filter(strategy -> isTheConstant(strategy, "webserver"))
-          .map(strategy -> "'%s' is '%s'".formatted(STRATEGY_SINCE_4_2, strategy));
-    }
+    final var reasons = new ArrayList<String>();
+    keysWhichOutweighTheStrategy(environment).forEach(key -> reasons.add("'%s' is set".formatted(key)));
+    whyTheStrategyLetsTomcatReadTheHeaders(environment, classLoader).ifPresent(reasons::add);
+    return reasons.isEmpty()
+        ? Optional.empty()
+        : Optional.of(String.join(", and because ", reasons));
 
-    final var strategy = CockpitConfiguration.valueOf(environment, STRATEGY);
+  }
+
+  private static Optional<String> whyTheStrategyLetsTomcatReadTheHeaders(
+      final Environment environment,
+      final ClassLoader classLoader) {
+
+    final var key = strategyKeyToWrite(environment, classLoader);
+    final var strategy = CockpitConfiguration.valueOf(environment, key);
     if (strategy.isPresent()) {
       return strategy
-          .filter(value -> isTheConstant(value, "native"))
-          .map(value -> "'%s' is '%s'".formatted(STRATEGY, value));
+          .filter(value -> isTheConstant(value, strategyWhichMeansTomcat(key)))
+          .map(value -> "'%s' is '%s'".formatted(key, value));
     }
 
     return Optional
         .ofNullable(CloudPlatform.getActive(environment))
         .filter(CloudPlatform::isUsingForwardHeaders)
-        .map(platform -> "'%s' is not set and Spring Boot found the platform %s"
-            .formatted(strategyKeyToWrite(environment, classLoader), platform));
+        .map(platform -> "'%s' is not set and Spring Boot found the platform %s".formatted(key, platform));
+
+  }
+
+  /**
+   * The value which lets Tomcat read the headers. Spring Boot 4.2 changed it together with the key.
+   *
+   * @param strategyKey One of the two keys of the strategy
+   * @return The value as it is written in the configuration
+   */
+  static String strategyWhichMeansTomcat(
+      final String strategyKey) {
+
+    return STRATEGY_SINCE_4_2.equals(strategyKey)
+        ? "web-server"
+        : "native";
 
   }
 
@@ -142,7 +227,14 @@ final class ForwardedHeaders {
       final String value,
       final String constant) {
 
-    return value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "").equals(constant);
+    return lettersOf(value).equals(lettersOf(constant));
+
+  }
+
+  private static String lettersOf(
+      final String text) {
+
+    return text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
 
   }
 
@@ -160,6 +252,9 @@ final class ForwardedHeaders {
    * The keys of Tomcat only reach the Tomcat which the application starts itself. Another server
    * does not read them, and neither does a Tomcat the application is deployed into. There, the
    * servlet context exists before the first bean.
+   * <p>
+   * An application which declares its own bean with the return type {@code ServletWebServerFactory} is
+   * not recognised and gets no warning. Before the first bean is built, only that type is known.
    */
   private static boolean startsItsOwnTomcat(
       final Environment environment,

@@ -1304,22 +1304,103 @@ class StartupConfigurationCheckTest {
   }
 
   /**
-   * With one of these keys Tomcat reads the headers although the strategy is {@code none}. So the
-   * second way out works only if the key goes as well.
+   * With one of these keys Tomcat reads the headers although the strategy does not ask for it. So
+   * removing the key is the second way out, and there is no strategy to change.
    */
+  @ParameterizedTest
+  @CsvSource({
+      "server.tomcat.remoteip.remote-ip-header, server.forward-headers-strategy, none", "server.tomcat.remoteip.protocol-header, server.forward-headers-strategy, none", "server.tomcat.remoteip.remote-ip-header, server.request.header.forwarded.strategy, none", "server.tomcat.remoteip.protocol-header, server.request.header.forwarded.strategy, none", "server.tomcat.remoteip.remote-ip-header, , ", "server.tomcat.remoteip.protocol-header, , "
+  })
+  void aKeyWhichMakesTomcatReadTheHeadersIsAReasonOfItsOwn(
+      final String key,
+      final String strategyKey,
+      final String strategy) {
+
+    final var environment = configurationWithout().withProperty(key, "x-some-header");
+    if (strategyKey != null) {
+      environment.withProperty(strategyKey, strategy);
+    }
+
+    check.checkTheSecurityOf(environment, applicationOnTomcat());
+
+    assertThat(warnings())
+        .contains("because '"
+            + key
+            + "' is set. ")
+        .contains("'x-some-header'")
+        .contains("Remove '"
+            + key
+            + "' from the configuration.\n")
+        .doesNotContain(": none")
+        .doesNotContain("Spring reads the headers");
+
+  }
+
+  /**
+   * Without the key, Spring would still read the headers and believe every client. So both ways out
+   * change the strategy as well.
+   */
+  @ParameterizedTest
+  @CsvSource({
+      "server.forward-headers-strategy, native", "server.request.header.forwarded.strategy, web-server"
+  })
+  void withTheStrategyFrameworkTheKeyIsAWarningWhichNamesTheStrategyAsWell(
+      final String strategyKey,
+      final String strategyWhichMeansTomcat) {
+
+    check.checkTheSecurityOf(configurationWithout()
+        .withProperty("server.tomcat.remoteip.remote-ip-header", "x-forwarded-for")
+        .withProperty(strategyKey, "framework"), applicationOnTomcat());
+
+    assertThat(warnings())
+        .contains("Also set '%s' to '%s'".formatted(strategyKey, strategyWhichMeansTomcat))
+        .contains("Remove 'server.tomcat.remoteip.remote-ip-header' from the configuration, and set:\n\n  "
+            + strategyKey
+            + ": none\n");
+
+  }
+
+  @Test
+  void onKubernetesTheWarningNamesBothKeysAndTheStrategy() {
+
+    check.checkTheSecurityOf(onKubernetes(configurationWithout())
+        .withProperty("server.tomcat.remoteip.remote-ip-header", "x-client")
+        .withProperty("server.tomcat.remoteip.protocol-header", "x-scheme"), applicationOnTomcat());
+
+    assertThat(warnings())
+        .contains("'X-Forwarded-Host', 'x-scheme', 'X-Forwarded-Port', 'x-client'")
+        .contains("KUBERNETES")
+        .contains("Remove 'server.tomcat.remoteip.remote-ip-header' and "
+            + "'server.tomcat.remoteip.protocol-header' from the configuration, and set:")
+        .contains("\n  server.request.header.forwarded.strategy: none\n");
+
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {
       "server.tomcat.remoteip.remote-ip-header", "server.tomcat.remoteip.protocol-header"
   })
-  void aKeyWhichOutweighsTheStrategyIsNamed(
+  void theAddressesOfTheIngressEndTheWarningAboutSuchAKeyToo(
       final String key) {
 
-    check.checkTheSecurityOf(onKubernetes(configurationWithout()).withProperty(key, "x-some-header"),
-        applicationOnTomcat());
+    theStartSaysNothingAboutForwardedHeaders(configurationWithout()
+        .withProperty(key, "x-some-header")
+        .withProperty(ForwardedHeaders.INTERNAL_PROXIES, "10\\.0\\.0\\.5"));
 
-    assertThat(warnings()).contains("Also remove '"
-        + key
-        + "'");
+  }
+
+  /**
+   * Spring Boot adds nothing to Tomcat for such a value.
+   */
+  @ParameterizedTest
+  @CsvSource({
+      "server.tomcat.remoteip.remote-ip-header, ''", "server.tomcat.remoteip.remote-ip-header, ' '", "server.tomcat.remoteip.protocol-header, ''", "server.tomcat.remoteip.protocol-header, ' '"
+  })
+  void anEmptyOrBlankKeyIsNoReason(
+      final String key,
+      final String value) {
+
+    theStartSaysNothingAboutForwardedHeaders(configurationWithout().withProperty(key, value));
 
   }
 
