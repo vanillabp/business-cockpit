@@ -21,8 +21,8 @@ import tools.jackson.databind.json.JsonMapper;
  * A workflow module asks the cockpit who is signed in, with the user's cookie and the generated
  * client of the official GUI API, for example to tell whether another user claimed a task. The
  * simulator answers {@code GET /official-api/gui/api/v1/app/current-user} the way the cockpit answers it:
- * the user with all groups, completed by the group hierarchies of the workflow modules, and 200
- * without a body if nobody is signed in.
+ * the user with all groups, completed by the group hierarchies of the workflow modules. If nobody is
+ * signed in, the two differ: the simulator answers 200 without a body, and the cockpit 401.
  */
 @ExtendWith(SuppressOutputExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {

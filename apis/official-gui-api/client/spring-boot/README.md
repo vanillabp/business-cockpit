@@ -184,7 +184,8 @@ An answer with an error status comes as Spring's `HttpClientErrorException` or
 
 The user signed in, `GET /gui/api/v1/app/current-user`, is part of this API:
 `OfficialCurrentUserApi.currentUser()` answers the user of the forwarded cookie with all
-groups, or no body if the request carries no login.
+groups. If the request carries no login, the cockpit answers 401, and the client throws
+`HttpClientErrorException.Unauthorized`.
 
 Its tests start the client against a stub server. Its coverage is the report
 `test-coverage-report/official-gui-api/spring-boot`, without the generated interfaces and models,

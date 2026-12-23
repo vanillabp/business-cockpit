@@ -450,16 +450,23 @@ paths:
         cookie of that request and so learns who sent it, for example to compare the assignee of a
         task with the user who sent a form.
 
-        The path is open to everybody, so the user interface can ask before anybody signed in. A
-        request without a login gets 200 without a body.
+        A user interface can ask before anybody signed in. A request without a login gets 401. The
+        answer neither sends the browser to a login page nor makes it ask for a password, so the
+        user interface decides what comes next. A login which has ended counts as no login.
+
+        The request which logs in itself, for example with HTTP basic authentication, gets 200
+        without a body. The cockpit reads the user from the login cookie, and only the answer to
+        this request carries that cookie. Ask again with the cookie to get the user.
       operationId: currentUser
       responses:
         200:
-          description: The user signed in, or no body if nobody is signed in
+          description: The user signed in, or no body if this request itself logs the user in
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
+        401:
+          description: Nobody is signed in
   /user:
     post:
       tags:

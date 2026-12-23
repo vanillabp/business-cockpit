@@ -33,6 +33,7 @@ public class CurrentUserApiController implements OfficialCurrentUserApi {
   @Override
   public ResponseEntity<User> currentUser() {
 
+    // throws if the request has no login at all, which is answered with 401
     final var user = userContext.getUserLoggedInDetails();
     // the request which signs in by basic authentication is authenticated, but the response
     // to exactly that request is what carries the JWT cookie. The cockpit reads its user

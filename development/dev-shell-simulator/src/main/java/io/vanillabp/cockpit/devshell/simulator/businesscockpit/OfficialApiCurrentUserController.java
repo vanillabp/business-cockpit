@@ -15,7 +15,7 @@ import io.vanillabp.cockpit.support.security.usercontext.UserDirectoryService;
  * Answers who is signed in, {@code GET /official-api/gui/api/v1/app/current-user}, the way the cockpit
  * answers it at {@code /gui/api/v1/app/current-user}. A workflow module asks it with the generated
  * client of the official GUI API and the user's cookie, for example to tell whether another user
- * claimed a task. So it gets the same answer from the simulator as from the cockpit.
+ * claimed a task. So it gets the same user from the simulator as from the cockpit.
  */
 @RestController
 @RequestMapping("/official-api/gui/api/v1")
@@ -47,8 +47,8 @@ public class OfficialApiCurrentUserController implements OfficialCurrentUserApi 
 
   /**
    * The user signed in, with the groups of the configuration completed by the group hierarchies
-   * of all registered workflow modules, as the cockpit does it. Like the cockpit, the simulator
-   * answers 200 without a body if nobody is signed in. A user who is no longer in the
+   * of all registered workflow modules, as the cockpit does it. If nobody is signed in, the simulator
+   * answers 200 without a body, where the cockpit answers 401. A user who is no longer in the
    * configuration counts as nobody.
    *
    * @return The user signed in, or no body

@@ -80,8 +80,12 @@ class TheCurrentUserIsPartOfTheOfficialApiTest {
 
   }
 
+  /**
+   * The request which logs in has a login, but not yet the cookie the user is read from. So the
+   * user is unknown, which the context answers with {@code null}.
+   */
   @Test
-  void withoutALoginTheAnswerHasNoBody() throws Exception {
+  void theRequestWhichLogsInIsAnsweredWithoutABody() throws Exception {
 
     mvc
         .perform(get("/gui/api/v1/app/current-user"))
