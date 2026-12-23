@@ -140,6 +140,7 @@ paths:
       description: |
         The user comes from the login cookie of the request. The official GUI API answers the
         same user at /official-api/gui/api/v1/app/current-user, there in the form the cockpit answers.
+        If nobody is signed in, that path answers 401 like the cockpit, and this one 404.
       operationId: getUserDetails
       responses:
         200:

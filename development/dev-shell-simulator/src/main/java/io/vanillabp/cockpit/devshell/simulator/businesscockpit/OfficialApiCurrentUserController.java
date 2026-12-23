@@ -1,5 +1,6 @@
 package io.vanillabp.cockpit.devshell.simulator.businesscockpit;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,7 +16,7 @@ import io.vanillabp.cockpit.support.security.usercontext.UserDirectoryService;
  * Answers who is signed in, {@code GET /official-api/gui/api/v1/app/current-user}, the way the cockpit
  * answers it at {@code /gui/api/v1/app/current-user}. A workflow module asks it with the generated
  * client of the official GUI API and the user's cookie, for example to tell whether another user
- * claimed a task. So it gets the same user from the simulator as from the cockpit.
+ * claimed a task. So it gets the same answer from the simulator as from the cockpit.
  */
 @RestController
 @RequestMapping("/official-api/gui/api/v1")
@@ -48,10 +49,10 @@ public class OfficialApiCurrentUserController implements OfficialCurrentUserApi 
   /**
    * The user signed in, with the groups of the configuration completed by the group hierarchies
    * of all registered workflow modules, as the cockpit does it. If nobody is signed in, the simulator
-   * answers 200 without a body, where the cockpit answers 401. A user who is no longer in the
-   * configuration counts as nobody.
+   * answers 401, as the cockpit does. A user interface which misses the 401 then fails in the dev
+   * shell already. A user who is no longer in the configuration counts as nobody.
    *
-   * @return The user signed in, or no body
+   * @return The user signed in, or 401
    */
   @Override
   public ResponseEntity<User> currentUser() {
@@ -60,7 +61,7 @@ public class OfficialApiCurrentUserController implements OfficialCurrentUserApi 
         .id()
         .flatMap(userDirectory::getUser);
     if (userFound.isEmpty()) {
-      return ResponseEntity.ok().build();
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
 
     final var user = userFound.get();
