@@ -1,8 +1,9 @@
 package io.vanillabp.cockpit.support.security.usercontext;
 
-import io.quarkus.arc.DefaultBean;
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Reserve;
 
 /**
  * Brings the {@link GroupResolver} an application gets if it has none of its own: it takes the
@@ -24,7 +25,8 @@ public class GroupsAsTheDirectoryGivesThem {
    * @return The resolver
    */
   @Produces
-  @DefaultBean
+  @Reserve
+  @Priority(0)
   @ApplicationScoped
   public GroupResolver groupsAsTheyAre() {
 

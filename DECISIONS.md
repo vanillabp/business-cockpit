@@ -616,7 +616,7 @@ used that seam to report their own way. Version 2 built the transport inside
 replace. Nobody decided that, it just happened, and a customer who used the seam could not upgrade.
 
 The transport is a bean again. Spring Boot declares it `@Bean @ConditionalOnMissingBean`, Quarkus
-`@Produces @DefaultBean`. The one interface carries the three methods version 1 spread over three
+`@Produces @DefaultBean`, and since Quarkus 4 `@Produces @Reserve`. The one interface carries the three methods version 1 spread over three
 beans. The seam sits at the end of the outbox dispatch, not where the BPMS event arrives. So a
 transport an application wrote is handed a finished report, and it inherits the repetition with a
 backoff and the transaction of the workflow aggregate.

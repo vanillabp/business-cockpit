@@ -6,7 +6,6 @@ import java.util.stream.Stream;
 
 import org.eclipse.microprofile.config.Config;
 
-import io.quarkus.arc.DefaultBean;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.arc.InstanceHandle;
 import io.quarkus.arc.Unremovable;
@@ -40,6 +39,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Reserve;
 import jakarta.inject.Singleton;
 import jakarta.interceptor.Interceptor;
 
@@ -138,7 +138,7 @@ public class BusinessCockpitProducer {
 
   /**
    * The transport the extension ships. An application replaces it by producing a bean of the
-   * same type. ArC's <code>&#64;DefaultBean</code> does here what Spring Boot's
+   * same type. CDI's <code>&#64;Reserve</code> does here what Spring Boot's
    * <code>&#64;ConditionalOnMissingBean</code> does on the other platform.
    * <p>
    * The transport is the part to replace because of where it runs. It is called while an
@@ -150,7 +150,8 @@ public class BusinessCockpitProducer {
    */
   @Produces
   @Singleton
-  @DefaultBean
+  @Reserve
+  @Priority(0)
   @Unremovable
   public BusinessCockpitTransport businessCockpitTransport(
       final BusinessCockpitConfiguration configuration) {
@@ -342,7 +343,7 @@ public class BusinessCockpitProducer {
         .handlesStream()
         .map(InstanceHandle::getBean)
         .filter(Objects::nonNull)
-        .anyMatch(bean -> !bean.isDefaultBean());
+        .anyMatch(bean -> !bean.isReserve());
 
   }
 
