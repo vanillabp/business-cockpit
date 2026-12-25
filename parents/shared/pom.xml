@@ -34,10 +34,11 @@
     <!-- Nimbus checks the signature of the cockpit's login token in support/core. The Quarkus BOM
          manages Nimbus. The Spring Boot BOM does not: a Spring Boot application gets Nimbus
          through spring-security-oauth2-jose. So the version below is the older of the two,
-         today 10.9.1 on both sides (Spring Security 7.2.1 and Quarkus 3.40.2). SharedVersionsTest
-         compares it with the Quarkus BOM only, so check Spring Security by hand. In a Spring Boot
-         application this version wins over the one Spring Security asks for, because it is
-         nearer in the dependency tree. So it must never be newer than that one. -->
+         today 10.9.1 (Spring Security 7.2.1 brings 10.9.1, Quarkus 4.0.2.1 manages 10.10). In a
+         Spring Boot application this version wins over the one Spring Security asks for, because
+         it is nearer in the dependency tree. So it must never be newer than that one.
+         parents/spring-boot names the version of Spring Security, so that SharedVersionsTest can
+         compare both sides. -->
     <version.nimbus-jose-jwt>10.9.1</version.nimbus-jose-jwt>
     <!-- a parent POM is not published, see the root POM. Written out, so that the modules below
          inherit a name which is not theirs. -->
@@ -79,22 +80,22 @@
         <version>3.27.7</version>
       </dependency>
       <dependency>
-        <!-- Spring Boot manages 2.0.20, Quarkus 2.0.18 -->
+        <!-- Spring Boot manages 2.0.20, Quarkus 2.0.20 -->
         <groupId>org.slf4j</groupId>
         <artifactId>slf4j-api</artifactId>
-        <version>2.0.18</version>
+        <version>2.0.20</version>
       </dependency>
       <dependency>
-        <!-- Spring Boot manages 2.21.9, Quarkus 2.21.8 -->
+        <!-- Spring Boot manages 2.21.9, Quarkus 2.21.9 -->
         <groupId>com.fasterxml.jackson.core</groupId>
         <artifactId>jackson-databind</artifactId>
-        <version>2.21.8</version>
+        <version>2.21.9</version>
       </dependency>
       <dependency>
-        <!-- Spring Boot manages 2.21.9, Quarkus 2.21.8 -->
+        <!-- Spring Boot manages 2.21.9, Quarkus 2.21.9 -->
         <groupId>com.fasterxml.jackson.datatype</groupId>
         <artifactId>jackson-datatype-jsr310</artifactId>
-        <version>2.21.8</version>
+        <version>2.21.9</version>
       </dependency>
       <dependency>
         <!-- Spring Boot manages 3.0.0, Quarkus 3.0.0 -->
@@ -103,17 +104,17 @@
         <version>3.0.0</version>
       </dependency>
       <dependency>
-        <!-- Spring Boot manages 4.36.2, Quarkus 4.35.0. The POM of apis/bpms-api/protobuf says
+        <!-- Spring Boot manages 4.36.2, Quarkus 4.35.1. The POM of apis/bpms-api/protobuf says
              why protoc must not be newer than this. -->
         <groupId>com.google.protobuf</groupId>
         <artifactId>protobuf-java</artifactId>
-        <version>4.35.0</version>
+        <version>4.35.1</version>
       </dependency>
       <dependency>
-        <!-- Spring Boot manages 4.36.2, Quarkus 4.35.0 -->
+        <!-- Spring Boot manages 4.36.2, Quarkus 4.35.1 -->
         <groupId>com.google.protobuf</groupId>
         <artifactId>protobuf-java-util</artifactId>
-        <version>4.35.0</version>
+        <version>4.35.1</version>
       </dependency>
       <dependency>
         <!-- Spring Boot manages 4.4.0, Quarkus 4.2.2 -->
@@ -154,7 +155,7 @@
         <version>2.0.5</version>
       </dependency>
       <dependency>
-        <!-- Quarkus manages 10.9.1, Spring Boot does not manage it. See the property above. -->
+        <!-- Spring Security brings 10.9.1, Quarkus manages 10.10. See the property above. -->
         <groupId>com.nimbusds</groupId>
         <artifactId>nimbus-jose-jwt</artifactId>
         <version>${version.nimbus-jose-jwt}</version>

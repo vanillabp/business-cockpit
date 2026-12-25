@@ -82,6 +82,18 @@
         <artifactId>snappy-java</artifactId>
         <version>1.1.10.12</version>
       </dependency>
+      <dependency>
+        <!--
+          The version which spring-security-oauth2-jose brings: Spring Security 7.2.1 asks for
+          10.9.1. The Spring Boot BOM does not manage Nimbus. It is named here so that
+          SharedVersionsTest can compare the pin in parents/shared with both platforms. Look it up
+          in the POM of spring-security-oauth2-jose at every update of Spring Boot, and move it
+          along. Renovate leaves it alone.
+        -->
+        <groupId>com.nimbusds</groupId>
+        <artifactId>nimbus-jose-jwt</artifactId>
+        <version>10.9.1</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
