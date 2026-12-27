@@ -78,28 +78,5 @@
         </plugin>
       </plugins>
     </pluginManagement>
-    <plugins>
-      <plugin>
-        <!-- writes the versions this parent manages into target/effective-pom.xml.
-             SharedVersionsTest in test-coverage-report/coverage-gate compares the pins in
-             parents/shared with them. Only this POM writes the file, its modules do not. -->
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-help-plugin</artifactId>
-        <version>3.6.0</version>
-        <inherited>false</inherited>
-        <executions>
-          <execution>
-            <id>write-the-managed-versions</id>
-            <goals>
-              <goal>effective-pom</goal>
-            </goals>
-            <phase>validate</phase>
-            <configuration>
-              <output>${project.build.directory}/effective-pom.xml</output>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
-    </plugins>
   </build>
 </project>

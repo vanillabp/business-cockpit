@@ -85,10 +85,19 @@ whether a version stayed behind without a pull request or a reason, whether the 
 was green, and whether the published snapshot belongs to the head of main. The report ends with
 what each repository has on main and has not released yet, for planning a release. It builds nothing. A
 finding becomes one issue with the label `chain-check`, and a finding which is still there the
-next night is a comment on that issue. Run the script locally to get the same report. It needs
+next night is a comment on that issue.
+
+Two things are in the report and do not turn it red, because somebody has them already. The workers of
+`vanillabp/ops` go through the runs on main which failed. A run which was cancelled stays a finding, because
+nobody looks at it. And different versions are no finding while a raise covers them: when
+Renovate offers a version of the chain in one repository, a worker of `vanillabp/ops` raises it in all
+of them. It keeps an issue with the label `chain-raise` open here while it does. After seven days such
+an issue covers nothing any more. See `DECISIONS.pending/chain-check-knows-raises.md`.
+
+Run the script locally to get the same report. It needs
 the GitHub CLI, logged in. It reads the snapshots without a login. `bin/check-the-chain.sh
---self-test` checks how the script sorts commits into changes and the kinds which do not count,
-and needs no login.
+--self-test` checks how the script sorts commits into changes and the kinds which do not count, and
+which differences a raise covers. It needs no login.
 
 The chain check builds nothing. So when a new platform snapshot breaks main and nobody pushes here,
 the chain check does not notice. The workflow `Nightly build` covers this. Once a night it runs the

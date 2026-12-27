@@ -186,6 +186,10 @@ jobs:
       # leaves this build, and the message names the repository to release first.
       - name: Use the released versions of VanillaBP
         run: bash "$RUNNER_TEMP/release-versions.sh" raise "$TRAIN"
+      # The opposite mistake: a release of another VanillaBP repository which main names although
+      # that repository has changed since. An error in a release train, a list in a single release
+      - name: No older release of a repository whose main has changed
+        run: bash "$RUNNER_TEMP/release-versions.sh" stale-releases "$TRAIN"
       # 'raise' changes io.vanillabp* only. Any other SNAPSHOT stops the release here, also one
       # of a library from outside VanillaBP. It has to be on Maven Central first, and main has
       # to name its released version.

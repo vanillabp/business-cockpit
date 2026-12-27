@@ -136,3 +136,14 @@ jobs:
       - uses: actions/checkout@v7
       - name: Every long README has a table of contents
         uses: vanillabp/maven-release-parent/.github/actions/check-readme-toc@main
+  # The chain check runs at night. A mistake in how it judges would show up there, or it would
+  # not show up at all, because the check would be green.
+  chain-check-verified:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: The chain check judges made-up cases as it should
+        run: bin/check-the-chain.sh --self-test

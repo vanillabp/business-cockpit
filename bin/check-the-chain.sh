@@ -19,9 +19,21 @@
 #
 # It changes nothing. It prints a report in Markdown and exits with
 #   0  when every question was answered and nothing was found,
-#   1  when something was found,
+#   1  when something was found which nobody works on,
 #   2  when a question could not be answered and nothing was found otherwise.
 # A question which could not be answered is never green.
+#
+# Two things are in the report and do not make it red, because somebody has them already:
+#
+#   - A run on main which failed. The workers of vanillabp/ops go through the failed runs of
+#     every repository, and most of them have an issue as well. A run which was cancelled has
+#     neither, so it stays a finding.
+#   - A difference of versions which a raise covers. When Renovate offers a version of the
+#     chain in one repository, a worker of vanillabp/ops raises it in all of them and keeps
+#     an issue with the label 'chain-raise' in this repository open while it does. The first
+#     line of its text names the pin and the version it goes to:
+#     <!-- chain-raise: quarkus 4.0.3 -->
+#     A raise covers nothing any more after seven days, so a stuck one turns the check red.
 #
 # Needs bash, curl, jq, perl, sort -V, GNU date and the GitHub CLI (gh), logged in.
 # Question 4 reads the snapshots of the six and of the MongoDB changeset library from the
@@ -37,8 +49,9 @@
 # the check is shown to see a case that has already been fixed. Questions 3, 4 and 5 are
 # about today and ignore it.
 #
-# With --self-test, the script sorts a few made-up commits into their kinds and says whether
-# each one landed where it should. It reads nothing from outside, so it needs no login.
+# With --self-test, the script sorts a few made-up commits into their kinds, holds a few made-up
+# versions against a made-up raise, and says whether each one landed where it should. It reads
+# nothing from outside, so it needs no login.
 #
 # The nightly workflow .github/workflows/chain-check.yaml runs the same script and turns
 # a finding into an issue.
@@ -53,6 +66,10 @@ renovate_wait_days=7
 # A pin changed on main is read by Renovate in the next night. Until then its dependency
 # dashboard still shows the old version, and that is not a finding either.
 dashboard_wait_hours=36
+
+# How long a raise of the whole chain covers the differences it is there to end. The builds of
+# the repositories run one after the other, and a minor waits for an answer of the maintainer.
+raise_covers_days=7
 
 # The six repositories whose pins are compared. The first one is the root of the chain.
 repos=(
@@ -185,6 +202,7 @@ trap 'rm -rf "$out"' EXIT
 
 findings=0
 unanswered=0
+red_builds=0
 
 say() { printf '%s\n' "$*"; }
 found() {
@@ -194,6 +212,23 @@ found() {
 not_answered() {
     unanswered=$((unanswered + 1))
     printf -- '- NOT ANSWERED: %s\n' "$*"
+}
+red_build() {
+    red_builds=$((red_builds + 1))
+    printf -- '- RED BUILD: %s\n' "$*"
+}
+# A run which failed is seen by somebody. A run which was cancelled, or ended without an answer in
+# another way, gets no issue and no worker, so it stays a finding.
+failed_run() {
+    case "$1" in
+        failure | timed_out) return 0 ;;
+    esac
+    return 1
+}
+not_successful() {
+    local conclusion=$1
+    shift
+    if failed_run "$conclusion"; then red_build "$*"; else found "$*"; fi
 }
 fine() { printf -- '- ok: %s\n' "$*"; }
 note() { printf -- '- note: %s\n' "$*"; }
@@ -387,6 +422,116 @@ self_test_cases=(
     '|pom.xml:+  <version>1.0.1-SNAPSHOT</version>'
 )
 
+# The open raises, one per line as 'pin<tab>target<tab>issue number'. Only issues which the
+# app of vanillabp/ops opened count: anybody may open an issue in a public repository, and
+# nobody may turn this check green with one. With --at there is no answer, because a raise is
+# only known as it is today.
+open_raises() {
+    local cache="$out/raises"
+    if [ ! -f "$cache" ]; then
+        if [ -n "$at" ]; then
+            : > "$cache"
+        else
+            gh issue list -R "${repos[0]}" --state open --label chain-raise --limit 50 \
+                --json number,author,createdAt,body 2>/dev/null > "$cache.json" || return 1
+            raises_in "$cache.json" > "$cache.tmp" || return 1
+            mv "$cache.tmp" "$cache"
+        fi
+    fi
+    cat "$cache"
+}
+
+raises_in() {
+    jq -r --argjson days "$raise_covers_days" '.[]
+        | select(.author.login == "app/vanillabp-ops")
+        | select((now - (.createdAt | fromdate)) < $days * 86400)
+        | .number as $n | (.body | split("\n")[0])
+        | capture("^<!-- chain-raise: (?<pin>[a-z-]+) (?<to>[0-9][0-9A-Za-z.-]*) -->")
+        | [.pin, .to, ($n | tostring)] | @tsv' "$1"
+}
+
+# Whether every given version is the target of a raise or older. A raise says nothing about a
+# version which is newer than its target.
+raise_covers() {
+    local target=$1 value
+    shift
+    for value in "$@"; do
+        [ "$(printf '%s\n%s\n' "$value" "$target" | highest)" = "$target" ] || return 1
+    done
+}
+
+# Prints 'target<tab>issue number' of the raise of a pin, or nothing. Fails when the raises
+# could not be read.
+#
+# Two raises of one pin can be open: a patch goes in while a minor waits for its answer. The
+# higher target covers what the lower one covers, so it is the one to print.
+raise_of() {
+    local raises
+    raises=$(open_raises) || return 1
+    highest_raise "$1" "$raises"
+}
+
+highest_raise() {
+    printf '%s\n' "$2" | awk -F'\t' -v p="$1" '$1 == p { print $2 "\t" $3 }' | sort -V | tail -1
+}
+
+# A case is 'covered or not|target|versions'.
+raise_cases=(
+    'covered|4.0.3|4.0.2.1 4.0.3'
+    'covered|4.0.10|4.0.9 4.0.10'
+    'not|4.0.3|4.0.2.1 4.0.4'
+)
+
+run_raise_self_test() {
+    local case expected target versions got failed=0
+    for case in "${raise_cases[@]}"; do
+        IFS='|' read -r expected target versions <<< "$case"
+        got=not
+        # shellcheck disable=SC2086 # the versions are separated by blanks
+        ! raise_covers "$target" $versions || got=covered
+        if [ "$got" = "$expected" ]; then
+            say "ok: $versions, $expected by a raise to $target"
+        else
+            say "WRONG: $versions, $got by a raise to $target"
+            failed=1
+        fi
+    done
+    for case in failure:yes timed_out:yes cancelled:no startup_failure:no action_required:no; do
+        got=no
+        ! failed_run "${case%:*}" || got=yes
+        if [ "$got" = "${case#*:}" ]; then
+            say "ok: a run which ended with ${case%:*}, somebody sees it: $got"
+        else
+            say "WRONG: a run which ended with ${case%:*}, somebody sees it: $got"
+            failed=1
+        fi
+    done
+    local today old
+    today=$(utc_now)
+    old=$(date -u -d '-8 days' +%Y-%m-%dT%H:%M:%SZ)
+    jq -n --arg today "$today" --arg old "$old" '
+        def issue($n; $who; $when; $text): {number: $n, author: {login: $who}, createdAt: $when, body: $text};
+        [issue(1; "app/vanillabp-ops"; $today; "<!-- chain-raise: quarkus 4.0.3 -->\nThe raise."),
+         issue(2; "somebody"; $today; "<!-- chain-raise: jacoco 9.9.9 -->"),
+         issue(3; "app/vanillabp-ops"; $old; "<!-- chain-raise: spring-boot 4.2.2 -->"),
+         issue(4; "app/vanillabp-ops"; $today; "A text without the first line.")]' > "$out/raises.json"
+    got=$(raises_in "$out/raises.json")
+    if [ "$got" = "$(printf 'quarkus\t4.0.3\t1')" ]; then
+        say "ok: only the raise which the app opened this week counts"
+    else
+        say "WRONG: these raises count: $got"
+        failed=1
+    fi
+    got=$(highest_raise quarkus "$(printf 'quarkus\t4.0.9\t1\njacoco\t9.9.9\t2\nquarkus\t4.0.10\t3')")
+    if [ "$got" = "$(printf '4.0.10\t3')" ]; then
+        say "ok: of two raises of one version the higher one counts"
+    else
+        say "WRONG: of two raises this one counts: $got"
+        failed=1
+    fi
+    return "$failed"
+}
+
 run_self_test() {
     local case expected files detail got failed=0
     for case in "${self_test_cases[@]}"; do
@@ -406,8 +551,10 @@ run_self_test() {
 }
 
 if [ -n "$self_test" ]; then
-    run_self_test
-    exit $?
+    self_test_failed=0
+    run_self_test || self_test_failed=1
+    run_raise_self_test || self_test_failed=1
+    exit "$self_test_failed"
 fi
 
 # The versions of VanillaBP and of the cockpit, see decision 143 in the repository's
@@ -574,7 +721,18 @@ for pin_line in "${pins[@]}"; do
             continue ;;
     esac
     if [ "$count" -gt 1 ]; then
-        found "$pin is not the same everywhere. $reason"
+        raise_line=$(raise_of "$pin") || {
+            not_answered "$pin is not the same everywhere, and whether a raise is under way could not be read."
+            continue
+        }
+        IFS=$'\t' read -r target issue <<< "$raise_line"
+        # shellcheck disable=SC2086 # one version per word
+        if [ -n "$target" ] && raise_covers "$target" $distinct; then
+            note "$pin is not the same everywhere, and the raise to $target is under way: https://github.com/${repos[0]}/issues/$issue"
+        else
+            found "$pin is not the same everywhere. $reason"
+            [ -z "$target" ] || say "  - the raise to $target does not cover it: one of them is newer"
+        fi
         while IFS=$'\t' read -r name value _ _; do
             say "  - $name: $value"
         done < "$out/pin-$pin"
@@ -685,6 +843,15 @@ for pin_line in "${pins[@]}"; do
             not_answered "$name: $pin $value, $overdue was released on $overdue_at, and the open pull requests could not be read."
             continue
         }
+        raise_line=$(raise_of "$pin") || {
+            not_answered "$name: $pin $value, $overdue was released on $overdue_at, and whether a raise is under way could not be read."
+            continue
+        }
+        IFS=$'\t' read -r target issue <<< "$raise_line"
+        if [ -n "$target" ] && [ "$target" != "$value" ] && raise_covers "$target" "$value"; then
+            note "$name: $pin $value, the raise to $target is under way: https://github.com/${repos[0]}/issues/$issue"
+            continue
+        fi
         # A pull request of Renovate names each package and its step in a table, as in
         # "`3.39.3` → `3.40.0`". One which starts from the pin moves it, whatever it moves
         # it to.
@@ -752,7 +919,7 @@ for line in "${watched[@]}"; do
         if [ "$conclusion" = "success" ]; then
             fine "$repo, $workflow: success on $sha, started $created, $(days_since "$created") days ago.$running"
         else
-            found "$repo, $workflow: $conclusion on $sha, started $created. $url$running"
+            not_successful "$conclusion" "$repo, $workflow: $conclusion on $sha, started $created. $url$running"
         fi
     done < <(printf '%s' "$runs" | jq -r '[.[].name] | unique | .[]')
 done
@@ -800,7 +967,7 @@ for line in "${watched[@]}"; do
         continue
     fi
     if [ "$p_conclusion" != "success" ]; then
-        found "$repo: the publish run of ${head_sha:0:8} ended with $p_conclusion, so $version is older than main. $p_url"
+        not_successful "$p_conclusion" "$repo: the publish run of ${head_sha:0:8} ended with $p_conclusion, so $version is older than main. $p_url"
         continue
     fi
     # The snapshot itself. The metadata of the version says when it was last written.
@@ -860,6 +1027,10 @@ done
 
 # ---------------------------------------------------------------------------------------
 say
+if [ "$red_builds" -gt 0 ]; then
+    say "$red_builds red build(s) are named above. They do not make this check red: the workers of vanillabp/ops go through the failed runs of these repositories."
+    say
+fi
 if [ "$findings" -gt 0 ]; then
     say "Found $findings thing(s), and $unanswered question(s) were not answered. Asked at $asked_at, done at $(utc_now)."
     exit 1
