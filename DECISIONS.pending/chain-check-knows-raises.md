@@ -13,7 +13,8 @@ worker of `vanillabp/ops` raises it in all repositories together and merges when
 works, it keeps one issue open in this repository, with the label `chain-raise` and the pin and the
 target in the first line of its text: `<!-- chain-raise: quarkus 4.0.3 -->`. The check reads that issue.
 A repository which is at the target or behind it is covered. A repository which is ahead of the target
-is a finding.
+is a finding. A patch can be raised while a minor waits for its answer. Then two issues are open for one
+version, and the higher target counts.
 
 **Not every issue counts.** Anybody may open an issue in a public repository. So only issues of the app
 `vanillabp-ops` count, and only for seven days. A raise which takes longer is stuck or waits for an

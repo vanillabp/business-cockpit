@@ -447,10 +447,17 @@ raise_covers() {
 
 # Prints 'target<tab>issue number' of the raise of a pin, or nothing. Fails when the raises
 # could not be read.
+#
+# Two raises of one pin can be open: a patch goes in while a minor waits for its answer. The
+# higher target covers what the lower one covers, so it is the one to print.
 raise_of() {
     local raises
     raises=$(open_raises) || return 1
-    printf '%s\n' "$raises" | awk -F'\t' -v p="$1" '$1 == p { print $2 "\t" $3; exit }'
+    highest_raise "$1" "$raises"
+}
+
+highest_raise() {
+    printf '%s\n' "$2" | awk -F'\t' -v p="$1" '$1 == p { print $2 "\t" $3 }' | sort -V | tail -1
 }
 
 # A case is 'covered or not|target|versions'.
@@ -488,6 +495,13 @@ run_raise_self_test() {
         say "ok: only the raise which the app opened this week counts"
     else
         say "WRONG: these raises count: $got"
+        failed=1
+    fi
+    got=$(highest_raise quarkus "$(printf 'quarkus\t4.0.9\t1\njacoco\t9.9.9\t2\nquarkus\t4.0.10\t3')")
+    if [ "$got" = "$(printf '4.0.10\t3')" ]; then
+        say "ok: of two raises of one version the higher one counts"
+    else
+        say "WRONG: of two raises this one counts: $got"
         failed=1
     fi
     return "$failed"
