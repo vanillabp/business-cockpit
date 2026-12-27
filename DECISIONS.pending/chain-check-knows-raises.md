@@ -20,10 +20,11 @@ version, and the higher target counts.
 `vanillabp-ops` count, and only for seven days. A raise which takes longer is stuck or waits for an
 answer, and then the check says so by turning red.
 
-**A red build is named and does not count.** Question 3 still lists every red run, and question 4 every
-publish which failed. The nightly workflows and `main-build-issue.yaml` open an issue for each of them,
-and the workers of `vanillabp/ops` go through the red runs of every repository. A snapshot which is
-older than main without a failed run is still a finding, because nobody else would notice it.
+**A failed run is named and does not count.** Question 3 still lists every run on main which failed, and
+question 4 every publish which failed. The workers of `vanillabp/ops` go through the failed runs of every
+repository, `phactum/mongodb-changesets` included. In most repositories the nightly workflow or
+`main-build-issue.yaml` opens an issue as well. A run which was cancelled has neither a worker nor an
+issue, so it stays a finding. So does a snapshot which is older than main without a failed run.
 
 Places which rely on this entry:
 

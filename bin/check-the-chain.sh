@@ -25,8 +25,9 @@
 #
 # Two things are in the report and do not make it red, because somebody has them already:
 #
-#   - A red run on main. It has an issue of its own, and the workers of vanillabp/ops go
-#     through the red runs of every repository.
+#   - A run on main which failed. The workers of vanillabp/ops go through the failed runs of
+#     every repository, and most of them have an issue as well. A run which was cancelled has
+#     neither, so it stays a finding.
 #   - A difference of versions which a raise covers. When Renovate offers a version of the
 #     chain in one repository, a worker of vanillabp/ops raises it in all of them and keeps
 #     an issue with the label 'chain-raise' in this repository open while it does. The first
@@ -48,8 +49,9 @@
 # the check is shown to see a case that has already been fixed. Questions 3, 4 and 5 are
 # about today and ignore it.
 #
-# With --self-test, the script sorts a few made-up commits into their kinds, holds a few
-# made-up versions against a made-up raise, and says whether each one landed where it should. It reads nothing from outside, so it needs no login.
+# With --self-test, the script sorts a few made-up commits into their kinds, holds a few made-up
+# versions against a made-up raise, and says whether each one landed where it should. It reads
+# nothing from outside, so it needs no login.
 #
 # The nightly workflow .github/workflows/chain-check.yaml runs the same script and turns
 # a finding into an issue.
@@ -214,6 +216,19 @@ not_answered() {
 red_build() {
     red_builds=$((red_builds + 1))
     printf -- '- RED BUILD: %s\n' "$*"
+}
+# A run which failed is seen by somebody. A run which was cancelled, or ended without an answer in
+# another way, gets no issue and no worker, so it stays a finding.
+failed_run() {
+    case "$1" in
+        failure | timed_out) return 0 ;;
+    esac
+    return 1
+}
+not_successful() {
+    local conclusion=$1
+    shift
+    if failed_run "$conclusion"; then red_build "$*"; else found "$*"; fi
 }
 fine() { printf -- '- ok: %s\n' "$*"; }
 note() { printf -- '- note: %s\n' "$*"; }
@@ -478,6 +493,16 @@ run_raise_self_test() {
             say "ok: $versions, $expected by a raise to $target"
         else
             say "WRONG: $versions, $got by a raise to $target"
+            failed=1
+        fi
+    done
+    for case in failure:yes timed_out:yes cancelled:no startup_failure:no action_required:no; do
+        got=no
+        ! failed_run "${case%:*}" || got=yes
+        if [ "$got" = "${case#*:}" ]; then
+            say "ok: a run which ended with ${case%:*}, somebody sees it: $got"
+        else
+            say "WRONG: a run which ended with ${case%:*}, somebody sees it: $got"
             failed=1
         fi
     done
@@ -894,7 +919,7 @@ for line in "${watched[@]}"; do
         if [ "$conclusion" = "success" ]; then
             fine "$repo, $workflow: success on $sha, started $created, $(days_since "$created") days ago.$running"
         else
-            red_build "$repo, $workflow: $conclusion on $sha, started $created. $url$running"
+            not_successful "$conclusion" "$repo, $workflow: $conclusion on $sha, started $created. $url$running"
         fi
     done < <(printf '%s' "$runs" | jq -r '[.[].name] | unique | .[]')
 done
@@ -942,7 +967,7 @@ for line in "${watched[@]}"; do
         continue
     fi
     if [ "$p_conclusion" != "success" ]; then
-        red_build "$repo: the publish run of ${head_sha:0:8} ended with $p_conclusion, so $version is older than main. $p_url"
+        not_successful "$p_conclusion" "$repo: the publish run of ${head_sha:0:8} ended with $p_conclusion, so $version is older than main. $p_url"
         continue
     fi
     # The snapshot itself. The metadata of the version says when it was last written.
@@ -1003,7 +1028,7 @@ done
 # ---------------------------------------------------------------------------------------
 say
 if [ "$red_builds" -gt 0 ]; then
-    say "$red_builds red build(s) are named above. They do not make this check red: each of them has an issue of its own."
+    say "$red_builds red build(s) are named above. They do not make this check red: the workers of vanillabp/ops go through the failed runs of these repositories."
     say
 fi
 if [ "$findings" -gt 0 ]; then

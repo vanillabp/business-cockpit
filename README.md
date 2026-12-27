@@ -87,8 +87,9 @@ what each repository has on main and has not released yet, for planning a releas
 finding becomes one issue with the label `chain-check`, and a finding which is still there the
 next night is a comment on that issue.
 
-Two things are in the report and do not turn it red, because somebody has them already. A red run on
-main has an issue of its own. And different versions are no finding while a raise covers them: when
+Two things are in the report and do not turn it red, because somebody has them already. The workers of
+`vanillabp/ops` go through the runs on main which failed. A run which was cancelled stays a finding, because
+nobody looks at it. And different versions are no finding while a raise covers them: when
 Renovate offers a version of the chain in one repository, a worker of `vanillabp/ops` raises it in all
 of them. It keeps an issue with the label `chain-raise` open here while it does. After seven days such
 an issue covers nothing any more. See `DECISIONS.pending/chain-check-knows-raises.md`.
