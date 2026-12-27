@@ -28,3 +28,4 @@ Places which rely on this entry:
 
 - `bin/check-the-chain.sh`, the head comment and the questions 1 to 4
 - `README.md`, the paragraph about the workflow `Chain check`
+

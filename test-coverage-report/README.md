@@ -69,7 +69,6 @@ and a backslash, which glues that word to the first word of the next line.
 The gate module checks two things about how the build is put together. `PublishedPomsTest` fails
 when a module gets the BOMs of both platforms through its parents. `SharedVersionsTest` fails when a
 version in `parents/shared/pom.xml`, or the JUnit of this module, is not the older of the two
-versions which the Spring Boot BOM and the Quarkus BOM manage. It reads those versions from the
-files `target/effective-pom.xml` which `parents/spring-boot` and `parents/quarkus` write while they
-are built. Decision 140 in [`DECISIONS.md`](../DECISIONS.md) says why the modules of both platforms
+versions which the Spring Boot BOM and the Quarkus BOM manage. The comparison is `SharedVersions` in
+the module `test-utils` of the platform, which every VanillaBP repository uses. Decision 140 in [`DECISIONS.md`](../DECISIONS.md) says why the modules of both platforms
 take the older version.

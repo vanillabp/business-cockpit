@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import io.vanillabp.integration.test.utils.CoverageGate;
 import io.vanillabp.integration.test.utils.PublishedPom;
 import io.vanillabp.integration.test.utils.PublishedPoms;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
@@ -88,6 +89,22 @@ public class PublishedPomsTest {
 
     PublishedPom
         .ofTheModuleUnderTest()
+        .pointsAt(REPOSITORY);
+
+  }
+
+  /**
+   * The BOM has the release parent as its parent, because an application would get everything it
+   * inherits. So it writes its address itself, and it is published as it is written.
+   */
+  @Test
+  @DisplayName("the published BOM names an address which opens")
+  public void thePublishedBomNamesAnAddressWhichOpens() {
+
+    PublishedPom
+        .ofTheSourcePomAt(CoverageGate
+            .repositoryRoot("coverage.repository.root")
+            .resolve("bom"))
         .pointsAt(REPOSITORY);
 
   }
