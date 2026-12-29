@@ -1832,9 +1832,10 @@ an application configured, or, for user tasks, the adapter which delivered the o
 of these names it, the entry is written without an adapter, and nothing is asked in the
 application's transaction. The entry of a case then carries no workflow and no version, because the
 note which could name them belongs to no known adapter. An entry of user tasks names the task the
-application named, or no task if it named none. The dispatch asks the election first, outside the
-application's transaction, where the election may ask a BPMS and wait for it. With the adapter the
-election names, the dispatch goes on as above. That also holds for a half which builds its reports
+application named, or no task if it named none. The dispatch reads what VanillaBP wrote down once
+more. If that names no adapter, the election is asked in the background, in no transaction, and the
+entry comes back for the answer. With the adapter either of them names, the dispatch goes on as
+above. That also holds for a half which builds its reports
 right away, like Camunda 7: on this way its details provider runs in a transaction of the dispatch.
 The platform keeps an entry without an adapter as it is. `PhaseTwoCall#adapterId` may be `null`, the
 outbox stores write `null`, and the dispatch of an extension's own operation hands the call to the
