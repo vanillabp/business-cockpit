@@ -1,6 +1,7 @@
 package io.vanillabp.cockpit.gui.api.v1;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -11,7 +12,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -66,6 +71,8 @@ public class UpdateStreams {
 
   /** The name of the event which says that a row may be gone, see {@link RowHash}. */
   public static final String NO_LONGER_VISIBLE = "NoLongerVisible";
+
+  private static final Duration LONGEST_WAIT_AT_THE_SHUTDOWN = Duration.ofSeconds(2);
 
   private static final PingEvent pingEvent = new PingEvent();
 
@@ -478,15 +485,28 @@ public class UpdateStreams {
    * shuts down. This reacts to the context closing and not to the bean being destroyed. The web
    * server refuses to shut down while requests are still in flight, and an open event stream is
    * such a request.
+   *
+   * <p>All streams are closed at the same time, and this waits a moment for them, so the browsers
+   * learn it before the web server stops. A stalled browser does not get the message in time. It
+   * holds up neither the others nor the shutdown any longer than that.
    */
   @EventListener(classes = ContextClosedEvent.class)
   public void closeUpdateStreams() {
 
-    updateEmitters
+    final var closing = updateEmitters
         .keySet()
         .stream()
-        .toList()
-        .forEach(id -> closeUpdateEmitter(id, ClosingReason.SHUTDOWN));
+        .map(id -> closeUpdateEmitter(id, ClosingReason.SHUTDOWN))
+        .toArray(CompletableFuture[]::new);
+    try {
+      CompletableFuture
+          .allOf(closing)
+          .get(LONGEST_WAIT_AT_THE_SHUTDOWN.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (TimeoutException | ExecutionException e) {
+      logger.debug("Not every update stream could be closed before the shutdown goes on", e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
 
   }
 
@@ -573,15 +593,22 @@ public class UpdateStreams {
 
   }
 
-  /** Ends a stream whose browser is still there, so the browser is told why. */
-  private void closeUpdateEmitter(
+  /**
+   * Ends a stream whose browser is still there, so the browser is told why. The stream gets no event
+   * any more once this returns. Telling the browser happens on a thread of its own, because it waits
+   * for a write which is on its way. If that browser is stalled, neither the logout nor the tab which
+   * opens a new stream may wait for it.
+   *
+   * @return Done once the browser is told and the stream has ended
+   */
+  private CompletableFuture<Void> closeUpdateEmitter(
       final Long id,
       final ClosingReason reason) {
 
     final var closed = updateEmitters.remove(id);
-    if (closed != null) {
-      closed.close(reason);
-    }
+    return closed == null
+        ? CompletableFuture.completedFuture(null)
+        : CompletableFuture.runAsync(() -> closed.close(reason), Thread::startVirtualThread);
 
   }
 

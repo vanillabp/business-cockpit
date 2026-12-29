@@ -1,5 +1,6 @@
 package io.vanillabp.cockpit.extension;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -9,6 +10,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -43,6 +45,9 @@ class ElectionInTheBackground {
 
   /** How long an answer is kept. A workflow does not change its BPMS, so this only saves memory. */
   private static final Duration ANSWER_KEPT_FOR = Duration.ofMinutes(10);
+
+  /** A question which is open longer is said to hang. It is the window of a change. */
+  private static final Duration LONGEST_ANSWER = BusinessCockpitExtension.CHANGE_RESOLUTION_WINDOW;
 
   private static final Duration FIRST_PAUSE = Duration.ofSeconds(2);
 
@@ -81,7 +86,14 @@ class ElectionInTheBackground {
 
     private volatile Answer answer;
 
+    /** When the election was asked, or {@code null} while the question waits for a thread. */
+    private volatile Instant askedAt;
+
+    private final AtomicBoolean saidThatItHangs = new AtomicBoolean();
+
   }
+
+  private final Clock clock;
 
   private final Supplier<WorkflowElection> election;
 
@@ -101,6 +113,23 @@ class ElectionInTheBackground {
       final Supplier<WorkflowElection> election,
       final UnaryOperator<Runnable> asThePlatformRunsIt) {
 
+    this(election, asThePlatformRunsIt, Clock.systemUTC());
+
+  }
+
+  /**
+   * Creates the lookup with a clock of its own.
+   *
+   * @param election VanillaBP's election
+   * @param asThePlatformRunsIt Puts around a question what the platform needs on a thread of its own
+   * @param clock Says how long a question has been open
+   */
+  ElectionInTheBackground(
+      final Supplier<WorkflowElection> election,
+      final UnaryOperator<Runnable> asThePlatformRunsIt,
+      final Clock clock) {
+
+    this.clock = clock;
     this.election = election;
     this.asThePlatformRunsIt = asThePlatformRunsIt;
     final var number = new AtomicInteger();
@@ -131,7 +160,31 @@ class ElectionInTheBackground {
       ask(question);
       return Optional.empty();
     }
+    if (lookup.answer == null) {
+      warnIfTheElectionDoesNotReturn(question, lookup);
+    }
     return Optional.ofNullable(lookup.answer);
+
+  }
+
+  /**
+   * An adapter which asks its BPMS without a time limit can keep the election for good. Nothing
+   * blocks the entry then, because there is no answer, so only this line says why the report never
+   * comes. It comes once per question. A question which still waits for a thread is not
+   * meant: the ones which keep the threads have their own line.
+   */
+  private void warnIfTheElectionDoesNotReturn(
+      final Question question,
+      final Lookup lookup) {
+
+    final var askedAt = lookup.askedAt;
+    if ((askedAt == null) || clock.instant().isBefore(askedAt.plus(LONGEST_ANSWER)) || !lookup.saidThatItHangs
+        .compareAndSet(false, true)) {
+      return;
+    }
+    logger.warn(
+        "VanillaBP's election was asked {} ago which adapter holds the workflow of aggregate '{}' of '{}/{}', and it has not returned. The reports of this workflow to the Business Cockpit wait for it. An adapter asks its BPMS and gets no answer, probably without a time limit. Check that each BPMS configured for this workflow module answers, and that the client of the adapter has a timeout.",
+        LONGEST_ANSWER, question.workflowAggregateId(), question.workflowModuleId(), question.bpmnProcessId());
 
   }
 
@@ -200,6 +253,7 @@ class ElectionInTheBackground {
     final var classLoader = Thread.currentThread().getContextClassLoader();
     try {
       threads.execute(() -> {
+        lookup.askedAt = clock.instant();
         Thread.currentThread().setContextClassLoader(classLoader);
         try {
           asThePlatformRunsIt.apply(() -> lookup.answer = answerOfTheElection(question)).run();
@@ -209,7 +263,11 @@ class ElectionInTheBackground {
       });
     } catch (final RejectedExecutionException e) {
       lookups.remove(question, lookup);
-      logger.debug("Too many workflows are looked up already, so '{}' has to wait", question, e);
+      if (threads.isShutdown()) {
+        logger.debug("The application stops, so '{}' is not looked up any more", question);
+      } else {
+        logger.debug("Too many workflows are looked up already, so '{}' has to wait", question);
+      }
     }
 
   }

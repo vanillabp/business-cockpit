@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +47,12 @@ public class UpdateEmitter {
   private final Object eventsLock = new Object();
 
   private final Object memoryLock = new Object();
+
+  /**
+   * Held by whoever writes to the browser. A write to a stalled browser can take long. It is no
+   * monitor, because a virtual thread which waits for a monitor keeps its platform thread on Java 21.
+   */
+  private final ReentrantLock writing = new ReentrantLock();
 
   private long updateInterval;
 
@@ -336,7 +343,8 @@ public class UpdateEmitter {
 
     // SseEmitter is not safe for concurrent writes, and both the collecting tick and the ping
     // tick may want to write at the same moment
-    synchronized (this) {
+    writing.lock();
+    try {
       try {
         emitter.send(event);
         return true;
@@ -346,6 +354,8 @@ public class UpdateEmitter {
         }
         throw e;
       }
+    } finally {
+      writing.unlock();
     }
 
   }
@@ -375,13 +385,17 @@ public class UpdateEmitter {
    * says. If the stream ended because its person has too many, the tabs would push each other out
    * all the time. So that event also asks the browser to wait for a minute.
    *
+   * <p>It waits for a write which is on its way. So do not call it on a thread somebody waits for,
+   * a request for example: a stalled browser would hold that up as well.
+   *
    * @param reason Why the stream ends, and so what the browser does next
    */
   public void close(
       final ClosingReason reason) {
 
     // one lock for both, so CLOSING is the last event
-    synchronized (this) {
+    writing.lock();
+    try {
       try {
         final var closing = SseEmitter
             .event()
@@ -395,6 +409,8 @@ public class UpdateEmitter {
         logger.debug("Could not tell the browser why its update stream ends", e);
       }
       complete();
+    } finally {
+      writing.unlock();
     }
 
   }
@@ -402,12 +418,15 @@ public class UpdateEmitter {
   /** Ends the stream. An error while ending it is ignored, the stream is gone either way. */
   public void complete() {
 
-    synchronized (this) {
+    writing.lock();
+    try {
       try {
         emitter.complete();
       } catch (Exception e) {
         // the stream is gone either way
       }
+    } finally {
+      writing.unlock();
     }
 
   }

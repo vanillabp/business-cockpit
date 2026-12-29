@@ -31,6 +31,9 @@ Also, a user could open any number of streams, and a logout ended none of them.
 - `CloseUpdateStreamsAtLogout` does this. The library brings it as a bean and adds it to no chain,
   because the application writes the chains (decision 76). It reads the user from the login cookie:
   Spring Security answers a logout before the cookie has been read.
+- The browser is told on a thread of its own. A write to a stalled browser can hang, and neither a
+  logout nor a tab which opens a new stream may wait for it. The shutdown waits two seconds at most, for
+  all streams together, before the web server goes on.
 
 #### What it costs
 

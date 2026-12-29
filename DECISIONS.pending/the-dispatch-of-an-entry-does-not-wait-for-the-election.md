@@ -17,6 +17,8 @@ application's transaction.
 - The window of ten minutes stays. An entry is blocked only for an answer the election gave after the
   window had ended. While the election has not answered, nothing blocks the entry. The entry carries a
   deadline of its own then, which replaces `vanillabp.outbox.wait-for-visibility-at-most`.
+- An adapter which asks its BPMS without a time limit can keep the election for good. Then nothing
+  blocks the entry. After ten minutes one warning per workflow says that the election has not returned.
 - A failure of the election which does not say "no adapter" goes to the outbox, which counts it as an
   attempt, as before.
 - `BusinessCockpitService.getUserTask` is a read and may wait. It reads the rows first as well, and asks
