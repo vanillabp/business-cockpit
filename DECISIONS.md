@@ -2066,7 +2066,8 @@ the old stream.
 A stream ends when the sign-in it was opened with expires. The browser connects again and gets a
 stream with the rights of its new sign-in. That is how a change of rights reaches the stream, for
 example a new substitute, without a separate mechanism for substitutes. A sign-in without an end
-keeps its stream for as long as the tab is open.
+keeps its stream until the tab is closed, the user logs out, or the user opens more streams than
+`max-streams-per-user`.
 
 ### 49. 'npm update' lifts our own packages only - superseded by decision 62
 

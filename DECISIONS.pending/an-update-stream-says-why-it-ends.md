@@ -1,7 +1,7 @@
 ### An update stream says why it ends, and a user has a limited number of them
 
-This entry adds to decision 48. That decision says a stream without an end of its sign-in stays open
-as long as the tab. It now ends earlier when its user logs out or opens too many.
+This entry adds to decision 48. Before, a stream without an end of its sign-in stayed open as long
+as the tab. It now ends earlier when its user logs out or opens too many.
 
 A browser could not tell a stream which the cockpit ended from a
 connection which broke. After the first it should connect again at once, after the second it should
