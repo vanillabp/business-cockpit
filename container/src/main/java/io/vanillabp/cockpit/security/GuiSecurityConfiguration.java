@@ -8,13 +8,17 @@ import static io.vanillabp.cockpit.config.web.WebSecurityConfiguration.updatesRe
 import static io.vanillabp.cockpit.config.web.WebSecurityConfiguration.workflowModulesProxyRequestMatcher;
 import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.pathPattern;
 
+import java.util.Set;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.ObjectPostProcessor;
@@ -32,6 +36,11 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.savedrequest.CookieRequestCache;
+import org.springframework.security.web.savedrequest.RequestCache;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
@@ -63,12 +72,13 @@ import jakarta.servlet.DispatcherType;
  * scripts, for the tests of this module, and for a run without the simulator.</li>
  * </ul>
  * Both chains end in the same cookie, so the rest of the cockpit does not know which one logged
- * the user in. The logout of {@link LoginByOpenIdConnect} ends the session at the provider as
- * well, see {@link LogoutAtTheProvider}. The wiki page "Security" says what every chain has to
- * keep: the four open paths, the rule for a request dispatched again, the two JWT filters and the
- * {@link JwtSecurityContextRepository}. Neither chain is meant for
- * production as it is. The provider of the profile {@code local} and the password are for a
- * developer's machine.
+ * the user in. A login at the provider needs no HTTP session. What it has to remember on the way
+ * travels in cookies, see {@link KeepTheLoginInProgressInACookie}. So it may start at one instance
+ * of the cockpit and end at another. The logout of {@link LoginByOpenIdConnect} ends the session at
+ * the provider as well, see {@link LogoutAtTheProvider}. The wiki page "Security" says what every
+ * chain has to keep: the four open paths, the rule for a request dispatched again, the two JWT
+ * filters and the {@link JwtSecurityContextRepository}. Neither chain is meant for production as it
+ * is. The provider of the profile {@code local} and the password are for a developer's machine.
  */
 @Configuration
 public class GuiSecurityConfiguration {
@@ -166,16 +176,25 @@ public class GuiSecurityConfiguration {
       authorizationRequests.setAuthorizationRequestCustomizer(
           OAuth2AuthorizationRequestCustomizers.withPkce());
 
+      final var pageToOpen = keepThePageToOpenInACookie();
+      final var afterTheLogin = new KeepTheIdTokenForTheLogout();
+      // Spring Security hands its request cache only to a success handler it created itself
+      afterTheLogin.setRequestCache(pageToOpen);
+
       keepWhatEveryChainNeeds(http, properties, jwtMapper)
           // added before oauth2Login adds its redirect to the provider, so it is asked first
           .exceptionHandling(exceptions -> exceptions
               .defaultAuthenticationEntryPointFor(
                   new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                   API_REQUEST_MATCHER))
+          .requestCache(cache -> cache.requestCache(pageToOpen))
           .oauth2Login(login -> login
               .authorizationEndpoint(endpoint -> endpoint
-                  .authorizationRequestResolver(authorizationRequests))
-              .successHandler(new KeepTheIdTokenForTheLogout())
+                  .authorizationRequestResolver(authorizationRequests)
+                  // the callback may reach another instance than the one which started the login
+                  .authorizationRequestRepository(
+                      new KeepTheLoginInProgressInACookie(properties.getJwt())))
+              .successHandler(afterTheLogin)
               .withObjectPostProcessor(writeTheLoginInto(jwtSecurityContextRepository)))
           // the login at the provider has to end as well, so this replaces the logout of
           // keepWhatEveryChainNeeds
@@ -185,6 +204,28 @@ public class GuiSecurityConfiguration {
       return http.build();
 
     }
+
+  }
+
+  /**
+   * Remembers the page a person wanted to open while they log in at the provider. Spring Security
+   * would remember it in the HTTP session, which only one instance has.
+   * <p>
+   * Only a page is remembered. A user interface sends requests of its own to the GUI API, and one
+   * of them could be the last before the login. The person would then land on its JSON.
+   *
+   * @return The request cache, for the chain and for the handler which runs after the login
+   */
+  static RequestCache keepThePageToOpenInACookie() {
+
+    final var acceptsHtml = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
+    // an image and a script accept everything, and only a page asks for HTML by name
+    acceptsHtml.setIgnoredMediaTypes(Set.of(MediaType.ALL));
+
+    final var pages = new CookieRequestCache();
+    pages.setRequestMatcher(new AndRequestMatcher(
+        pathPattern(HttpMethod.GET, "/**"), new NegatedRequestMatcher(API_REQUEST_MATCHER), acceptsHtml));
+    return pages;
 
   }
 

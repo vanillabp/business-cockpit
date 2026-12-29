@@ -552,6 +552,31 @@ class SecurityChainsTest {
   }
 
   /**
+   * While a person logs in, the cockpit remembers the page they wanted to open. A request of the
+   * user interface or of an image must not take its place, or the person lands on JSON after the
+   * login. Neither the page nor the login itself needs an HTTP session.
+   */
+  @Test
+  void onlyAPageIsRememberedForTheTimeAfterTheLogin() throws Exception {
+
+    final var chain = openIdConnectChain();
+
+    assertThat(send(chain, "/tasks", "text/html,application/xml;q=0.9,*/*;q=0.8").getCookie("REDIRECT_URI"))
+        .isNotNull();
+    assertThat(send(chain, "/gui/api/v1/usertask", "text/html").getCookie("REDIRECT_URI")).isNull();
+    assertThat(send(chain, "/wm/loan-approval/remoteEntry.js", "text/html").getCookie("REDIRECT_URI")).isNull();
+    assertThat(send(chain, "/logo.svg", "image/svg+xml,*/*;q=0.8").getCookie("REDIRECT_URI")).isNull();
+
+    for (final var path : List.of("/tasks", "/oauth2/authorization/simulator")) {
+      final var request = new MockHttpServletRequest("GET", path);
+      request.addHeader("Accept", "text/html");
+      new FilterChainProxy(chain).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+      assertThat(request.getSession(false)).as(path).isNull();
+    }
+
+  }
+
+  /**
    * The filter which finishes the login at the provider writes the login into the JWT cookie.
    * Spring Security would put the repository of the whole chain there, which keeps the login in
    * the HTTP session. The browser would not notice, but a workflow module behind the proxy would
