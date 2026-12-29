@@ -63,6 +63,11 @@ class ProxyGatewayTest extends ItestBase {
         answerCompressed(exchange);
         return;
       }
+      if (exchange.getRequestURI().getPath().startsWith("/framed")) {
+        exchange.getResponseHeaders().add("X-Frame-Options", "SAMEORIGIN");
+        exchange.getResponseHeaders().add("Cache-Control", "max-age=60");
+        exchange.getResponseHeaders().add("X-XSS-Protection", "1; mode=block");
+      }
       final var body = "{ \"answer\": \"from module\" }".getBytes(StandardCharsets.UTF_8);
       exchange.getResponseHeaders().add("Content-Type", "application/json");
       exchange.getResponseHeaders().add("X-Module-Header", "module-value");
@@ -146,6 +151,56 @@ class ProxyGatewayTest extends ItestBase {
     assertThat(recorded.path()).isEqualTo("/some/path");
     assertThat(recorded.query()).isEqualTo("q=1");
     assertThat(recorded.testHeader()).isEqualTo("test-value");
+
+  }
+
+  /**
+   * A module may show a page of its own in a frame, a viewer for PDF files for example. It says with
+   * {@code X-Frame-Options} that the cockpit may do that, and the security chain must not take it
+   * back.
+   */
+  @Test
+  void aModuleSaysItselfWhetherItsPageMayBeFramed() {
+
+    final var moduleId = unique("proxied-module");
+    registerWorkflowModule(moduleId, moduleUri());
+
+    await().untilAsserted(() -> {
+      final var framed = answerOf(moduleId, "/framed/viewer.html");
+      assertThat(framed.statusCode()).isEqualTo(200);
+      assertThat(framed.headers().allValues("X-Frame-Options")).containsExactly("SAMEORIGIN");
+      assertThat(framed.headers().allValues("Cache-Control")).containsExactly("max-age=60");
+      assertThat(framed.headers().allValues("X-XSS-Protection")).containsExactly("1; mode=block");
+    });
+
+  }
+
+  /** A module which says nothing gets the answer of the chain, and by default nobody frames it. */
+  @Test
+  void aPageOfAModuleWhichSaysNothingIsNotFramed() {
+
+    final var moduleId = unique("proxied-module");
+    registerWorkflowModule(moduleId, moduleUri());
+
+    await().untilAsserted(() -> {
+      final var silent = answerOf(moduleId, "/page.html");
+      assertThat(silent.statusCode()).isEqualTo(200);
+      assertThat(silent.headers().allValues("X-Frame-Options")).containsExactly("DENY");
+    });
+
+  }
+
+  private HttpResponse<String> answerOf(
+      final String moduleId,
+      final String path) {
+
+    return send(HttpRequest
+        .newBuilder(URI.create(url("/wm/"
+            + moduleId
+            + path)))
+        .header("Cookie", cookie)
+        .GET()
+        .build());
 
   }
 
