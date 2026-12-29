@@ -82,6 +82,9 @@ public class BusinessCockpitExtensionTest {
   @Autowired
   private BusinessCockpitExtension extension;
 
+  @Autowired
+  private TestWorkflowAwareness awareness;
+
   @BeforeEach
   public void forgetWhatArrivedBefore() {
 
@@ -114,6 +117,33 @@ public class BusinessCockpitExtensionTest {
         .userTask(
             WORKFLOW_MODULE, BPMN_PROCESS, aggregate.getId().toString(),
             RecordingBpmsBridge.USER_TASK_ID, taskDefinition);
+
+  }
+
+  /**
+   * The workflow has no row of VanillaBP, like one which started before VanillaBP wrote such rows. Only
+   * a BPMS knows it, and asking one may take time. So it is asked, and the report is sent, but never
+   * inside a transaction.
+   */
+  @Test
+  @DisplayName("A change of a workflow VanillaBP wrote nothing down about is reported, and its BPMS is asked outside any transaction")
+  public void aChangeOfAWorkflowWithoutARowIsReported() {
+
+    final var aggregate = transactions.execute(status -> {
+      final var startedLongAgo = new TestAggregate();
+      startedLongAgo.setCustomer("Agatha");
+      return aggregates.save(startedLongAgo);
+    });
+    final var aggregateId = aggregate.getId().toString();
+
+    transactions.executeWithoutResult(status -> extension
+        .publishWorkflowChangeResolvedWhenDispatched(
+            null, WORKFLOW_MODULE, BPMN_PROCESS, aggregateId, null, null, OffsetDateTime
+                .now(),
+            TestAggregate.class));
+
+    CockpitServer.awaitRequestOf("/workflow/workflow-1/updated", "workflow of Agatha");
+    assertEquals(Boolean.FALSE, awareness.askedInATransaction(aggregateId));
 
   }
 

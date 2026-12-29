@@ -1,16 +1,22 @@
 package io.vanillabp.cockpit.extension.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
@@ -41,8 +47,8 @@ import io.vanillabp.spi.cockpit.BusinessCockpitService;
  * An application with several adapters, where VanillaBP's notes do not name the adapter of an
  * aggregate: there is no note of the start and no open task. In this case a reported change does
  * not ask the election, because the election may ask a BPMS and wait for it inside the
- * application's transaction. The entry is written without an adapter, and its dispatch asks the
- * election later.
+ * application's transaction. The entry is written without an adapter. Its dispatch runs in a
+ * transaction as well, so it does not wait either: the election is asked on a thread of its own.
  */
 @ExtendWith(SuppressOutputExtension.class)
 public class AReportWithNoKnownAdapterIsResolvedWhenDispatchedTest {
@@ -108,6 +114,7 @@ public class AReportWithNoKnownAdapterIsResolvedWhenDispatchedTest {
   @DisplayName("A task read still asks the election, because a read may wait")
   public void aTaskReadStillAsksTheElection() {
 
+    election.aReadMayWait = true;
     service().getUserTask(AGGREGATE_ID, "11");
 
     assertEquals(1, election.elected.get(), "the election was not asked");
@@ -117,14 +124,24 @@ public class AReportWithNoKnownAdapterIsResolvedWhenDispatchedTest {
   }
 
   @Test
-  @DisplayName("The dispatch of a workflow entry without an adapter asks the election and then the half it names")
-  public void theDispatchOfAWorkflowEntryAsksTheElection() {
+  @DisplayName("The dispatch does not wait for the election: the entry goes back to the outbox and finds the answer later")
+  public void theDispatchDoesNotWaitForTheElection() throws Exception {
 
-    final var givenBack = assertThrows(
-        PhaseTwoRetryLater.class,
-        () -> dispatch(workflowEntry(OffsetDateTime.now())));
+    election.answers = new CountDownLatch(1);
 
-    assertEquals(1, election.elected.get(), "the dispatch did not ask the election");
+    final var notYet = assertThrows(PhaseTwoRetryLater.class, () -> dispatch(workflowEntry(OffsetDateTime.now())));
+    assertTrue(notYet.getMessage().contains("has not answered yet"), notYet.getMessage());
+    assertEquals(Duration.ofSeconds(2), notYet.getRetryAfter());
+    assertEquals(0, other.asked.get(), "a half was asked before the election answered");
+
+    // a second look while the election is still waiting asks nothing twice and waits longer
+    final var stillNot = assertThrows(PhaseTwoRetryLater.class, () -> dispatch(workflowEntry(OffsetDateTime.now())));
+    assertEquals(Duration.ofSeconds(4), stillNot.getRetryAfter());
+
+    election.answers.countDown();
+    final var givenBack = dispatchOnceTheElectionAnswered(workflowEntry(OffsetDateTime.now()));
+
+    assertEquals(1, election.elected.get(), "the election was asked more than once");
     assertEquals(1, other.asked.get(), "the half the election names was not asked");
     assertEquals(0, camunda8.asked.get(), "a half the election did not name was asked");
     // the half named no workflow yet, so the entry comes again, and the log names the elected half
@@ -135,12 +152,28 @@ public class AReportWithNoKnownAdapterIsResolvedWhenDispatchedTest {
   }
 
   @Test
-  @DisplayName("The dispatch of a user-task entry without an adapter asks the election and then the half it names")
-  public void theDispatchOfAUserTaskEntryAsksTheElection() {
+  @DisplayName("A row which came after the report names the adapter, and the election is not asked")
+  public void aRowWhichCameAfterTheReportIsEnough() {
 
-    assertThrows(PhaseTwoRetryLater.class, () -> dispatch(userTaskEntry(OffsetDateTime.now())));
+    election.start = Optional.of(new WorkflowStart("other", "100", "1", true));
 
-    assertEquals(1, election.elected.get(), "the dispatch did not ask the election");
+    final var givenBack = assertThrows(
+        PhaseTwoRetryLater.class,
+        () -> dispatch(workflowEntry(OffsetDateTime.now())));
+
+    assertTrue(givenBack.getMessage().contains("adapter 'other'"), givenBack.getMessage());
+    assertEquals(1, other.asked.get(), "the half the row names was not asked");
+    assertEquals(0, election.elected.get(), "the election was asked although a row names the adapter");
+
+  }
+
+  @Test
+  @DisplayName("The dispatch of a user-task entry without an adapter asks the half the election names")
+  public void theDispatchOfAUserTaskEntryAsksTheHalfTheElectionNames() throws Exception {
+
+    dispatchOnceTheElectionAnswered(userTaskEntry(OffsetDateTime.now()));
+
+    assertEquals(1, election.elected.get(), "the election was not asked");
     assertEquals(1, other.asked.get(), "the half the election names was not asked about the task");
     assertEquals(0, camunda8.asked.get(), "a half the election did not name was asked");
 
@@ -148,33 +181,115 @@ public class AReportWithNoKnownAdapterIsResolvedWhenDispatchedTest {
 
   @Test
   @DisplayName("An entry the election names no adapter for yet is given back to the outbox")
-  public void anEntryWithoutAnAdapterYetIsGivenBack() {
+  public void anEntryWithoutAnAdapterYetIsGivenBack() throws Exception {
 
     election.knowsNothing = true;
 
-    final var givenBack = assertThrows(
-        PhaseTwoRetryLater.class,
-        () -> dispatch(workflowEntry(OffsetDateTime.now())));
+    final var givenBack = dispatchOnceTheElectionAnswered(workflowEntry(OffsetDateTime.now()));
 
-    assertEquals(1, election.elected.get());
-    assertEquals(0, camunda8.asked.get());
-    assertEquals(0, other.asked.get());
     assertTrue(
         givenBack.getMessage().startsWith("VanillaBP's election names no adapter holding it yet"),
         givenBack.getMessage());
+    assertEquals(0, camunda8.asked.get());
+    assertEquals(0, other.asked.get());
+
+    // the workflow becomes visible, and a later attempt finds it
+    election.knowsNothing = false;
+    final var later = Instant.now().plusSeconds(10);
+    while (other.asked.get() == 0) {
+      assertTrue(Instant.now().isBefore(later), "the election was not asked again");
+      assertThrows(PhaseTwoRetryLater.class, () -> dispatch(workflowEntry(OffsetDateTime.now())));
+      Thread.sleep(10);
+    }
 
   }
 
   @Test
   @DisplayName("An entry the election named no adapter for during the whole window is blocked")
-  public void anEntryWithoutAnAdapterAfterTheWindowIsBlocked() {
+  public void anEntryWithoutAnAdapterAfterTheWindowIsBlocked() throws Exception {
 
     election.knowsNothing = true;
     final var happened = OffsetDateTime.now().minusMinutes(10).minusSeconds(1);
 
-    final var blocked = assertThrows(PhaseTwoPermanentFailure.class, () -> dispatch(workflowEntry(happened)));
+    final var blocked = dispatchOnceTheElectionAnswered(workflowEntry(happened));
 
-    assertTrue(PhaseTwoPermanentFailure.isPermanent(blocked));
+    assertTrue(PhaseTwoPermanentFailure.isPermanent(blocked), blocked.toString());
+    assertEquals(1, election.elected.get(), "it was blocked without an answer of the election");
+
+  }
+
+  @Test
+  @DisplayName("An answer from before the end of the window does not block an entry, the election is asked once more")
+  public void anAnswerFromBeforeTheEndOfTheWindowDoesNotBlock() throws Exception {
+
+    election.knowsNothing = true;
+    dispatchOnceTheElectionAnswered(workflowEntry(OffsetDateTime.now()));
+    awaitTheElection(2);
+    // the window of this change ends in a moment, after the answer above
+    final var happened = OffsetDateTime.now().minusMinutes(10).plusNanos(50_000_000);
+    Thread.sleep(100);
+
+    final var asked = election.elected.get();
+    final var givenBack = assertThrows(PhaseTwoRetryLater.class, () -> dispatch(workflowEntry(happened)));
+    assertTrue(givenBack.getMessage().contains("has not answered yet"), givenBack.getMessage());
+    awaitTheElection(asked + 1);
+
+    assertTrue(PhaseTwoPermanentFailure.isPermanent(dispatchOnceTheElectionAnswered(workflowEntry(happened))));
+
+  }
+
+  @Test
+  @DisplayName("A change of days ago is reported although its window and the outbox's limit are long over")
+  public void aChangeOfDaysAgoIsReported() throws Exception {
+
+    final var happened = OffsetDateTime.now().minusDays(3);
+
+    final var notYet = assertThrows(PhaseTwoRetryLater.class, () -> dispatch(workflowEntry(happened)));
+    assertTrue(notYet.getDeadline().isAfter(Instant.now()), "the outbox would block the entry before the answer came");
+
+    // the half is asked: the election's answer is used, whatever the age of the change
+    dispatchOnceTheElectionAnswered(workflowEntry(happened));
+    assertEquals(1, other.asked.get());
+
+  }
+
+  @Test
+  @DisplayName("A failure of the election which is no answer goes to the outbox, which counts it, and the election is asked anew")
+  public void aFailureOfTheElectionGoesToTheOutbox() throws Exception {
+
+    election.fails = new UnsupportedOperationException("the database is away");
+    assertSame(election.fails, dispatchOnceTheElectionAnswered(workflowEntry(OffsetDateTime.now())));
+
+    election.fails = null;
+    dispatchOnceTheElectionAnswered(workflowEntry(OffsetDateTime.now()));
+    assertEquals(1, other.asked.get(), "the failure was kept as the answer");
+
+  }
+
+  private void awaitTheElection(
+      final int times) throws InterruptedException {
+
+    final var later = Instant.now().plusSeconds(10);
+    while (election.elected.get() < times) {
+      assertTrue(Instant.now().isBefore(later), "the election was not asked %d times".formatted(times));
+      Thread.sleep(5);
+    }
+
+  }
+
+  /** Dispatches like the outbox, until the election has answered. Returns how that dispatch ended. */
+  private RuntimeException dispatchOnceTheElectionAnswered(
+      final PhaseTwoCall call) throws InterruptedException {
+
+    final var later = Instant.now().plusSeconds(10);
+    while (true) {
+      final var end = assertThrows(RuntimeException.class, () -> dispatch(call));
+      if (!String.valueOf(end.getMessage()).contains("has not answered yet")) {
+        return end;
+      }
+      assertTrue(Instant.now().isBefore(later), "the election never answered");
+      Thread.sleep(5);
+    }
 
   }
 
@@ -232,7 +347,18 @@ public class AReportWithNoKnownAdapterIsResolvedWhenDispatchedTest {
 
     private final AtomicInteger elected = new AtomicInteger();
 
-    private boolean knowsNothing;
+    private volatile boolean knowsNothing;
+
+    private volatile RuntimeException fails;
+
+    private volatile Optional<WorkflowStart> start = Optional.empty();
+
+    /** Keeps the election waiting for its BPMS until it is counted down. */
+    private volatile CountDownLatch answers = new CountDownLatch(0);
+
+    private final Thread caller = Thread.currentThread();
+
+    private boolean aReadMayWait;
 
     @Override
     public String adapterIdOfWorkflow(
@@ -241,6 +367,17 @@ public class AReportWithNoKnownAdapterIsResolvedWhenDispatchedTest {
         final Object workflowAggregateId) {
 
       elected.incrementAndGet();
+      if (!aReadMayWait) {
+        assertNotSame(caller, Thread.currentThread(), "the election was asked on the thread of the dispatch");
+      }
+      try {
+        assertTrue(answers.await(10, TimeUnit.SECONDS));
+      } catch (final InterruptedException e) {
+        throw new IllegalStateException(e);
+      }
+      if (fails != null) {
+        throw fails;
+      }
       if (knowsNothing) {
         throw new IllegalStateException("No configured BPMS knows the workflow");
       }
@@ -254,7 +391,7 @@ public class AReportWithNoKnownAdapterIsResolvedWhenDispatchedTest {
         final String bpmnProcessId,
         final Object workflowAggregateId) {
 
-      return Optional.empty();
+      return start;
 
     }
 

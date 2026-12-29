@@ -143,8 +143,11 @@ does not dispatch a blocked entry again by itself. The entry keeps the reason in
 which shows how to find such an entry and open it again or delete it. On this way the extension
 understands a `PhaseTwoRetryLater` of the half. Any other exception goes to the outbox, which
 repeats the entry with its own backoff. The adapter of the change comes from what VanillaBP noted
-at the start, or it is the only adapter the application configured. Only an application with
-several adapters and no such note asks the election, which may ask a BPMS.
+at the start, or it is the only adapter the application configured. In an application with
+several adapters and no such note, the entry names no adapter. Its dispatch reads VanillaBP's rows once
+more (`WorkflowElection#recordedLocationOfWorkflow`). If there is still none, the election has to ask a
+BPMS, and it may wait there. The dispatch runs in a transaction, so it does not wait. The extension asks
+the election on a thread of its own, and the entry comes back for the answer.
 
 `aggregateChanged(aggregate, userTaskIds)` works the same way for user tasks. The half is asked
 `reportsAChangedUserTaskRightAway` first, and the default answers `true`, so the reports are built

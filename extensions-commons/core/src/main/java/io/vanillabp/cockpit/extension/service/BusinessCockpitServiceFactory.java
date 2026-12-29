@@ -15,6 +15,7 @@ import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.integration.extension.spi.election.OpenUserTask;
+import io.vanillabp.integration.extension.spi.election.WorkflowLocation;
 import io.vanillabp.integration.extension.spi.election.WorkflowStart;
 import io.vanillabp.integration.extension.spi.service.AggregateServiceContext;
 import io.vanillabp.integration.extension.spi.service.AggregateServiceFactory;
@@ -504,20 +505,24 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
       }
 
       /**
-       * The BPMS half the election names. Only a read asks this: a read may wait for a BPMS, a
-       * report never does.
+       * The BPMS half of a read where neither the start nor the task asked about names it. Another
+       * open task of the aggregate may still name it, and that costs no question to a BPMS. Only
+       * then the election is asked. Only a read does that: a read may wait for a BPMS, a report never
+       * does.
        */
       private BusinessCockpitBpmsBridge bridgeOf(
           final Object workflowAggregate) {
 
-        return extension
-            .bridgeOf(
-                context
-                    .getElection()
-                    .adapterIdOfWorkflow(
-                        context.getWorkflowModuleId(),
-                        context.getBpmnProcessId(),
-                        context.getWorkflowAggregateId(workflowAggregate)));
+        final var election = context.getElection();
+        final var aggregateId = context.getWorkflowAggregateId(workflowAggregate);
+        return election
+            .recordedLocationOfWorkflow(context.getWorkflowModuleId(), context.getBpmnProcessId(), aggregateId)
+            .map(WorkflowLocation::adapterId)
+            .filter(extension::hasABridgeFor)
+            .map(extension::bridgeOf)
+            .orElseGet(() -> extension
+                .bridgeOf(election
+                    .adapterIdOfWorkflow(context.getWorkflowModuleId(), context.getBpmnProcessId(), aggregateId)));
 
       }
 

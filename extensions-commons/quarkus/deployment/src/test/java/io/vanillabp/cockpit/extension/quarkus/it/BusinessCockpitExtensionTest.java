@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import io.quarkus.test.QuarkusExtensionTest;
+import io.vanillabp.cockpit.extension.BusinessCockpitExtension;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitEventPublisher;
 import io.vanillabp.cockpit.extension.spi.EventTransaction;
 import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
@@ -77,6 +78,12 @@ public class BusinessCockpitExtensionTest {
   @Inject
   UserTransaction transaction;
 
+  @Inject
+  BusinessCockpitExtension extension;
+
+  @Inject
+  TestWorkflowAwareness awareness;
+
   @BeforeEach
   public void forgetWhatArrivedBefore() {
 
@@ -102,6 +109,32 @@ public class BusinessCockpitExtensionTest {
       transaction.rollback();
       throw e;
     }
+
+  }
+
+  /**
+   * The workflow has no row of VanillaBP, like one which started before VanillaBP wrote such rows. Only
+   * a BPMS knows it, and asking one may take time. So it is asked, and the report is sent, but never
+   * inside a transaction.
+   */
+  @Test
+  @DisplayName("A change of a workflow VanillaBP wrote nothing down about is reported, and its BPMS is asked outside any transaction")
+  public void aChangeOfAWorkflowWithoutARowIsReported() throws Exception {
+
+    final var startedLongAgo = new TestAggregate();
+    startedLongAgo.setCustomer("Agatha");
+    final var aggregateId = aggregates.save(startedLongAgo).getId().toString();
+
+    transaction.begin();
+    extension
+        .publishWorkflowChangeResolvedWhenDispatched(
+            null, WORKFLOW_MODULE, BPMN_PROCESS, aggregateId, null, null, OffsetDateTime
+                .now(),
+            TestAggregate.class);
+    transaction.commit();
+
+    CockpitServer.awaitRequestOf("/workflow/workflow-1/updated", "workflow of Agatha");
+    assertEquals(Boolean.TRUE, awareness.askedWithARequestContextAndWithoutATransaction(aggregateId));
 
   }
 
