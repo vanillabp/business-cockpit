@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
+
 /**
  * Makes deep links into the single-page application work. The browser asks the server for a path
  * like {@code /tasklist/4711} which no controller and no static resource answers. Instead of an
@@ -31,7 +33,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  * <p>
  * The library has no value for {@code application.spa-default-file}, because only the application
  * knows where its shell is. Without the value every unknown path gets 404, and the startup check
- * says so. The module {@code container} sets {@code classpath:/static/index.html}.
+ * says so. With the value {@code none} the answer is the same, and the startup check stays silent:
+ * the application says that it has no shell, for example because another server delivers the user
+ * interface. The module {@code container} sets {@code classpath:/static/index.html}.
  */
 @ControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -59,7 +63,7 @@ public class SpaNoHandlerFoundExceptionHandler {
   })
   public ResponseEntity<Resource> handleNotFound() {
 
-    if (!StringUtils.hasText(defaultFile)) {
+    if (!StringUtils.hasText(defaultFile) || CockpitConfiguration.NO_SPA.equalsIgnoreCase(defaultFile.trim())) {
       return ResponseEntity.notFound().build();
     }
     final var shell = resourceLoader.getResource(defaultFile);

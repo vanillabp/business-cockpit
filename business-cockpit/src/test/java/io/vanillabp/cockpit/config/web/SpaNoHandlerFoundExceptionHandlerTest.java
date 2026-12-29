@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.http.HttpStatus;
@@ -57,6 +59,24 @@ class SpaNoHandlerFoundExceptionHandlerTest {
         .getAnnotation(Value.class)
         .value())
         .isEqualTo("${application.spa-default-file:}");
+
+  }
+
+  /**
+   * A user interface which another server delivers has no shell here, and the application says so
+   * with the value {@code none}.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "none", "None"
+  })
+  void anApplicationWhichSaysThatItHasNoShellAnswersNotFound(
+      final String none) {
+
+    final var response = handlerWithShellAt(none).handleNotFound();
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(response.getBody()).isNull();
 
   }
 

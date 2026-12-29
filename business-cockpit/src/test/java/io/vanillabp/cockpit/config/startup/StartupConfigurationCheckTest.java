@@ -411,7 +411,24 @@ class StartupConfigurationCheckTest {
         .contains("404")
         .contains("Example: "
             + CockpitConfiguration.SPA_DEFAULT_FILE
-            + ": classpath:/static/index.html");
+            + ": classpath:/static/index.html")
+        .contains("write 'none'");
+
+  }
+
+  /**
+   * Another server may deliver the user interface, an nginx behind a route of the cockpit for
+   * example. The application says so, and nothing is missing.
+   */
+  @Test
+  void anApplicationWhichSaysThatItHasNoShellIsNotWarned() {
+
+    final var environment = configurationWithout(CockpitConfiguration.SPA_DEFAULT_FILE);
+    environment.setProperty(CockpitConfiguration.SPA_DEFAULT_FILE, CockpitConfiguration.NO_SPA);
+
+    check.checkConfigurationOf(environment);
+
+    assertThat(warnings()).doesNotContain(CockpitConfiguration.SPA_DEFAULT_FILE);
 
   }
 

@@ -897,8 +897,10 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
     if (CockpitConfiguration.isMissing(environment, SPA_DEFAULT_FILE)) {
       missing.add(new MissingConfiguration(
           SPA_DEFAULT_FILE, "The shell of the user interface, which a deep link like '/tasklist/4711' is "
-              + "answered with. Without it every path no API knows gets 404. An application without a "
-              + "user interface of its own can leave this warning as it is.", "application.spa-default-file: classpath:/static/index.html"));
+              + "answered with. Without it every path no API knows gets 404. If this application delivers "
+              + "no user interface, for example because another server does, write '"
+              + CockpitConfiguration.NO_SPA
+              + "', and this warning goes away.", "application.spa-default-file: classpath:/static/index.html"));
     }
 
     // these only matter once notification e-mails are actually sent
