@@ -1116,6 +1116,14 @@ components:
           type: string
           description: user task id
           example: Has to be unique across all reporting systems
+        rowHash:
+          type: string
+          description: >-
+            A value which stands for this entry and for the user signed in. It is the same in
+            every answer to this user and tells nothing about the id. The event 'NoLongerVisible' of
+            the update stream names it when somebody can no longer see an entry. A user interface
+            compares the two and loads its list again when they are equal. Missing where there is no
+            such event, in a simulator for example.
         version:
           type: integer
           format: int32
@@ -1283,6 +1291,14 @@ components:
           type: string
           description: workflow id
           example: Has to be unique across all reporting systems
+        rowHash:
+          type: string
+          description: >-
+            A value which stands for this entry and for the user signed in. It is the same in
+            every answer to this user and tells nothing about the id. The event 'NoLongerVisible' of
+            the update stream names it when somebody can no longer see an entry. A user interface
+            compares the two and loads its list again when they are equal. Missing where there is no
+            such event, in a simulator for example.
         version:
           type: integer
           format: int32

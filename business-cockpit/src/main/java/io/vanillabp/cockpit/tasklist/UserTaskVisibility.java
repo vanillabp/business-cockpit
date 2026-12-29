@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
+import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.users.model.Group;
 import io.vanillabp.cockpit.users.model.Person;
 
@@ -267,6 +268,77 @@ public record UserTaskVisibility(
                           Boolean dangling,
                           String workflowModuleId,
                           String initiator) {
+
+    /**
+     * The facts of a task as it is now. The lists are copied, so a later change of the task does
+     * not change them.
+     *
+     * @param task The task
+     * @return The facts
+     */
+    public static TaskFacts of(
+        final UserTask task) {
+
+      return new TaskFacts(
+          task.getId(), task.getAssignee(), copyOf(task.getCandidateUsers()), copyOf(
+              task.getCandidateGroups()), copyOf(task.getExcludedCandidateUsers()), copyOf(
+                  task.getAdmittedUsers()), task.isDangling(), task.getWorkflowModuleId(), task.getInitiator());
+
+    }
+
+    private static <T> List<T> copyOf(
+        final List<T> entries) {
+
+      return entries == null ? null : new java.util.ArrayList<>(entries);
+
+    }
+
+    /**
+     * Whether somebody could see the task as it is described here and cannot see it after a
+     * change. Who belongs to a group is not known here, so a group which is no longer a candidate
+     * counts as a loss, although each of its members may have another reason left. A user who is
+     * excluded now counts as one if they could have seen the task through a group.
+     *
+     * @param after The task after the change
+     * @return {@code true} if somebody lost the sight of the task
+     */
+    public boolean somebodyLosesSightBy(
+        final TaskFacts after) {
+
+      final var openToAll = Boolean.TRUE.equals(dangling);
+      final var openToAllAfterwards = Boolean.TRUE.equals(after.dangling);
+      if (openToAll && !openToAllAfterwards) {
+        return true;
+      }
+      if (!openToAllAfterwards && idsOf(candidateGroups, Group::getId)
+          .anyMatch(group -> idsOf(after.candidateGroups, Group::getId).noneMatch(group::equals))) {
+        return true;
+      }
+      if (Stream
+          .of(assignee == null ? List.<Person>of() : List.of(assignee), candidateUsers, admittedUsers)
+          .flatMap(people -> idsOf(people, Person::getId))
+          .anyMatch(user -> isSeenByName(user) && !after.isSeenByName(user))) {
+        return true;
+      }
+      final var seenThroughMoreThanNames = openToAll || idsOf(candidateGroups, Group::getId).findAny().isPresent();
+      return seenThroughMoreThanNames && idsOf(after.excludedCandidateUsers, Person::getId)
+          .filter(user -> !namesOneOf(excludedCandidateUsers, List.of(user)))
+          .anyMatch(user -> !namesOneOf(after.admittedUsers, List.of(user)));
+
+    }
+
+    /** Whether the task shows itself to this user, whatever groups the user is in. */
+    private boolean isSeenByName(
+        final String userId) {
+
+      final var user = List.of(userId);
+      if (namesOneOf(admittedUsers, user)) {
+        return true;
+      }
+      return !namesOneOf(excludedCandidateUsers, user) && (Boolean.TRUE.equals(
+          dangling) || ((assignee != null) && userId.equals(assignee.getId())) || namesOneOf(candidateUsers, user));
+
+    }
 
     /**
      * The names of the fields, which are the fields the update streams read.

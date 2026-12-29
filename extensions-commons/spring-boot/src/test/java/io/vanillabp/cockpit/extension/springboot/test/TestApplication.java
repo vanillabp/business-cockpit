@@ -5,8 +5,6 @@ import java.util.List;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 
-import io.vanillabp.bpmsdouble.DummyTaskAwarenessSource;
-import io.vanillabp.integration.adapter.spi.WorkflowAwareness;
 import io.vanillabp.spi.cockpit.workflowmodules.WorkflowModuleDetailsProvider;
 
 /**
@@ -27,12 +25,9 @@ public class TestApplication {
    * @return The awareness of the double
    */
   @Bean
-  public DummyTaskAwarenessSource workflowAwareness() {
+  public TestWorkflowAwareness workflowAwareness() {
 
-    return (
-        adapterId,
-        workflowAggregateId,
-        taskId) -> WorkflowAwareness.ACTIVE;
+    return new TestWorkflowAwareness();
 
   }
 

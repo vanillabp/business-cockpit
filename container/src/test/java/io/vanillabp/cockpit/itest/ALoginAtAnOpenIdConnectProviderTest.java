@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -45,6 +48,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import io.vanillabp.cockpit.BusinessCockpitStandaloneApplication;
+import io.vanillabp.integration.test.utils.CapturedOutput;
 import io.vanillabp.integration.test.utils.ContainerImages;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
@@ -57,6 +61,9 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
  * for the logout. The test walks the redirects of the login one by one, the way a
  * browser does, with a cookie store of its own. The simulator of the development tools plays the
  * same provider for a developer, and its own test shows that it answers like this one.
+ *
+ * <p>Two instances of the cockpit run on one database. A load balancer in front of them may send
+ * each request to another instance, so a login has to work whichever instance gets which request.
  *
  * <p>Like {@link ProxyAfterRestartTest}, the test starts the application itself, with its own
  * MongoDB. The suite of {@link ItestBase} runs with the profile {@code basic-auth}, and this test
@@ -80,6 +87,8 @@ class ALoginAtAnOpenIdConnectProviderTest {
   private static RSAKey signingKey;
   private static ConfigurableApplicationContext cockpit;
   private static int port;
+  private static ConfigurableApplicationContext otherInstance;
+  private static int portOfTheOtherInstance;
 
   /** The nonce of the last authorization request, which the ID token has to repeat. */
   private static final AtomicReference<String> nonce = new AtomicReference<>();
@@ -112,14 +121,26 @@ class ALoginAtAnOpenIdConnectProviderTest {
     usersStub = startUsersStub();
     provider = startProvider();
 
+    cockpit = startAnInstance("oidc-login-itest");
+    port = portOf(cockpit);
+    // a second instance of the same installation: the same database and the same signing key
+    otherInstance = startAnInstance("oidc-login-itest-other");
+    portOfTheOtherInstance = portOf(otherInstance);
+
+  }
+
+  private static ConfigurableApplicationContext startAnInstance(
+      final String workerId) {
+
     final var providerUri = "http://localhost:"
         + provider.getAddress().getPort();
-    cockpit = new SpringApplicationBuilder(BusinessCockpitStandaloneApplication.class)
+    return new SpringApplicationBuilder(BusinessCockpitStandaloneApplication.class)
         .run(
             "--server.port=0",
             "--spring.main.banner-mode=off",
             "--spring.profiles.active=local",
-            "--workerId=oidc-login-itest",
+            "--workerId="
+                + workerId,
             "--spring.mongodb.uri="
                 + MONGODB.getReplicaSetUrl("business-cockpit"),
             "--dev-shell-simulator.users-uri=http://localhost:"
@@ -137,13 +158,22 @@ class ALoginAtAnOpenIdConnectProviderTest {
             "--spring.security.oauth2.client.provider.simulator.jwk-set-uri="
                 + providerUri
                 + "/oauth2/jwks");
-    port = ((WebServerApplicationContext) cockpit).getWebServer().getPort();
+
+  }
+
+  private static int portOf(
+      final ConfigurableApplicationContext instance) {
+
+    return ((WebServerApplicationContext) instance).getWebServer().getPort();
 
   }
 
   @AfterAll
   static void stopEverything() {
 
+    if (otherInstance != null) {
+      otherInstance.close();
+    }
     if (cockpit != null) {
       cockpit.close();
     }
@@ -225,6 +255,151 @@ class ALoginAtAnOpenIdConnectProviderTest {
         .noneMatch(cookie -> cookie.getName().equals("bc-id-token"));
     assertThat(get(cockpitUri("/gui/api/v1/workflow-module"), "application/json").statusCode())
         .isEqualTo(HttpStatus.UNAUTHORIZED.value());
+
+  }
+
+  /**
+   * The load balancer sends the callback of the provider to another instance than the one where
+   * the login started. That instance has never seen this browser, so whatever the login needs
+   * comes from the browser itself.
+   */
+  @ParameterizedTest(name = "the browser keeps the cookie of the HTTP session: {0}")
+  @ValueSource(booleans = {
+      true, false
+  })
+  void aLoginStartsAtOneInstanceAndEndsAtTheOther(
+      final boolean theBrowserKeepsTheSessionCookie) throws Exception {
+
+    final Runnable afterEachAnswer = theBrowserKeepsTheSessionCookie
+        ? () -> {
+        }
+        : () -> forget("JSESSIONID");
+
+    final var page = get(cockpitUri("/tasks?open=all"), "text/html");
+    afterEachAnswer.run();
+    final var toProvider = get(location(page), "text/html");
+    afterEachAnswer.run();
+    final var callback = location(get(location(toProvider), "text/html"));
+
+    final var loggedIn = get(atTheOtherInstance(callback), "text/html");
+    afterEachAnswer.run();
+
+    assertThat(loggedIn.statusCode()).isEqualTo(HttpStatus.FOUND.value());
+    assertThat(location(loggedIn))
+        .as("the page the person asked for")
+        .hasPath("/tasks")
+        .hasQuery("open=all");
+    assertThat(cookies.getCookieStore().getCookies())
+        .anyMatch(cookie -> cookie.getName().equals("bc"))
+        .as("the login in progress is over")
+        .noneMatch(cookie -> cookie.getName().equals("bc-login"));
+    // both instances know the person now
+    for (final var workflowModules : List.of(
+        cockpitUri("/gui/api/v1/workflow-module"),
+        atTheOtherInstance(cockpitUri("/gui/api/v1/workflow-module")))) {
+      assertThat(get(workflowModules, "application/json").statusCode())
+          .isEqualTo(HttpStatus.OK.value());
+    }
+
+  }
+
+  /**
+   * The callback comes back to the right instance, but the browser asked the other one for a page
+   * in between. The session cookie of that answer replaces the one of the instance where the login
+   * started.
+   */
+  @Test
+  void aPageOfTheOtherInstanceInBetweenDoesNotBreakTheLogin() throws Exception {
+
+    final var callback = startALogin();
+    get(atTheOtherInstance(cockpitUri("/cases")), "text/html");
+
+    final var loggedIn = get(callback, "text/html");
+
+    assertThat(location(loggedIn).getPath()).isEqualTo("/cases");
+    assertThat(cookies.getCookieStore().getCookies())
+        .anyMatch(cookie -> cookie.getName().equals("bc"));
+
+  }
+
+  @Test
+  void aCallbackWithAnotherStateIsRefusedAndTheLogSaysWhy(
+      final CapturedOutput output) throws Exception {
+
+    final var callback = startALogin().toString().replaceFirst("state=[^&]+", "state=another");
+
+    assertThatTheLoginIsRefused(get(URI.create(callback), "text/html"));
+    assertThat(output.getAllOfThisTest()).contains("belongs to another login");
+
+  }
+
+  @Test
+  void aCallbackWithAChangedCookieIsRefusedAndTheLogSaysWhy(
+      final CapturedOutput output) throws Exception {
+
+    final var callback = startALogin();
+    cookies
+        .getCookieStore()
+        .getCookies()
+        .stream()
+        .filter(cookie -> cookie.getName().equals("bc-login"))
+        .forEach(cookie -> cookie.setValue(cookie.getValue().replaceFirst("\\.[^.]+$", ".AAAAAAAAAAAAAAAAAAAAAA")));
+
+    assertThatTheLoginIsRefused(get(callback, "text/html"));
+    assertThat(output.getAllOfThisTest()).contains("cannot be decrypted");
+
+  }
+
+  @Test
+  void aCallbackWithoutTheCookieIsRefusedAndTheLogSaysWhy(
+      final CapturedOutput output) throws Exception {
+
+    final var callback = startALogin();
+    forget("bc-login");
+
+    assertThatTheLoginIsRefused(get(callback, "text/html"));
+    assertThat(output.getAllOfThisTest()).contains("carries no cookie 'bc-login'");
+
+  }
+
+  /** Walks a login up to the address the provider sends the browser back to. */
+  private URI startALogin() throws Exception {
+
+    final var page = get(cockpitUri("/tasks"), "text/html");
+    final var toProvider = get(location(page), "text/html");
+    return location(get(location(toProvider), "text/html"));
+
+  }
+
+  private void assertThatTheLoginIsRefused(
+      final HttpResponse<String> answer) {
+
+    assertThat(answer.statusCode()).isEqualTo(HttpStatus.FOUND.value());
+    assertThat(location(answer)).hasPath("/login").hasQuery("error");
+    assertThat(cookies.getCookieStore().getCookies())
+        .noneMatch(cookie -> cookie.getName().equals("bc"));
+
+  }
+
+  private void forget(
+      final String nameOfTheCookie) {
+
+    final var store = cookies.getCookieStore();
+    List
+        .copyOf(store.getCookies())
+        .stream()
+        .filter(cookie -> cookie.getName().equals(nameOfTheCookie))
+        .forEach(cookie -> store.remove(null, cookie));
+
+  }
+
+  private static URI atTheOtherInstance(
+      final URI uri) {
+
+    return URI.create(uri.toString().replace(":"
+        + port,
+        ":"
+            + portOfTheOtherInstance));
 
   }
 

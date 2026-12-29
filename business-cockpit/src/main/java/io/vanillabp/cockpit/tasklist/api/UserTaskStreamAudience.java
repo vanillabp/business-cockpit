@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -15,6 +16,7 @@ import io.vanillabp.cockpit.gui.api.v1.InitiatorOfAChange;
 import io.vanillabp.cockpit.gui.api.v1.UpdateEmitter;
 import io.vanillabp.cockpit.gui.api.v1.UpdateStreamAudience;
 import io.vanillabp.cockpit.gui.api.v1.UserTaskEvent;
+import io.vanillabp.cockpit.gui.api.v1.ViewsOfTheLists;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
 import io.vanillabp.cockpit.tasklist.UserTaskVisibility;
 import io.vanillabp.cockpit.tasklist.UserTaskVisibility.TaskFacts;
@@ -32,15 +34,20 @@ public class UserTaskStreamAudience implements UpdateStreamAudience {
 
   private final MongoTemplate mongoTemplate;
 
+  private final ViewsOfTheLists<UserTaskListView> viewsOfTheLists;
+
   /**
    * Creates the audience.
    *
    * @param mongoTemplate Used to read the changed tasks
+   * @param lists The lists of the application, each of which may show more than the default view
    */
   public UserTaskStreamAudience(
-      final MongoTemplate mongoTemplate) {
+      final MongoTemplate mongoTemplate,
+      final ObjectProvider<UserTaskListView> lists) {
 
     this.mongoTemplate = mongoTemplate;
+    this.viewsOfTheLists = new ViewsOfTheLists<>(lists);
 
   }
 
@@ -56,6 +63,14 @@ public class UserTaskStreamAudience implements UpdateStreamAudience {
       final UserDetails user) {
 
     return UserTaskVisibility.everythingTheUserMayWorkOn(user);
+
+  }
+
+  @Override
+  public Collection<Object> viewsOf(
+      final UserDetails user) {
+
+    return viewsOfTheLists.startingWith(widestViewOf(user), list -> list.viewOf(user));
 
   }
 

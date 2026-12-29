@@ -92,8 +92,9 @@ public final class BusinessCockpitOperations {
    * names, or looks the task up first where VanillaBP wrote nothing down about it.
    * <p>
    * Where the application configured several adapters and nothing VanillaBP wrote down names the
-   * adapter of the aggregate, such an entry carries no adapter either. Its dispatch elects it,
-   * because the election may ask a BPMS and wait for it.
+   * adapter of the aggregate, such an entry carries no adapter either. Its dispatch
+   * reads VanillaBP's rows again. If they still name none, the election is asked in the background,
+   * because it may ask a BPMS and wait for it, and the entry comes back for the answer.
    * <p>
    * Such an entry is a row of the same operation, so a younger report of the same key still takes
    * its place. That is what keeps a backlog of changes from becoming a flood of reports. See

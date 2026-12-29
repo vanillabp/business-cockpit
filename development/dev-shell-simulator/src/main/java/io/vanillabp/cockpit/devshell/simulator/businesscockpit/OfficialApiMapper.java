@@ -367,6 +367,7 @@ public abstract class OfficialApiMapper {
    * @param workflow The stored workflow
    * @return The workflow
    */
+  @Mapping(target = "rowHash", ignore = true)
   public abstract io.vanillabp.cockpit.gui.api.v1.Workflow toApi(
       io.vanillabp.cockpit.devshell.simulator.businesscockpit.model.Workflow workflow);
 
@@ -578,6 +579,7 @@ public abstract class OfficialApiMapper {
    * @param userTask The stored user task
    * @return The user task
    */
+  @Mapping(target = "rowHash", ignore = true)
   public abstract io.vanillabp.cockpit.gui.api.v1.UserTask toApi(
       io.vanillabp.cockpit.devshell.simulator.businesscockpit.model.UserTask userTask);
 

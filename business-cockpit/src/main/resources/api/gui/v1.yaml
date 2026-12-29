@@ -150,12 +150,19 @@ paths:
         again, through the usual endpoints. The stream only tells about entities the person may
         see, or about entities the browser of this tab still shows.
 
-        There are three names of events. Each event has a new UUID as its `id`.
+        There are five names of events. Each event has a new UUID as its `id`.
 
         - `UserTask`: the data is a JSON array of `UserTaskUpdate`.
         - `Workflow`: the data is a JSON array of `WorkflowUpdate`.
+        - `NoLongerVisible`: the data is a JSON array of `NoLongerVisibleUpdate`. Somebody can no
+          longer see a user task or a case. It names no id, because the person of this stream may
+          not see the entity. Compare `event.rowHash` with the `rowHash` of the rows the browser
+          shows. If one is equal, load its list again, because the row is probably gone. If none
+          is, there is nothing to do.
         - `ping`: the data is a `PingEvent`. The first ping comes about 300 milliseconds after the
           stream was opened, then one every 27 seconds. It keeps an idle connection open.
+        - `CLOSING`: the data is a `ClosingEvent`. It is the last event of a stream which the
+          cockpit ends on purpose, and its `reason` says what the browser does next.
 
         The JSON is indented, so the data of one event spans several `data:` lines. The cockpit
         collects changes and writes them out every half second at most, with at most 100
@@ -179,8 +186,13 @@ paths:
         may show lists the new stream does not know about. It sends it again when the stream had
         to forget ids the browser may still show.
 
-        The stream ends when the sign-in expires and when the cockpit shuts down. The browser's
-        `EventSource` then opens a new one.
+        The stream ends when the sign-in expires and when the cockpit shuts down. It also ends
+        when the person logs out, and when they open more streams than
+        `business-cockpit.gui-sse.max-streams-per-user` allows, 20 by default. The event `CLOSING` comes right before the end. A user interface which knows it connects again as
+        the `reason` says. If a stream ends without it, the connection was lost. Then wait before
+        connecting again, for example 1, 2, 4 and at most 15 seconds. On 401 stop and log in
+        again. An `EventSource` which does not know the event opens a new stream by itself after
+        a few seconds.
       x-event-types:
         UserTask:
           type: array
@@ -190,8 +202,14 @@ paths:
           type: array
           items:
             $ref: '#/components/schemas/WorkflowUpdate'
+        NoLongerVisible:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoLongerVisibleUpdate'
         ping:
           $ref: '#/components/schemas/PingEvent'
+        CLOSING:
+          $ref: '#/components/schemas/ClosingEvent'
       responses:
         200:
           description: The stream. It stays open, see the description of the operation.
@@ -200,7 +218,7 @@ paths:
               schema:
                 type: string
         401:
-          description: Nobody is signed in
+          description: Nobody is signed in, or the sign-in has expired
 components:
   schemas:
     AppInformation:
@@ -319,6 +337,72 @@ components:
           type: string
         name:
           type: string
+    NoLongerVisibleUpdate:
+      type: object
+      description: One element of the data of the event `NoLongerVisible`.
+      required:
+        - event
+        - source
+        - timestamp
+      properties:
+        event:
+          $ref: '#/components/schemas/NoLongerVisibleEvent'
+        source:
+          type: string
+          description: The name of the event, `NoLongerVisible`
+        timestamp:
+          type: integer
+          format: int64
+          description: When the cockpit noticed the change, in milliseconds since 1970-01-01 UTC
+    NoLongerVisibleEvent:
+      type: object
+      description: |
+        Somebody lost the sight of one user task or case. The browser gets it only for an entity
+        its person may not see.
+      required:
+        - name
+        - rowHash
+      properties:
+        name:
+          type: string
+          description: The kind of entity, `UserTask` or `Workflow`
+        rowHash:
+          type: string
+          description: |
+            The same value the entry of a list carries in `rowHash`. It is made for this person,
+            so it differs from the one another person gets for the same entity.
+    ClosingEvent:
+      type: object
+      description: The data of the event `CLOSING`, the last event of a stream the cockpit ends.
+      required:
+        - reason
+      properties:
+        reason:
+          $ref: '#/components/schemas/ClosingReason'
+    ClosingReason:
+      type: string
+      description: |
+        Why the cockpit ends the stream, and what the browser does next.
+
+        - `SIGN_IN_EXPIRED`: the token the stream was opened with has expired. Connect again at
+          once, with the cookie the browser has now.
+        - `SHUTDOWN`: this instance of the cockpit shuts down. Connect again at once. Another
+          instance may answer. If none does, go on as after a lost connection.
+        - `TOO_MANY_STREAMS`: the person opened a stream in another tab and has too many now, so
+          the oldest one ended. Do not connect again by yourself, or the tabs push each other out
+          all the time. Connect again when the person comes back to this tab. The event also has a
+          `retry` of one minute, for an `EventSource` which does not know the reason.
+        - `LOGOUT`: the person logged out, in this browser or in another one. Wait a second, so
+          the browser can drop the login cookie, and connect again once. On 401 the login of this
+          browser is over. Otherwise somebody logged out in another browser, and this login goes
+          on.
+
+        A later version may add a reason. Treat one you do not know like a lost connection.
+      enum:
+        - SIGN_IN_EXPIRED
+        - SHUTDOWN
+        - TOO_MANY_STREAMS
+        - LOGOUT
     InitiatorKind:
       type: string
       description: |

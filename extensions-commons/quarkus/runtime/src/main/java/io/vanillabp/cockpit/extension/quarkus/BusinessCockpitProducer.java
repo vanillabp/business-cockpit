@@ -6,6 +6,7 @@ import java.util.stream.Stream;
 
 import org.eclipse.microprofile.config.Config;
 
+import io.quarkus.arc.Arc;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.arc.InstanceHandle;
 import io.quarkus.arc.Unremovable;
@@ -197,7 +198,27 @@ public class BusinessCockpitProducer {
     return new BusinessCockpitExtension(
         configuration, transport, theBridges(
             bridges, bridgeLists), workflowModuleDetailsProviders.stream().toList(), handlers, BusinessCockpitAssembly
-                .templatingOf(configuration), theOutbox(outboxResolver), transactionRunners, election::get);
+                .templatingOf(configuration), theOutbox(
+                    outboxResolver), transactionRunners, election::get, BusinessCockpitProducer::inARequestContext);
+
+  }
+
+  /**
+   * Runs the work with an active request context. A thread of the extension has none, and an adapter
+   * or a store asked there may need one. VanillaBP does the same around its own work.
+   */
+  private static Runnable inARequestContext(
+      final Runnable work) {
+
+    return () -> {
+      final var requestContext = Arc.container().requestContext();
+      requestContext.activate();
+      try {
+        work.run();
+      } finally {
+        requestContext.terminate();
+      }
+    };
 
   }
 

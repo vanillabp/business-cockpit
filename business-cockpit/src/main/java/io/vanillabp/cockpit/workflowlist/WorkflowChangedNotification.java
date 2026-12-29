@@ -10,6 +10,7 @@ import org.springframework.data.mongodb.core.messaging.Message;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 
 import io.vanillabp.cockpit.mongo.changestreams.LatestChange;
+import io.vanillabp.cockpit.mongo.changestreams.LostSight;
 import io.vanillabp.cockpit.mongo.changestreams.OperationType;
 import io.vanillabp.cockpit.util.events.NotificationEvent;
 import io.vanillabp.cockpit.workflowlist.model.Workflow;
@@ -33,6 +34,9 @@ public class WorkflowChangedNotification extends NotificationEvent {
    * not say it. See {@link LatestChange#initiatorCarriedBy}.
    */
   private String initiatorOfThisChange;
+
+  /** Whether somebody lost the sight of the entity by this change, see {@link LostSight}. */
+  private boolean somebodyLostSight;
 
   /**
    * Creates the notification.
@@ -84,11 +88,13 @@ public class WorkflowChangedNotification extends NotificationEvent {
   public static WorkflowChangedNotification build(
       final Message<ChangeStreamDocument<Document>, Workflow> message) {
 
-    return new WorkflowChangedNotification(
+    final var notification = new WorkflowChangedNotification(
         Type.valueOf(operationOf(message).name()), message.getRaw().getDocumentKey().get(
             message.getRaw().getDocumentKey().getFirstKey()).asString().getValue(), null, LatestChange
                 .initiatorCarriedBy(message.getRaw(), FIELD_OF_THE_STORED_INITIATOR)
                 .orElse(null));
+    notification.somebodyLostSight = LostSight.isMarkedIn(message.getRaw());
+    return notification;
 
   }
 
@@ -142,6 +148,15 @@ public class WorkflowChangedNotification extends NotificationEvent {
    */
   public Optional<String> getInitiatorOfThisChange() {
     return Optional.ofNullable(initiatorOfThisChange);
+  }
+
+  /**
+   * Whether somebody could see the entity before this change and cannot see it any more.
+   *
+   * @return {@code true} if the change says so
+   */
+  public boolean hasSomebodyLostSight() {
+    return somebodyLostSight;
   }
 
 }

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -14,6 +15,7 @@ import io.vanillabp.cockpit.gui.api.v1.GuiEvent;
 import io.vanillabp.cockpit.gui.api.v1.InitiatorOfAChange;
 import io.vanillabp.cockpit.gui.api.v1.UpdateEmitter;
 import io.vanillabp.cockpit.gui.api.v1.UpdateStreamAudience;
+import io.vanillabp.cockpit.gui.api.v1.ViewsOfTheLists;
 import io.vanillabp.cockpit.gui.api.v1.WorkflowEvent;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
 import io.vanillabp.cockpit.workflowlist.WorkflowVisibility;
@@ -32,15 +34,20 @@ public class WorkflowStreamAudience implements UpdateStreamAudience {
 
   private final MongoTemplate mongoTemplate;
 
+  private final ViewsOfTheLists<WorkflowListView> viewsOfTheLists;
+
   /**
    * Creates the audience.
    *
    * @param mongoTemplate Used to read the changed workflows
+   * @param lists The lists of the application, each of which may show more than the default view
    */
   public WorkflowStreamAudience(
-      final MongoTemplate mongoTemplate) {
+      final MongoTemplate mongoTemplate,
+      final ObjectProvider<WorkflowListView> lists) {
 
     this.mongoTemplate = mongoTemplate;
+    this.viewsOfTheLists = new ViewsOfTheLists<>(lists);
 
   }
 
@@ -56,6 +63,14 @@ public class WorkflowStreamAudience implements UpdateStreamAudience {
       final UserDetails user) {
 
     return WorkflowVisibility.workflowsAddressedTo(user);
+
+  }
+
+  @Override
+  public Collection<Object> viewsOf(
+      final UserDetails user) {
+
+    return viewsOfTheLists.startingWith(widestViewOf(user), list -> list.viewOf(user));
 
   }
 

@@ -47,6 +47,7 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.testcontainers.mongodb.MongoDBContainer;
 
 import io.vanillabp.cockpit.config.properties.ApplicationProperties;
+import io.vanillabp.cockpit.gui.api.v1.CloseUpdateStreamsAtLogout;
 import io.vanillabp.cockpit.support.security.jwt.JwtAuthenticationToken;
 import io.vanillabp.cockpit.support.security.jwt.JwtLogoutSuccessHandler;
 import io.vanillabp.cockpit.support.security.jwt.JwtMapper;
@@ -111,6 +112,7 @@ class ALoginWithAFormTest {
         final ApplicationProperties properties,
         final JwtSecurityContextRepository jwtSecurityContextRepository,
         final JwtMapper<? extends JwtAuthenticationToken> jwtMapper,
+        final CloseUpdateStreamsAtLogout closeUpdateStreamsAtLogout,
         final UserDirectoryService users) throws Exception {
 
       final var persons = new InMemoryUserDetailsManager(users
@@ -160,6 +162,7 @@ class ALoginWithAFormTest {
               }))
           .logout(logout -> logout
               .logoutUrl("/logout")
+              .addLogoutHandler(closeUpdateStreamsAtLogout)
               .logoutSuccessHandler(logoutSuccess))
           .addFilterAfter(new PassiveJwtSecurityFilter(properties.getJwt(), jwtMapper),
               UsernamePasswordAuthenticationFilter.class)

@@ -79,6 +79,8 @@ public abstract class GuiApiMapper {
    * @param userId Who is asking, which decides whether the task counts as read
    * @return The task as the GUI API answers it
    */
+  // the controller sets it, because it depends on the user
+  @Mapping(target = "rowHash", ignore = true)
   @Mapping(target = "uiUri", source = "userTask.uiUriPath")
   @Mapping(target = "dueDate", expression = "java(mapDateTimeMaxToNull(userTask))")
   @Mapping(target = "workflowModuleUri", expression = "java(proxiedWorkflowModuleUri(userTask))")

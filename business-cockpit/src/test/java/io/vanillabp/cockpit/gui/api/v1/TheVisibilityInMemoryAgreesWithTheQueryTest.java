@@ -37,10 +37,12 @@ import io.vanillabp.cockpit.gui.api.v1.UpdateStreamFixtures.Person;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.UserTaskVisibility;
 import io.vanillabp.cockpit.tasklist.UserTaskVisibility.TaskFacts;
+import io.vanillabp.cockpit.tasklist.api.UserTaskListView;
 import io.vanillabp.cockpit.tasklist.api.UserTaskStreamAudience;
 import io.vanillabp.cockpit.workflowlist.WorkflowVisibility;
 import io.vanillabp.cockpit.workflowlist.WorkflowVisibility.WorkflowFacts;
 import io.vanillabp.cockpit.workflowlist.WorkflowlistService;
+import io.vanillabp.cockpit.workflowlist.api.WorkflowListView;
 import io.vanillabp.cockpit.workflowlist.api.WorkflowStreamAudience;
 import io.vanillabp.integration.test.utils.ContainerImages;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
@@ -102,7 +104,7 @@ class TheVisibilityInMemoryAgreesWithTheQueryTest {
   void userTaskViewsAgree() {
 
     final var service = new UserTaskService();
-    final var audience = new UserTaskStreamAudience(mongoTemplate);
+    final var audience = new UserTaskStreamAudience(mongoTemplate, UpdateStreamFixtures.noList(UserTaskListView.class));
     final var ids = idsIn(userTasks());
     final var tasks = audience.factsOf(ids);
     assertThat(tasks).hasSize(ids.size());
@@ -126,7 +128,7 @@ class TheVisibilityInMemoryAgreesWithTheQueryTest {
   void workflowViewsAgree() {
 
     final var service = new WorkflowlistService();
-    final var audience = new WorkflowStreamAudience(mongoTemplate);
+    final var audience = new WorkflowStreamAudience(mongoTemplate, UpdateStreamFixtures.noList(WorkflowListView.class));
     final var ids = idsIn(workflows());
     final var workflows = audience.factsOf(ids);
     assertThat(workflows).hasSize(ids.size());

@@ -47,9 +47,11 @@ public class GuiNotificationService {
         .ifPresent(initiator -> event
             .initiator(initiator.id())
             .initiatorKind(initiator.kind()));
+    final var guiEvent = new GuiEvent(notification.getSource().toString(), notification.getWorkflowId(), event);
     applicationEventPublisher.publishEvent(
-        new GuiEvent(
-            notification.getSource().toString(), notification.getWorkflowId(), event));
+        notification.hasSomebodyLostSight()
+            ? guiEvent.withSomebodyLosingSight()
+            : guiEvent);
 
   }
 

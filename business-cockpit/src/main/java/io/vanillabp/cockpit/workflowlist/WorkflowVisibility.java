@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
 import io.vanillabp.cockpit.users.model.Group;
 import io.vanillabp.cockpit.users.model.Person;
+import io.vanillabp.cockpit.workflowlist.model.Workflow;
 
 /**
  * Which workflows one view of the cockpit lets a user reach. The list of that view is built from
@@ -128,6 +129,51 @@ public record WorkflowVisibility(
                               Boolean dangling,
                               String workflowModuleId,
                               String initiatorOfLatestChange) {
+
+    /**
+     * The facts of a workflow as it is now. The lists are copied, so a later change of the workflow
+     * does not change them.
+     *
+     * @param workflow The workflow
+     * @return The facts
+     */
+    public static WorkflowFacts of(
+        final Workflow workflow) {
+
+      return new WorkflowFacts(
+          workflow.getId(), copyOf(workflow.getAccessibleToUsers()), copyOf(
+              workflow.getAccessibleToGroups()), workflow.isDangling(), workflow.getWorkflowModuleId(), workflow
+                  .getInitiatorOfLatestChange());
+
+    }
+
+    private static <T> List<T> copyOf(
+        final List<T> entries) {
+
+      return entries == null ? null : new java.util.ArrayList<>(entries);
+
+    }
+
+    /**
+     * Whether somebody could see the workflow as it is described here and cannot see it after a
+     * change. Who belongs to a group is not known here, so a group which lost its access counts as
+     * a loss, although each of its members may have another reason left.
+     *
+     * @param after The workflow after the change
+     * @return {@code true} if somebody lost the sight of the workflow
+     */
+    public boolean somebodyLosesSightBy(
+        final WorkflowFacts after) {
+
+      if (Boolean.TRUE.equals(after.dangling)) {
+        return false;
+      }
+      return Boolean.TRUE.equals(dangling) || idsOf(accessibleToUsers, Person::getId)
+          .anyMatch(user -> idsOf(after.accessibleToUsers, Person::getId).noneMatch(user::equals)) || idsOf(
+              accessibleToGroups, Group::getId)
+              .anyMatch(group -> idsOf(after.accessibleToGroups, Group::getId).noneMatch(group::equals));
+
+    }
 
     /**
      * The names of the fields, which are the fields the update streams read.

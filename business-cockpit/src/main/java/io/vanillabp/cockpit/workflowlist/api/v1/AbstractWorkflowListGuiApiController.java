@@ -29,12 +29,14 @@ import io.vanillabp.cockpit.gui.api.v1.WorkflowsUpdateRequest;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
+import io.vanillabp.cockpit.tasklist.api.UserTaskStreamAudience;
 import io.vanillabp.cockpit.util.CountKeys;
 import io.vanillabp.cockpit.util.ListPaging;
 import io.vanillabp.cockpit.util.SearchQuery;
 import io.vanillabp.cockpit.workflowlist.WorkflowAlreadyEndedException;
 import io.vanillabp.cockpit.workflowlist.WorkflowVisibility;
 import io.vanillabp.cockpit.workflowlist.WorkflowlistService;
+import io.vanillabp.cockpit.workflowlist.api.WorkflowListView;
 import io.vanillabp.cockpit.workflowlist.api.WorkflowStreamAudience;
 import io.vanillabp.cockpit.workflowlist.model.Workflow;
 
@@ -64,7 +66,7 @@ import io.vanillabp.cockpit.workflowlist.model.Workflow;
  * }
  * </pre>
  */
-public abstract class AbstractWorkflowListGuiApiController implements OfficialWorkflowlistApi {
+public abstract class AbstractWorkflowListGuiApiController implements OfficialWorkflowlistApi, WorkflowListView {
 
   /** Tells who is logged in. */
   @Autowired
@@ -102,11 +104,48 @@ public abstract class AbstractWorkflowListGuiApiController implements OfficialWo
    * decide. It is asked once per request and used for the list as well as for everything naming a
    * single workflow.
    *
+   * <p>It is also asked when the user opens an update stream, so the stream knows what this list may
+   * show. That request is not one of this list. So answer from the user alone. If the answer
+   * depends on the request, it has to cope with a request which carries none of the values it
+   * looks for.
+   *
    * @param currentUser The user who makes the request
    * @return The workflows the user may reach in this view
    */
   protected abstract WorkflowVisibility workflowsVisibleTo(
       final UserDetails currentUser);
+
+  @Override
+  public WorkflowVisibility viewOf(
+      final UserDetails user) {
+
+    return workflowsVisibleTo(user);
+
+  }
+
+  /**
+   * Gives a workflow the value its browser recognizes the row by when the workflow is taken away.
+   */
+  private io.vanillabp.cockpit.gui.api.v1.Workflow withItsRowHash(
+      final io.vanillabp.cockpit.gui.api.v1.Workflow workflow,
+      final UserDetails currentUser) {
+
+    return workflow.rowHash(
+        updateStreams.rowHashOf(WorkflowStreamAudience.KIND_OF_ENTITY, currentUser, workflow.getId()));
+
+  }
+
+  private Workflows withTheirRowHashes(
+      final Workflows workflows,
+      final UserDetails currentUser) {
+
+    // an application may bring a mapper of its own, which answers without entries
+    if ((workflows != null) && (workflows.getWorkflows() != null)) {
+      workflows.getWorkflows().forEach(workflow -> withItsRowHash(workflow, currentUser));
+    }
+    return workflows;
+
+  }
 
   /**
    * One page of the list. A subclass may override it to read the workflows in another way.
@@ -183,7 +222,8 @@ public abstract class AbstractWorkflowListGuiApiController implements OfficialWo
 
     tellTheUpdateStreamsWhatIsShown(currentUser, visibility, workflows);
 
-    return ResponseEntity.ok(mapper.toApi(workflows, timestamp, requestId));
+    return ResponseEntity.ok(
+        withTheirRowHashes(mapper.toApi(workflows, timestamp, requestId), currentUser));
 
   }
 
@@ -317,7 +357,8 @@ public abstract class AbstractWorkflowListGuiApiController implements OfficialWo
 
     tellTheUpdateStreamsWhatIsShown(currentUser, visibility, workflows);
 
-    return ResponseEntity.ok(mapper.toApi(workflows, timestamp, requestId));
+    return ResponseEntity.ok(
+        withTheirRowHashes(mapper.toApi(workflows, timestamp, requestId), currentUser));
 
   }
 
@@ -354,7 +395,7 @@ public abstract class AbstractWorkflowListGuiApiController implements OfficialWo
 
     return workflow == null
         ? ResponseEntity.notFound().build()
-        : ResponseEntity.ok(mapper.toApi(workflow));
+        : ResponseEntity.ok(withItsRowHash(mapper.toApi(workflow), currentUser));
 
   }
 
@@ -376,7 +417,7 @@ public abstract class AbstractWorkflowListGuiApiController implements OfficialWo
 
     return workflow == null
         ? ResponseEntity.notFound().build()
-        : ResponseEntity.ok(mapper.toApi(workflow));
+        : ResponseEntity.ok(withItsRowHash(mapper.toApi(workflow), currentUser));
 
   }
 
@@ -467,6 +508,8 @@ public abstract class AbstractWorkflowListGuiApiController implements OfficialWo
         ListPaging.sortAscending(userTasksRequest.getSortAscending()))
         .stream()
         .map(userTask -> userTaskMapper.toApi(userTask, currentUser.getId()))
+        .map(userTask -> userTask.rowHash(
+            updateStreams.rowHashOf(UserTaskStreamAudience.KIND_OF_ENTITY, currentUser, userTask.getId())))
         .toList();
 
     return ResponseEntity.ok(userTasks);

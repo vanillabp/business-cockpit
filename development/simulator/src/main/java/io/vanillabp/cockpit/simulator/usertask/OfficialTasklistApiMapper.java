@@ -33,6 +33,7 @@ public abstract class OfficialTasklistApiMapper {
   @Mapping(target = "suspendedAt", ignore = true)
   @Mapping(target = "suspendedBy", ignore = true)
   @Mapping(target = "note", ignore = true)
+  @Mapping(target = "rowHash", ignore = true)
   @Mapping(target = "version", constant = "1")
   @Mapping(target = "uiUri", expression = "java(proxiedUiUri(event))")
   @Mapping(target = "workflowModuleUri", expression = "java(proxiedWorkflowModuleUri(event))")

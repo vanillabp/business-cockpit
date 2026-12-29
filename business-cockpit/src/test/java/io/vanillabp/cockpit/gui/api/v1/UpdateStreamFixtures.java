@@ -1,11 +1,14 @@
 package io.vanillabp.cockpit.gui.api.v1;
 
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 import org.bson.Document;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 import org.springframework.data.mongodb.core.convert.DefaultDbRefResolver;
@@ -22,8 +25,10 @@ import io.vanillabp.cockpit.mongo.converters.BigDecimalWriteConverter;
 import io.vanillabp.cockpit.mongo.converters.OffsetDateTimeReadConverter;
 import io.vanillabp.cockpit.mongo.converters.OffsetDateTimeWriteConverter;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
+import io.vanillabp.cockpit.tasklist.api.UserTaskListView;
 import io.vanillabp.cockpit.tasklist.api.UserTaskStreamAudience;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
+import io.vanillabp.cockpit.workflowlist.api.WorkflowListView;
 import io.vanillabp.cockpit.workflowlist.api.WorkflowStreamAudience;
 import io.vanillabp.cockpit.workflowlist.model.Workflow;
 
@@ -73,13 +78,22 @@ final class UpdateStreamFixtures {
 
     final var properties = new ApplicationProperties();
     // every call of consumeEvents delivers, so a test needs no clock
+    properties.getJwt().setHmacSHA256Base64(Base64.getEncoder().encodeToString(new byte[32]));
     properties.getGuiSse().setUpdateInterval(Duration.ofMillis(-1));
     properties.getGuiSse().setMaxItemsPerUpdate(Integer.MAX_VALUE);
     properties.getGuiSse().setMaxKnownIdsPerStream(maxKnownIdsPerStream);
     return new UpdateStreams(
         properties, taskScheduler, List.of(
-            new UserTaskStreamAudience(mongoTemplate),
-            new WorkflowStreamAudience(mongoTemplate)));
+            new UserTaskStreamAudience(mongoTemplate, noList(UserTaskListView.class)),
+            new WorkflowStreamAudience(mongoTemplate, noList(WorkflowListView.class))));
+
+  }
+
+  /** An application without a list of its own, so a stream starts with the default view only. */
+  static <L> ObjectProvider<L> noList(
+      final Class<L> kindOfList) {
+
+    return new StaticListableBeanFactory().getBeanProvider(kindOfList);
 
   }
 

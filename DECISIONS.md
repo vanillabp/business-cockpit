@@ -1832,9 +1832,10 @@ an application configured, or, for user tasks, the adapter which delivered the o
 of these names it, the entry is written without an adapter, and nothing is asked in the
 application's transaction. The entry of a case then carries no workflow and no version, because the
 note which could name them belongs to no known adapter. An entry of user tasks names the task the
-application named, or no task if it named none. The dispatch asks the election first, outside the
-application's transaction, where the election may ask a BPMS and wait for it. With the adapter the
-election names, the dispatch goes on as above. That also holds for a half which builds its reports
+application named, or no task if it named none. The dispatch reads what VanillaBP wrote down once
+more. If that names no adapter, the election is asked in the background, in no transaction, and the
+entry comes back for the answer. With the adapter either of them names, the dispatch goes on as
+above. That also holds for a half which builds its reports
 right away, like Camunda 7: on this way its details provider runs in a transaction of the dispatch.
 The platform keeps an entry without an adapter as it is. `PhaseTwoCall#adapterId` may be `null`, the
 outbox stores write `null`, and the dispatch of an extension's own operation hands the call to the
@@ -2014,9 +2015,10 @@ There is one stream per browser tab. Each subscription gets its own `SseEmitter`
 A stream gets a change in two cases:
 
 - One of its views lets the change through. The views are the widest view of its person
-  (`everythingTheUserMayWorkOn`, `workflowsAddressedTo`), and every view a list of that person was
-  answered with. The second part matters for a list which shows more than the widest view, for
-  example a support team's list of every workflow.
+  (`everythingTheUserMayWorkOn`, `workflowsAddressedTo`), what each list of the application may show
+  that person when the stream opens, and every view a list of that person was answered with. The
+  second part matters for a list which shows more than the widest view, for example a support team's
+  list of every workflow.
 - Its browser shows the entity. This is how a browser learns that it has to drop something its
   person may no longer see. The id is already in the browser, so the wake-up call reveals nothing
   new.
@@ -2066,7 +2068,8 @@ the old stream.
 A stream ends when the sign-in it was opened with expires. The browser connects again and gets a
 stream with the rights of its new sign-in. That is how a change of rights reaches the stream, for
 example a new substitute, without a separate mechanism for substitutes. A sign-in without an end
-keeps its stream for as long as the tab is open.
+keeps its stream until the tab is closed, the user logs out, or the user opens more streams than
+`max-streams-per-user`.
 
 ### 49. 'npm update' lifts our own packages only - superseded by decision 62
 
@@ -4723,8 +4726,8 @@ changed the task.
 
 Now the read state is one atomic update of `readBy`, which also raises `version`. It leaves
 `initiator`, `updatedAt` and `updatedBy` as they are. The change stream tells which fields an
-update changed, and an update of nothing but `readBy` and `version` produces no event at all
-(`UserTaskChangedNotification.changesOnlyWhoReadTheTask`). No list of anybody else changes through
+update changed, and an update of nothing but `readBy`, `version` and the cleared mark `lostSight`
+produces no event at all (`UserTaskChangedNotification.changesOnlyWhoReadTheTask`). No list of anybody else changes through
 it, so no list has to load again. The reader's own page already has the answer of its request.
 
 This changes one line of decision 77, that a change of the GUI API is never lost to a report:

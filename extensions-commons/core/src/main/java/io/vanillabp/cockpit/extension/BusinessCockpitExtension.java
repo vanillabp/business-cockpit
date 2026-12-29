@@ -4,6 +4,7 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Collection;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +47,7 @@ import io.vanillabp.cockpit.extension.templating.EventTitles;
 import io.vanillabp.cockpit.extension.templating.Templating;
 import io.vanillabp.cockpit.extension.transport.BusinessCockpitTransport;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
+import io.vanillabp.integration.extension.spi.election.WorkflowLocation;
 import io.vanillabp.integration.extension.spi.handler.ExtensionHandlers;
 import io.vanillabp.integration.extension.spi.handler.HandlerCall;
 import io.vanillabp.integration.extension.spi.resolver.TransactionRunnerResolver;
@@ -116,6 +119,9 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    */
   private final Supplier<WorkflowElection> election;
 
+  /** Asks the election where it may wait for a BPMS, outside of every dispatch. */
+  private final ElectionInTheBackground electionInTheBackground;
+
   private final String source;
 
   private final Set<String> startedWorkflowModules = ConcurrentHashMap.newKeySet();
@@ -167,6 +173,40 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final TransactionRunnerResolver transactionRunners,
       final Supplier<WorkflowElection> election) {
 
+    this(configuration, transport, bridges, workflowModuleDetailsProviders, handlers, templating, outbox, transactionRunners, election, UnaryOperator
+        .identity());
+
+  }
+
+  /**
+   * Creates the extension on a platform which needs something around work on a thread of its own,
+   * the request context on Quarkus for example.
+   *
+   * @param configuration What the application configured, already validated
+   * @param transport Where the events go
+   * @param bridges The BPMS halves, one per configured adapter id
+   * @param workflowModuleDetailsProviders What the application says about its modules
+   * @param handlers VanillaBP's invocation of the application's details providers
+   * @param templating The renderer of the titles, {@link Templating#none()} without templates
+   * @param outbox Which store an entry is written to
+   * @param transactionRunners Which transaction an entry of a workflow aggregate is written in
+   * @param election VanillaBP's election, which names the adapter of an entry written without one
+   * @param asThePlatformRunsIt Puts around a piece of work what the platform needs on a thread
+   *        which belongs to nobody. It must open no transaction, because the work may wait
+   */
+  public BusinessCockpitExtension(
+      final BusinessCockpitConfiguration configuration,
+      final BusinessCockpitTransport transport,
+      final Collection<BusinessCockpitBpmsBridge> bridges,
+      final Collection<WorkflowModuleDetailsProvider> workflowModuleDetailsProviders,
+      final ExtensionHandlers handlers,
+      final Templating templating,
+      final BusinessCockpitOutbox outbox,
+      final TransactionRunnerResolver transactionRunners,
+      final Supplier<WorkflowElection> election,
+      final UnaryOperator<Runnable> asThePlatformRunsIt) {
+
+    this.electionInTheBackground = new ElectionInTheBackground(election, asThePlatformRunsIt);
     this.configuration = configuration;
     this.transport = transport;
     this.handlers = handlers;
@@ -339,10 +379,12 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
   }
 
   /**
-   * Releases what the transport holds. Called when the application shuts down.
+   * Releases what the transport holds and ends the threads of the election. Called when the
+   * application shuts down.
    */
   public void stop() {
 
+    electionInTheBackground.stop();
     transport.close();
 
   }
@@ -577,7 +619,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * for why this is the exception and not the rule.
    *
    * @param adapterId The adapter holding the workflows of the aggregate, or <code>null</code> where
-   *          nothing VanillaBP wrote down names it. The dispatch elects it then, because the
+   *          nothing VanillaBP wrote down names it. The dispatch finds it then, because the
    *          election may ask a BPMS and wait for it, and a report never waits in the
    *          application's transaction
    * @param workflowModuleId The workflow module
@@ -1426,20 +1468,28 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
 
   /**
    * The entry with the adapter of its aggregate. An entry written without one is the change of an
-   * application with several adapters, where nothing VanillaBP wrote down named the adapter. The
-   * election is asked now, outside the application's transaction, where it may ask a BPMS and wait
-   * for it. A report never waits in the application's transaction, a read may.
+   * application with several adapters, where nothing VanillaBP wrote down named the adapter.
+   * <p>
+   * This runs in the transaction of the dispatch, so nothing here waits. VanillaBP's rows are read
+   * first, because the row of the start may have come in the meantime. A workflow which started
+   * before VanillaBP wrote such rows, or whose row is past its retention, never gets one. Only the
+   * election finds it, and the election may ask a BPMS and wait for it. So it is asked on a thread of
+   * its own ({@link ElectionInTheBackground}), and the entry goes back to the outbox until the answer
+   * is there.
    * <p>
    * The election answers "no adapter" by throwing. Some BPMS write what the engine did into a
    * separate store, a little later. There a workflow started a moment ago looks exactly like
    * this. So the entry gets the same window as every other change: it goes back to the outbox,
-   * and it is blocked after ten minutes.
+   * and it is blocked after ten minutes. It is only blocked for an answer the election gave after
+   * the window had ended. An entry which is dispatched for the first time after that, because the
+   * application was down, still gets its question asked.
    *
    * @param call The entry as the outbox read it
    * @param timestamp When the change happened
    * @param previouslyAttempted Whether the outbox dispatched the entry before
    * @return The entry, naming its adapter
-   * @throws PhaseTwoRetryLater While the election names no adapter and the window is open
+   * @throws PhaseTwoRetryLater While the election has not answered, or names no adapter and the
+   *           window is open
    * @throws PhaseTwoPermanentFailure Once the election named no adapter for the whole window
    */
   private PhaseTwoCall withItsAdapter(
@@ -1450,23 +1500,93 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     if (call.adapterId() != null) {
       return call;
     }
-    final String adapterId;
+    final var question = new ElectionInTheBackground.Question(
+        call.workflowModuleId(), call.bpmnProcessId(), call.workflowAggregateId());
+    final Optional<String> recorded;
     try {
-      adapterId = election
+      recorded = election
           .get()
-          .adapterIdOfWorkflow(call.workflowModuleId(), call.bpmnProcessId(), call.workflowAggregateId());
+          .recordedLocationOfWorkflow(call.workflowModuleId(), call.bpmnProcessId(), call.workflowAggregateId())
+          .map(WorkflowLocation::adapterId);
     } catch (final IllegalStateException e) {
-      logger
-          .debug(
-              "The election names no adapter for aggregate '{}' of '{}/{}' yet",
-              call.workflowAggregateId(), call.workflowModuleId(), call.bpmnProcessId(), e);
-      tryTheChangeAgainLater(call, timestamp, previouslyAttempted, WaitingFor.adapter(call, e));
-      throw e;
+      // no workflow service serves the process any more, and the election would say the same
+      return noAdapterYet(call, timestamp, previouslyAttempted, e);
     }
+    if (recorded.isPresent()) {
+      electionInTheBackground.forget(question);
+      return namingItsAdapter(call, recorded.get());
+    }
+
+    final var answer = electionInTheBackground
+        .answerTo(question)
+        .orElseThrow(() -> comeBackForTheAnswer(call, question));
+    if (answer.adapterId() != null) {
+      return namingItsAdapter(call, answer.adapterId());
+    }
+    if (answer.failure() instanceof final IllegalStateException noAdapter) {
+      final var endOfTheWindow = timestamp.toInstant().plus(CHANGE_RESOLUTION_WINDOW);
+      final var theWindowIsOver = !Instant.now().isBefore(endOfTheWindow);
+      if (theWindowIsOver && !answer.askedAt().isBefore(endOfTheWindow)) {
+        electionInTheBackground.forget(question);
+      } else {
+        electionInTheBackground.askAgain(question);
+        if (theWindowIsOver) {
+          throw comeBackForTheAnswer(call, question);
+        }
+      }
+      return noAdapterYet(call, timestamp, previouslyAttempted, noAdapter);
+    }
+    // any other failure is the outbox's to count, as if the election had been asked right here
+    electionInTheBackground.forget(question);
+    if (answer.failure() instanceof final Error error) {
+      throw error;
+    }
+    throw (RuntimeException) answer.failure();
+
+  }
+
+  private static PhaseTwoCall namingItsAdapter(
+      final PhaseTwoCall call,
+      final String adapterId) {
+
     return new PhaseTwoCall(
         call.operation(), call.workflowModuleId(), call.bpmnProcessId(), call
             .workflowAggregateId(), adapterId, call.args(), call.idempotencyKey(), call.payload(), call
                 .replacesWhatIsStillWaiting());
+
+  }
+
+  /** Never returns: the entry goes back to the outbox, or is blocked once its window is over. */
+  private static PhaseTwoCall noAdapterYet(
+      final PhaseTwoCall call,
+      final OffsetDateTime timestamp,
+      final boolean previouslyAttempted,
+      final IllegalStateException answer) {
+
+    logger
+        .debug(
+            "The election names no adapter for aggregate '{}' of '{}/{}' yet",
+            call.workflowAggregateId(), call.workflowModuleId(), call.bpmnProcessId(), answer);
+    tryTheChangeAgainLater(call, timestamp, previouslyAttempted, WaitingFor.adapter(call, answer));
+    throw answer;
+
+  }
+
+  /**
+   * The election has not answered yet, and that says nothing about the workflow. So neither the
+   * window of a change nor the limit of the outbox, <code>vanillabp.outbox.wait-for-visibility-at-most</code>,
+   * may end this wait. Both could be over already where the application was down for hours. The
+   * deadline of its own replaces the limit of the outbox.
+   */
+  private PhaseTwoRetryLater comeBackForTheAnswer(
+      final PhaseTwoCall call,
+      final ElectionInTheBackground.Question question) {
+
+    return new PhaseTwoRetryLater(
+        "VanillaBP wrote down no adapter for the change of aggregate '%s' of '%s/%s', so the election is asked in the background and has not answered yet"
+            .formatted(call.workflowAggregateId(), call.workflowModuleId(), call
+                .bpmnProcessId()), electionInTheBackground
+                    .pauseBeforeTheNextLook(question), Instant.now().plus(CHANGE_RESOLUTION_WINDOW));
 
   }
 
