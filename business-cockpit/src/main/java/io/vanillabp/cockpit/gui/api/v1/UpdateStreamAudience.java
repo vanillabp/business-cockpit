@@ -1,6 +1,7 @@
 package io.vanillabp.cockpit.gui.api.v1;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -27,14 +28,27 @@ public interface UpdateStreamAudience {
   String kindOfEntity();
 
   /**
-   * The view a stream starts with, before any list of its person has answered. The views the
-   * lists of the person answer with are added to it.
+   * The view every person has on entities of this kind, whatever lists the application has.
    *
    * @param user The person the stream is opened for
    * @return The widest view this person has on entities of this kind
    */
   Object widestViewOf(
       UserDetails user);
+
+  /**
+   * The views a stream starts with, before any list of its person has answered: the default view
+   * and what the lists of the application may show. The views the lists answer with are added.
+   *
+   * @param user The person the stream is opened for
+   * @return The views, at least {@link #widestViewOf(UserDetails)}
+   */
+  default Collection<Object> viewsOf(
+      final UserDetails user) {
+
+    return List.of(widestViewOf(user));
+
+  }
 
   /**
    * Of the ids changed since the last tick, the ones each stream may see through one of its

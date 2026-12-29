@@ -11,6 +11,7 @@ import org.springframework.data.mongodb.core.messaging.Message;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 
 import io.vanillabp.cockpit.mongo.changestreams.LatestChange;
+import io.vanillabp.cockpit.mongo.changestreams.LostSight;
 import io.vanillabp.cockpit.mongo.changestreams.OperationType;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.util.events.NotificationEvent;
@@ -34,6 +35,9 @@ public class UserTaskChangedNotification extends NotificationEvent {
    * not say it. See {@link LatestChange#initiatorCarriedBy}.
    */
   private String initiatorOfThisChange;
+
+  /** Whether somebody lost the sight of the entity by this change, see {@link LostSight}. */
+  private boolean somebodyLostSight;
 
   /**
    * Creates the notification.
@@ -91,17 +95,19 @@ public class UserTaskChangedNotification extends NotificationEvent {
   public static UserTaskChangedNotification build(
       final Message<ChangeStreamDocument<Document>, UserTask> message) {
 
-    return new UserTaskChangedNotification(
+    final var notification = new UserTaskChangedNotification(
         Type.valueOf(operationOf(message).name()), message.getRaw().getDocumentKey().get(
             message.getRaw().getDocumentKey().getFirstKey()).asString().getValue(), null, LatestChange
                 .initiatorCarriedBy(message.getRaw(), FIELD_OF_THE_STORED_INITIATOR)
                 .orElse(null));
+    notification.somebodyLostSight = LostSight.isMarkedIn(message.getRaw());
+    return notification;
 
   }
 
   /**
-   * Whether the change only says who read the task: an update of nothing but {@code readBy} and
-   * {@code version}. Having read a task belongs to the reader alone and is no change of the task
+   * Whether the change only says who read the task: an update of nothing but {@code readBy},
+   * {@code version} and the cleared mark of {@link LostSight}. Having read a task belongs to the reader alone and is no change of the task
    * for anybody else, so the cockpit sends no event for it, see decision 102 in the repository's
    * DECISIONS.md.
    * <p>
@@ -129,7 +135,7 @@ public class UserTaskChangedNotification extends NotificationEvent {
     }
     final var readState = changedFields
         .stream()
-        .filter(field -> !"version".equals(field))
+        .filter(field -> !"version".equals(field) && !LostSight.FIELD.equals(field))
         .toList();
     return !readState.isEmpty() && readState
         .stream()
@@ -188,6 +194,15 @@ public class UserTaskChangedNotification extends NotificationEvent {
    */
   public Optional<String> getInitiatorOfThisChange() {
     return Optional.ofNullable(initiatorOfThisChange);
+  }
+
+  /**
+   * Whether somebody could see the entity before this change and cannot see it any more.
+   *
+   * @return {@code true} if the change says so
+   */
+  public boolean hasSomebodyLostSight() {
+    return somebodyLostSight;
   }
 
 }

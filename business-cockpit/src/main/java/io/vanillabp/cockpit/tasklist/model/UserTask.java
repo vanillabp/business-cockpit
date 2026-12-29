@@ -14,8 +14,10 @@ import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.vanillabp.cockpit.bpms.SuspendableRecord;
+import io.vanillabp.cockpit.mongo.changestreams.RemembersWhoSeesIt;
 import io.vanillabp.cockpit.mongo.updateinfo.UpdateInformationAware;
 import io.vanillabp.cockpit.support.security.jwt.JwtUserDetails;
+import io.vanillabp.cockpit.tasklist.UserTaskVisibility.TaskFacts;
 import io.vanillabp.cockpit.users.model.Group;
 import io.vanillabp.cockpit.users.model.Person;
 import io.vanillabp.cockpit.util.candidates.CandidatesAware;
@@ -30,7 +32,7 @@ import io.vanillabp.cockpit.util.candidates.CandidatesAware;
  * fails when that happens.
  */
 @Document(collection = UserTask.COLLECTION_NAME)
-public class UserTask extends CandidatesAware implements UpdateInformationAware, SuspendableRecord {
+public class UserTask extends CandidatesAware implements UpdateInformationAware, SuspendableRecord, RemembersWhoSeesIt {
 
   /**
    * When a user read this user task.
@@ -249,6 +251,10 @@ public class UserTask extends CandidatesAware implements UpdateInformationAware,
    */
   @org.springframework.data.annotation.Transient
   private boolean forced;
+
+  /** Who could see this task when it was read or stored. It is never stored itself. */
+  @org.springframework.data.annotation.Transient
+  private TaskFacts whoSawIt;
 
   /**
    * Creates an empty user task. Used by Spring Data when it reads a document, and by the cockpit
@@ -1351,6 +1357,32 @@ public class UserTask extends CandidatesAware implements UpdateInformationAware,
   public void setNote(
       String note) {
     this.note = note;
+  }
+
+  @Override
+  public void rememberWhoSeesIt() {
+
+    whoSawIt = TaskFacts.of(this);
+
+  }
+
+  @Override
+  public boolean somebodyLostSightOfIt() {
+
+    return (whoSawIt != null) && whoSawIt.somebodyLosesSightBy(TaskFacts.of(this));
+
+  }
+
+  /**
+   * Takes over who could see the stored task, for one which is built anew and replaces it.
+   *
+   * @param stored The task this one replaces
+   */
+  public void replaces(
+      final UserTask stored) {
+
+    whoSawIt = stored.whoSawIt;
+
   }
 
 }

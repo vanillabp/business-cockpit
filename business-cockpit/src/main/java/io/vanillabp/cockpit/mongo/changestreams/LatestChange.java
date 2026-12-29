@@ -49,7 +49,9 @@ public final class LatestChange {
   }
 
   /**
-   * Adds who made the change to an update of a user task or a case.
+   * Adds who made the change to an update of a user task or a case. It also clears the mark an
+   * earlier change may have left, see {@link LostSight}. An update by which somebody loses the
+   * sight of the entity sets a new one afterwards.
    *
    * @param update The update to send
    * @param initiator The id of the user, or {@link UpdateInformationAware#COCKPIT_USER} where the
@@ -60,7 +62,9 @@ public final class LatestChange {
       final Update update,
       final String initiator) {
 
-    return update.set(FIELD, new Document(CHANGE_ID, UUID.randomUUID().toString()).append(INITIATOR, initiator));
+    return update
+        .set(FIELD, new Document(CHANGE_ID, UUID.randomUUID().toString()).append(INITIATOR, initiator))
+        .set(LostSight.FIELD, null);
 
   }
 

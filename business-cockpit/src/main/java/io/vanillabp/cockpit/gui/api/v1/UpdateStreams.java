@@ -44,6 +44,10 @@ import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
  * repository's DECISIONS.md. An event of a kind no audience decides about, and an event without
  * an entity id, reaches every stream. The ping is such an event: it says nothing about a case.
  *
+ * <p>If somebody lost the sight of an entity by a change, every other stream gets a hint without the
+ * id, {@value #NO_LONGER_VISIBLE}. Its browser may show the entity, because another instance of the
+ * cockpit answered its list. That instance cannot tell this one what the browser shows.
+ *
  * <p>When the cockpit ends a stream on purpose, it says why with the event
  * {@value UpdateEmitter#CLOSING}. So a browser can tell that from a lost connection.
  */
@@ -60,6 +64,9 @@ public class UpdateStreams {
    */
   private static final long NO_SSE_TIMEOUT = Long.MAX_VALUE;
 
+  /** The name of the event which says that a row may be gone, see {@link RowHash}. */
+  public static final String NO_LONGER_VISIBLE = "NoLongerVisible";
+
   private static final PingEvent pingEvent = new PingEvent();
 
   private final GuiSseProperties properties;
@@ -71,6 +78,8 @@ public class UpdateStreams {
   private final int maxKnownIdsPerStream;
 
   private final int maxStreamsPerUser;
+
+  private final RowHash rowHash;
 
   /** The number of a stream, handed out in the order the streams are opened. */
   private final AtomicLong lastStreamNumber = new AtomicLong();
@@ -98,6 +107,7 @@ public class UpdateStreams {
 
     this.properties = properties.getGuiSse();
     this.taskScheduler = taskScheduler;
+    this.rowHash = new RowHash(() -> properties.getJwt().getHmacSHA256());
     this.audiences = audiences
         .stream()
         .collect(Collectors.toMap(
@@ -159,7 +169,7 @@ public class UpdateStreams {
     audiences.forEach((
         kind,
         audience) -> {
-      updateEmitter.addView(kind, audience.widestViewOf(user));
+      audience.viewsOf(user).forEach(view -> updateEmitter.addView(kind, view));
       // a new stream knows nothing of what its browser shows. The page may have loaded a
       // list before the stream was opened, and after a reconnect the browser shows the
       // lists of the stream before. The answer to the reload tells the stream about both.
@@ -344,6 +354,12 @@ public class UpdateStreams {
             : namingWhatTheTickRead(audience, event, whatTheStreamsMaySee))
         .toList();
 
+    final var lostToSight = events
+        .stream()
+        .filter(GuiEvent::hasSomebodyLostSight)
+        .map(GuiEvent::getEntityId)
+        .collect(Collectors.toSet());
+
     streams.forEach(stream -> {
       final var concerned = new HashSet<String>(visible.getOrDefault(stream, Set.of()));
       // a change the person may not see any more, of an entity the browser still shows
@@ -352,7 +368,47 @@ public class UpdateStreams {
           .stream()
           .filter(event -> (event.getEntityId() == null) || concerned.contains(event.getEntityId()))
           .forEach(stream::collectEvent);
+      lostToSight
+          .stream()
+          .filter(id -> !concerned.contains(id))
+          .map(id -> hintThatARowMayBeGone(kindOfEntity, stream.getUser(), id))
+          .forEach(stream::collectEvent);
     });
+
+  }
+
+  /**
+   * Tells a browser that an entity its person may not see is one which somebody lost the sight of.
+   * The browser may show it, if another instance of the cockpit answered its list. It gets no id,
+   * because the person may never have known the entity.
+   */
+  private GuiEvent hintThatARowMayBeGone(
+      final String kindOfEntity,
+      final UserDetails user,
+      final String entityId) {
+
+    return new GuiEvent(
+        NO_LONGER_VISIBLE, null, new NoLongerVisibleEvent()
+            .name(kindOfEntity)
+            .rowHash(rowHashOf(kindOfEntity, user, entityId)));
+
+  }
+
+  /**
+   * The value by which a browser recognizes a row without its id, see {@link RowHash}. The lists
+   * give it to each of their entries.
+   *
+   * @param kindOfEntity The kind of entity the list shows
+   * @param user The person the list is answered for
+   * @param entityId The id of the entity
+   * @return The value, the same at every instance of the cockpit
+   */
+  public String rowHashOf(
+      final String kindOfEntity,
+      final UserDetails user,
+      final String entityId) {
+
+    return rowHash.of(user.getId(), kindOfEntity, entityId);
 
   }
 

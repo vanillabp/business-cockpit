@@ -94,6 +94,8 @@ public abstract class GuiApiMapper {
    * @param workflow The workflow as it is stored
    * @return The workflow as the GUI API answers it
    */
+  // the controller sets it, because it depends on the user
+  @Mapping(target = "rowHash", ignore = true)
   @Mapping(target = "uiUri", source = "uiUriPath")
   @Mapping(target = "workflowModuleUri", expression = "java(proxiedWorkflowModuleUri(workflow))")
   @Mapping(target = "initiator", source = "initiator", qualifiedByName = PERSON_MAPPING)

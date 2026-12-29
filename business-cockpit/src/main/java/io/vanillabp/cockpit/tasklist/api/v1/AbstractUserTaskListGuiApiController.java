@@ -39,6 +39,7 @@ import io.vanillabp.cockpit.tasklist.UserTaskClaimedByAnotherUserException;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.UserTaskSuspendedException;
 import io.vanillabp.cockpit.tasklist.UserTaskVisibility;
+import io.vanillabp.cockpit.tasklist.api.UserTaskListView;
 import io.vanillabp.cockpit.tasklist.api.UserTaskStreamAudience;
 import io.vanillabp.cockpit.users.model.PersonAndGroupApiMapper;
 import io.vanillabp.cockpit.users.model.PersonAndGroupMapper;
@@ -81,7 +82,7 @@ import io.vanillabp.cockpit.util.SearchQuery;
  * methods below, which is the difference between describing who may see something and rewriting how
  * it is fetched.
  */
-public abstract class AbstractUserTaskListGuiApiController implements OfficialTasklistApi {
+public abstract class AbstractUserTaskListGuiApiController implements OfficialTasklistApi, UserTaskListView {
 
   /** Tells who is logged in. */
   @Autowired
@@ -123,11 +124,48 @@ public abstract class AbstractUserTaskListGuiApiController implements OfficialTa
    * decide. It is asked once per request and used for the list as well as for everything naming a
    * single task.
    *
+   * <p>It is also asked when the user opens an update stream, so the stream knows what this list may
+   * show. That request is not one of this list. So answer from the user alone. If the answer
+   * depends on the request, it has to cope with a request which carries none of the values it
+   * looks for.
+   *
    * @param currentUser The user who makes the request
    * @return The tasks the user may reach in this view
    */
   protected abstract UserTaskVisibility userTasksVisibleTo(
       final UserDetails currentUser);
+
+  @Override
+  public UserTaskVisibility viewOf(
+      final UserDetails user) {
+
+    return userTasksVisibleTo(user);
+
+  }
+
+  /**
+   * Gives a task the value its browser recognizes the row by when the task is taken away.
+   */
+  private UserTask withItsRowHash(
+      final UserTask userTask,
+      final UserDetails currentUser) {
+
+    return userTask.rowHash(
+        updateStreams.rowHashOf(UserTaskStreamAudience.KIND_OF_ENTITY, currentUser, userTask.getId()));
+
+  }
+
+  private UserTasks withTheirRowHashes(
+      final UserTasks userTasks,
+      final UserDetails currentUser) {
+
+    // an application may bring a mapper of its own, which answers without entries
+    if ((userTasks != null) && (userTasks.getUserTasks() != null)) {
+      userTasks.getUserTasks().forEach(userTask -> withItsRowHash(userTask, currentUser));
+    }
+    return userTasks;
+
+  }
 
   /**
    * One page of the list. A subclass may override it to read the tasks in another way.
@@ -201,7 +239,8 @@ public abstract class AbstractUserTaskListGuiApiController implements OfficialTa
 
     tellTheUpdateStreamsWhatIsShown(currentUser, visibility, userTasks);
 
-    return ResponseEntity.ok(mapper.toApi(userTasks, timestamp, currentUser.getId()));
+    return ResponseEntity.ok(
+        withTheirRowHashes(mapper.toApi(userTasks, timestamp, currentUser.getId()), currentUser));
 
   }
 
@@ -333,7 +372,8 @@ public abstract class AbstractUserTaskListGuiApiController implements OfficialTa
 
     tellTheUpdateStreamsWhatIsShown(currentUser, visibility, userTasks);
 
-    return ResponseEntity.ok(mapper.toApi(userTasks, timestamp, currentUser.getId()));
+    return ResponseEntity.ok(
+        withTheirRowHashes(mapper.toApi(userTasks, timestamp, currentUser.getId()), currentUser));
 
   }
 
@@ -449,7 +489,7 @@ public abstract class AbstractUserTaskListGuiApiController implements OfficialTa
       return ResponseEntity.notFound().build();
     }
 
-    return ResponseEntity.ok(mapper.toApi(userTask, currentUser.getId()));
+    return ResponseEntity.ok(withItsRowHash(mapper.toApi(userTask, currentUser.getId()), currentUser));
 
   }
 
@@ -659,7 +699,7 @@ public abstract class AbstractUserTaskListGuiApiController implements OfficialTa
       return ResponseEntity.notFound().build();
     }
 
-    return ResponseEntity.ok(mapper.toApi(userTask, currentUser.getId()));
+    return ResponseEntity.ok(withItsRowHash(mapper.toApi(userTask, currentUser.getId()), currentUser));
 
   }
 
@@ -682,7 +722,7 @@ public abstract class AbstractUserTaskListGuiApiController implements OfficialTa
       return ResponseEntity.notFound().build();
     }
 
-    return ResponseEntity.ok(mapper.toApi(userTask, currentUser.getId()));
+    return ResponseEntity.ok(withItsRowHash(mapper.toApi(userTask, currentUser.getId()), currentUser));
 
   }
 

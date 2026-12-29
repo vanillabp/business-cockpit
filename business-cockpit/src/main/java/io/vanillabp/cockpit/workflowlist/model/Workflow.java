@@ -12,10 +12,12 @@ import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.vanillabp.cockpit.bpms.SuspendableRecord;
+import io.vanillabp.cockpit.mongo.changestreams.RemembersWhoSeesIt;
 import io.vanillabp.cockpit.mongo.updateinfo.UpdateInformationAware;
 import io.vanillabp.cockpit.users.model.Group;
 import io.vanillabp.cockpit.users.model.Person;
 import io.vanillabp.cockpit.util.candidates.CandidatesAware;
+import io.vanillabp.cockpit.workflowlist.WorkflowVisibility.WorkflowFacts;
 
 
 /**
@@ -28,7 +30,7 @@ import io.vanillabp.cockpit.util.candidates.CandidatesAware;
  * {@code NamesTheReleasedChangesetsReadTest} fails when that happens.
  */
 @Document(collection = Workflow.COLLECTION_NAME)
-public class Workflow extends CandidatesAware implements UpdateInformationAware, SuspendableRecord {
+public class Workflow extends CandidatesAware implements UpdateInformationAware, SuspendableRecord, RemembersWhoSeesIt {
 
   /**
    * The name of the MongoDB collection the workflows are stored in.
@@ -166,6 +168,10 @@ public class Workflow extends CandidatesAware implements UpdateInformationAware,
    * {@code NotesOfTheCockpit}.
    */
   private String note;
+
+  /** Who could see this case when it was read or stored. It is never stored itself. */
+  @org.springframework.data.annotation.Transient
+  private WorkflowFacts whoSawIt;
 
   /**
    * Creates an empty workflow. Used by Spring Data when it reads a document, and by the cockpit
@@ -791,6 +797,32 @@ public class Workflow extends CandidatesAware implements UpdateInformationAware,
   public void setNote(
       String note) {
     this.note = note;
+  }
+
+  @Override
+  public void rememberWhoSeesIt() {
+
+    whoSawIt = WorkflowFacts.of(this);
+
+  }
+
+  @Override
+  public boolean somebodyLostSightOfIt() {
+
+    return (whoSawIt != null) && whoSawIt.somebodyLosesSightBy(WorkflowFacts.of(this));
+
+  }
+
+  /**
+   * Takes over who could see the stored case, for one which is built anew and replaces it.
+   *
+   * @param stored The case this one replaces
+   */
+  public void replaces(
+      final Workflow stored) {
+
+    whoSawIt = stored.whoSawIt;
+
   }
 
 }

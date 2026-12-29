@@ -52,9 +52,11 @@ import io.vanillabp.cockpit.config.startup.SortIndexLimit;
 import io.vanillabp.cockpit.mongo.OptimisticLockingUtils;
 import io.vanillabp.cockpit.mongo.changestreams.ChangeStreamUtils;
 import io.vanillabp.cockpit.mongo.changestreams.LatestChange;
+import io.vanillabp.cockpit.mongo.changestreams.LostSight;
 import io.vanillabp.cockpit.mongo.updateinfo.UpdateInformationAware;
 import io.vanillabp.cockpit.support.security.BcUnauthorizedException;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
+import io.vanillabp.cockpit.tasklist.UserTaskVisibility.TaskFacts;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskEndReason;
 import io.vanillabp.cockpit.tasklist.model.UserTaskRepository;
@@ -402,6 +404,8 @@ public class UserTaskService {
             Filters.in("_id", userTaskIds),
             List.of(new Document("$set", new Document()
                 .append(FIELD_READ_BY, readBy)
+                // a mark of an earlier change is not about this one, see LostSight
+                .append(LostSight.FIELD, null)
                 .append("version", new Document("$add", List.of("$version", 1))))));
 
   }
@@ -732,7 +736,8 @@ public class UserTaskService {
     refuseIfSuspended(userTask);
     refuseIfClaimedByAnotherUser(userTask, personId);
 
-    final var written = giveBack(Criteria.where("id").is(userTaskId), personId, currentUser, false);
+    final var written = giveBack(
+        Criteria.where("id").is(userTaskId), personId, currentUser, false, losesSightByGivingBack(userTask));
 
     final var stored = getUserTask(userTaskId);
     // the task ended, was suspended or somebody else claimed it, between the read above and
@@ -782,7 +787,10 @@ public class UserTaskService {
       return List.of();
     }
 
-    giveBack(Criteria.where("id").in(unclaimable), personId, currentUser, true);
+    giveBack(
+        Criteria.where("id").in(unclaimable), personId, currentUser, true, found
+            .stream()
+            .anyMatch(UserTaskService::losesSightByGivingBack));
 
     final var findQuery = new Query();
     findQuery.addCriteria(Criteria.where("id").in(unclaimable));
@@ -926,13 +934,20 @@ public class UserTaskService {
    * decides at the time of the write: one update for the tasks with a candidate, one for those
    * without. A task matches one of the two, and once it is given back it matches neither.
    *
+   * <p>
+   * The update sends no task, so it says itself whether somebody lost the sight of one, see
+   * {@link LostSight}. A task which addresses nobody afterwards is open to everybody.
+   *
+   * @param takesTheSightAway Whether the person sees one of the tasks only as its assignee, as the
+   *        caller read them right before
    * @return how many tasks were given back
    */
   private long giveBack(
       final Criteria whichTasks,
       final String personId,
       final String currentUser,
-      final boolean severalTasks) {
+      final boolean severalTasks,
+      final boolean takesTheSightAway) {
 
     final var addressedToSomebody = whatCanBeGivenBack(whichTasks, personId)
         .addCriteria(new Criteria().orOperator(aCandidate()));
@@ -942,7 +957,8 @@ public class UserTaskService {
     if (severalTasks) {
       return mongoTemplate.updateMulti(
           addressedToSomebody,
-          LatestChange.recordIn(unsetAssignee(currentUser).set("dangling", false), initiatorFor(currentUser)),
+          markIf(takesTheSightAway,
+              LatestChange.recordIn(unsetAssignee(currentUser).set("dangling", false), initiatorFor(currentUser))),
           UserTask.class).getMatchedCount() + mongoTemplate
               .updateMulti(
                   addressedToNobody,
@@ -952,13 +968,37 @@ public class UserTaskService {
     }
     return mongoTemplate.updateFirst(
         addressedToSomebody,
-        LatestChange.recordIn(unsetAssignee(currentUser).set("dangling", false), initiatorFor(currentUser)),
+        markIf(takesTheSightAway,
+            LatestChange.recordIn(unsetAssignee(currentUser).set("dangling", false), initiatorFor(currentUser))),
         UserTask.class).getMatchedCount() + mongoTemplate
             .updateFirst(
                 addressedToNobody,
                 LatestChange.recordIn(unsetAssignee(currentUser).set("dangling", true), initiatorFor(currentUser)),
                 UserTask.class)
             .getMatchedCount();
+
+  }
+
+  private static Update markIf(
+      final boolean somebodyLosesTheSight,
+      final Update update) {
+
+    return somebodyLosesTheSight
+        ? LostSight.markIn(update)
+        : update;
+
+  }
+
+  /** Whether the assignee sees the task for no other reason the task names. */
+  private static boolean losesSightByGivingBack(
+      final UserTask userTask) {
+
+    final var asStored = TaskFacts.of(userTask);
+    final var givenBack = new TaskFacts(
+        asStored.id(), null, asStored.candidateUsers(), asStored.candidateGroups(), asStored
+            .excludedCandidateUsers(), asStored.admittedUsers(), false, asStored.workflowModuleId(), asStored
+                .initiator());
+    return asStored.somebodyLosesSightBy(givenBack);
 
   }
 
@@ -1392,6 +1432,7 @@ public class UserTaskService {
     // the end is the younger report of the two and stays untouched, as does everything the
     // cockpit itself has recorded about the task since the end arrived
     task.setVersion(stored.getVersion());
+    task.replaces(stored);
     task.setEndedAt(stored.getEndedAt());
     task.setEndReason(stored.getEndReason());
     task.setComment(stored.getComment());

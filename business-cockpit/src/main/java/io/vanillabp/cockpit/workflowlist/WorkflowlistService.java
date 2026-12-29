@@ -215,6 +215,7 @@ public class WorkflowlistService {
     // the end is the younger report of the two and stays untouched, as does everything the
     // cockpit itself has recorded about the case since the end arrived
     workflow.setVersion(stored.getVersion());
+    workflow.replaces(stored);
     workflow.setEndedAt(stored.getEndedAt());
     workflow.setEndReason(stored.getEndReason());
     workflow.setComment(stored.getComment());

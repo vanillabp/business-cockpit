@@ -150,10 +150,15 @@ paths:
         again, through the usual endpoints. The stream only tells about entities the person may
         see, or about entities the browser of this tab still shows.
 
-        There are four names of events. Each event has a new UUID as its `id`.
+        There are five names of events. Each event has a new UUID as its `id`.
 
         - `UserTask`: the data is a JSON array of `UserTaskUpdate`.
         - `Workflow`: the data is a JSON array of `WorkflowUpdate`.
+        - `NoLongerVisible`: the data is a JSON array of `NoLongerVisibleUpdate`. Somebody can no
+          longer see a user task or a case. It names no id, because the person of this stream may
+          not see the entity. Compare `event.rowHash` with the `rowHash` of the rows the browser
+          shows. If one is equal, load its list again, because the row is probably gone. If none
+          is, there is nothing to do.
         - `ping`: the data is a `PingEvent`. The first ping comes about 300 milliseconds after the
           stream was opened, then one every 27 seconds. It keeps an idle connection open.
         - `CLOSING`: the data is a `ClosingEvent`. It is the last event of a stream which the
@@ -197,6 +202,10 @@ paths:
           type: array
           items:
             $ref: '#/components/schemas/WorkflowUpdate'
+        NoLongerVisible:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoLongerVisibleUpdate'
         ping:
           $ref: '#/components/schemas/PingEvent'
         CLOSING:
@@ -328,6 +337,40 @@ components:
           type: string
         name:
           type: string
+    NoLongerVisibleUpdate:
+      type: object
+      description: One element of the data of the event `NoLongerVisible`.
+      required:
+        - event
+        - source
+        - timestamp
+      properties:
+        event:
+          $ref: '#/components/schemas/NoLongerVisibleEvent'
+        source:
+          type: string
+          description: The name of the event, `NoLongerVisible`
+        timestamp:
+          type: integer
+          format: int64
+          description: When the cockpit noticed the change, in milliseconds since 1970-01-01 UTC
+    NoLongerVisibleEvent:
+      type: object
+      description: |
+        Somebody lost the sight of one user task or case. The browser gets it only for an entity
+        its person may not see.
+      required:
+        - name
+        - rowHash
+      properties:
+        name:
+          type: string
+          description: The kind of entity, `UserTask` or `Workflow`
+        rowHash:
+          type: string
+          description: |
+            The same value the entry of a list carries in `rowHash`. It is made for this person,
+            so it differs from the one another person gets for the same entity.
     ClosingEvent:
       type: object
       description: The data of the event `CLOSING`, the last event of a stream the cockpit ends.

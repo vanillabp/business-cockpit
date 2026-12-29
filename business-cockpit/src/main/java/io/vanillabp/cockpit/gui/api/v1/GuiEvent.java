@@ -36,6 +36,9 @@ public class GuiEvent extends ApplicationEvent {
   /** The workflow module of the entity, see {@link #getWorkflowModuleId()}. */
   private final String workflowModuleId;
 
+  /** Whether somebody lost the sight of the entity, see {@link #hasSomebodyLostSight()}. */
+  private final boolean somebodyLostSight;
+
   /**
    * Creates the wake-up call for one change.
    *
@@ -54,24 +57,27 @@ public class GuiEvent extends ApplicationEvent {
     this.entityId = entityId;
     this.event = event;
     this.workflowModuleId = null;
+    this.somebodyLostSight = false;
 
   }
 
   /**
-   * A copy of another event with the workflow module or the payload replaced. The copy keeps the
+   * A copy of another event with one of its values replaced. The copy keeps the
    * timestamp, so the browser reads when the change was noticed and not when the update streams
    * read the changed entity.
    */
   private GuiEvent(
       final GuiEvent original,
       final Object event,
-      final String workflowModuleId) {
+      final String workflowModuleId,
+      final boolean somebodyLostSight) {
 
     super(
         original.getSource(), Clock.fixed(Instant.ofEpochMilli(original.getTimestamp()), ZoneOffset.UTC));
     this.entityId = original.entityId;
     this.event = event;
     this.workflowModuleId = workflowModuleId;
+    this.somebodyLostSight = somebodyLostSight;
 
   }
 
@@ -89,7 +95,7 @@ public class GuiEvent extends ApplicationEvent {
     if (Objects.equals(this.workflowModuleId, workflowModuleId)) {
       return this;
     }
-    return new GuiEvent(this, event, workflowModuleId);
+    return new GuiEvent(this, event, workflowModuleId, somebodyLostSight);
 
   }
 
@@ -103,8 +109,31 @@ public class GuiEvent extends ApplicationEvent {
   public GuiEvent withEvent(
       final Object event) {
 
-    return new GuiEvent(this, event, workflowModuleId);
+    return new GuiEvent(this, event, workflowModuleId, somebodyLostSight);
 
+  }
+
+  /**
+   * The same event, for a change by which somebody lost the sight of the entity. A stream whose
+   * person may not see the entity then gets a hint, see {@link UpdateStreams}.
+   *
+   * @return A new event
+   */
+  public GuiEvent withSomebodyLosingSight() {
+
+    return new GuiEvent(this, event, workflowModuleId, true);
+
+  }
+
+  /**
+   * Whether somebody could see the entity before the change and cannot see it any more. It is not
+   * written to the browser.
+   *
+   * @return {@code true} if somebody lost the sight of it
+   */
+  @JsonIgnore
+  public boolean hasSomebodyLostSight() {
+    return somebodyLostSight;
   }
 
   /**
