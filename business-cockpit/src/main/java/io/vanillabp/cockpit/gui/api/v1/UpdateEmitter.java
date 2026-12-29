@@ -1,6 +1,7 @@
 package io.vanillabp.cockpit.gui.api.v1;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -34,6 +35,8 @@ public class UpdateEmitter {
 
   /** The name of the last event of a stream which the cockpit ends on purpose. */
   public static final String CLOSING = "CLOSING";
+
+  private static final Duration PAUSE_AFTER_TOO_MANY_STREAMS = Duration.ofMinutes(1);
 
   private static final Logger logger = LoggerFactory.getLogger(UpdateEmitter.class);
 
@@ -320,15 +323,22 @@ public class UpdateEmitter {
       final String name,
       final Object payload) throws IOException {
 
+    return write(SseEmitter
+        .event()
+        .id(UUID.randomUUID().toString())
+        .name(name)
+        .data(payload));
+
+  }
+
+  private boolean write(
+      final SseEmitter.SseEventBuilder event) throws IOException {
+
     // SseEmitter is not safe for concurrent writes, and both the collecting tick and the ping
     // tick may want to write at the same moment
     synchronized (this) {
       try {
-        emitter.send(SseEmitter
-            .event()
-            .id(UUID.randomUUID().toString())
-            .name(name)
-            .data(payload));
+        emitter.send(event);
         return true;
       } catch (IOException | IllegalStateException e) {
         if (theStreamHasEnded(e)) {
@@ -361,6 +371,10 @@ public class UpdateEmitter {
    * Ends the stream on purpose and tells the browser why. Without the event the browser would take
    * the end for a lost connection. If the event cannot be written, the stream ends without it.
    *
+   * <p>An {@code EventSource} connects again by itself after a few seconds, whatever the event
+   * says. If the stream ended because its person has too many, the tabs would push each other out
+   * all the time. So that event also asks the browser to wait for a minute.
+   *
    * @param reason Why the stream ends, and so what the browser does next
    */
   public void close(
@@ -369,7 +383,14 @@ public class UpdateEmitter {
     // one lock for both, so CLOSING is the last event
     synchronized (this) {
       try {
-        send(CLOSING, new ClosingEvent().reason(reason));
+        final var closing = SseEmitter
+            .event()
+            .id(UUID.randomUUID().toString())
+            .name(CLOSING);
+        if (reason == ClosingReason.TOO_MANY_STREAMS) {
+          closing.reconnectTime(PAUSE_AFTER_TOO_MANY_STREAMS.toMillis());
+        }
+        write(closing.data(new ClosingEvent().reason(reason)));
       } catch (Exception e) {
         logger.debug("Could not tell the browser why its update stream ends", e);
       }

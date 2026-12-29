@@ -45,6 +45,7 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 import io.vanillabp.cockpit.config.properties.ApplicationProperties;
+import io.vanillabp.cockpit.gui.api.v1.CloseUpdateStreamsAtLogout;
 import io.vanillabp.cockpit.support.security.jwt.JwtAuthenticationToken;
 import io.vanillabp.cockpit.support.security.jwt.JwtLogoutSuccessHandler;
 import io.vanillabp.cockpit.support.security.jwt.JwtMapper;
@@ -145,6 +146,7 @@ public class GuiSecurityConfiguration {
      * @param http The builder of the chain
      * @param jwtSecurityContextRepository Stores the login in the JWT cookie
      * @param jwtMapper Turns a token into an authentication and back
+     * @param closeUpdateStreamsAtLogout Ends the update streams of a user who logs out
      * @param clientRegistrations The providers of the Spring Boot keys
      *     {@code spring.security.oauth2.client.*}
      * @return The chain
@@ -156,6 +158,7 @@ public class GuiSecurityConfiguration {
         final HttpSecurity http,
         final JwtSecurityContextRepository jwtSecurityContextRepository,
         final JwtMapper<? extends JwtAuthenticationToken> jwtMapper,
+        final CloseUpdateStreamsAtLogout closeUpdateStreamsAtLogout,
         final ObjectProvider<ClientRegistrationRepository> clientRegistrations) throws Exception {
 
       final var providers = clientRegistrations.getIfAvailable();
@@ -181,7 +184,7 @@ public class GuiSecurityConfiguration {
       // Spring Security hands its request cache only to a success handler it created itself
       afterTheLogin.setRequestCache(pageToOpen);
 
-      keepWhatEveryChainNeeds(http, properties, jwtMapper)
+      keepWhatEveryChainNeeds(http, properties, jwtMapper, closeUpdateStreamsAtLogout)
           // added before oauth2Login adds its redirect to the provider, so it is asked first
           .exceptionHandling(exceptions -> exceptions
               .defaultAuthenticationEntryPointFor(
@@ -285,6 +288,7 @@ public class GuiSecurityConfiguration {
      * @param http The builder of the chain
      * @param jwtSecurityContextRepository Stores the login in the JWT cookie
      * @param jwtMapper Turns a token into an authentication and back
+     * @param closeUpdateStreamsAtLogout Ends the update streams of a user who logs out
      * @param userDirectoryService Provides the users who may log in by basic authentication
      * @return The chain
      * @throws Exception If Spring Security cannot build the chain
@@ -295,13 +299,14 @@ public class GuiSecurityConfiguration {
         final HttpSecurity http,
         final JwtSecurityContextRepository jwtSecurityContextRepository,
         final JwtMapper<? extends JwtAuthenticationToken> jwtMapper,
+        final CloseUpdateStreamsAtLogout closeUpdateStreamsAtLogout,
         final UserDirectoryService userDirectoryService) throws Exception {
 
       final var basicEntryPoint = new BasicAuthenticationEntryPoint();
       basicEntryPoint.setRealmName(properties.getTitleShort());
       basicEntryPoint.afterPropertiesSet();
 
-      keepWhatEveryChainNeeds(http, properties, jwtMapper)
+      keepWhatEveryChainNeeds(http, properties, jwtMapper, closeUpdateStreamsAtLogout)
           // scoped to this chain, so the BPMS API chain keeps its own set of credentials
           .authenticationManager(new ProviderManager(
               new DaoAuthenticationProvider(localUserDetailsService(userDirectoryService))))
@@ -343,13 +348,15 @@ public class GuiSecurityConfiguration {
    * @param http The builder of the chain
    * @param properties Holds the settings of the JWT cookie
    * @param jwtMapper Turns a token into an authentication and back
+   * @param closeUpdateStreamsAtLogout Ends the update streams of a user who logs out
    * @return The builder, for the login to be added
    * @throws Exception If Spring Security refuses a setting
    */
   static HttpSecurity keepWhatEveryChainNeeds(
       final HttpSecurity http,
       final ApplicationProperties properties,
-      final JwtMapper<? extends JwtAuthenticationToken> jwtMapper) throws Exception {
+      final JwtMapper<? extends JwtAuthenticationToken> jwtMapper,
+      final CloseUpdateStreamsAtLogout closeUpdateStreamsAtLogout) throws Exception {
 
     return http
         .csrf(AbstractHttpConfigurer::disable)
@@ -379,6 +386,7 @@ public class GuiSecurityConfiguration {
             .authenticated())
         .logout(logout -> logout
             .logoutUrl("/logout")
+            .addLogoutHandler(closeUpdateStreamsAtLogout)
             .logoutSuccessHandler(jwtLogoutSuccessHandler(properties)))
         // behind the filters which log in: the login request has no cookie yet and
         // authenticates by the login, every later request by its cookie

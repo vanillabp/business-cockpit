@@ -181,8 +181,9 @@ paths:
         may show lists the new stream does not know about. It sends it again when the stream had
         to forget ids the browser may still show.
 
-        The stream ends when the sign-in expires and when the cockpit shuts down. The event
-        `CLOSING` comes right before the end. A user interface which knows it connects again as
+        The stream ends when the sign-in expires and when the cockpit shuts down. It also ends
+        when the person logs out, and when they open more streams than
+        `business-cockpit.gui-sse.max-streams-per-user` allows, 20 by default. The event `CLOSING` comes right before the end. A user interface which knows it connects again as
         the `reason` says. If a stream ends without it, the connection was lost. Then wait before
         connecting again, for example 1, 2, 4 and at most 15 seconds. On 401 stop and log in
         again. An `EventSource` which does not know the event opens a new stream by itself after
@@ -344,11 +345,21 @@ components:
           once, with the cookie the browser has now.
         - `SHUTDOWN`: this instance of the cockpit shuts down. Connect again at once. Another
           instance may answer. If none does, go on as after a lost connection.
+        - `TOO_MANY_STREAMS`: the person opened a stream in another tab and has too many now, so
+          the oldest one ended. Do not connect again by yourself, or the tabs push each other out
+          all the time. Connect again when the person comes back to this tab. The event also has a
+          `retry` of one minute, for an `EventSource` which does not know the reason.
+        - `LOGOUT`: the person logged out, in this browser or in another one. Wait a second, so
+          the browser can drop the login cookie, and connect again once. On 401 the login of this
+          browser is over. Otherwise somebody logged out in another browser, and this login goes
+          on.
 
         A later version may add a reason. Treat one you do not know like a lost connection.
       enum:
         - SIGN_IN_EXPIRED
         - SHUTDOWN
+        - TOO_MANY_STREAMS
+        - LOGOUT
     InitiatorKind:
       type: string
       description: |

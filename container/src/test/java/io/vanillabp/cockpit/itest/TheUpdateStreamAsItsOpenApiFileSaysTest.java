@@ -3,6 +3,8 @@ package io.vanillabp.cockpit.itest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.net.URI;
+import java.net.http.HttpRequest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +48,25 @@ class TheUpdateStreamAsItsOpenApiFileSaysTest extends ItestBase {
     assertThat(closing.id()).as("every event has an id").isNotBlank();
     assertThat(JsonPath.<Map<String, Object>>read(closing.data(), "$"))
         .isEqualTo(Map.of("reason", "SHUTDOWN"));
+
+  }
+
+  @Test
+  void aLogoutEndsEveryStreamOfItsUserAndNoStreamOfAnotherOne() {
+
+    final var martin = loginToGui(USER_MARTIN);
+    final var streamsOfMartin = List.of(openEventStream(martin), openEventStream(martin));
+    final var streamOfPetra = openEventStream(loginToGui(USER_PETRA));
+    await().untilAsserted(() -> assertThat(eventsNamed("ping", streamOfPetra)).isNotEmpty());
+
+    send(HttpRequest.newBuilder(URI.create(url("/logout"))).header("Cookie", martin).GET().build());
+
+    for (final var stream : streamsOfMartin) {
+      await().untilAsserted(() -> assertThat(eventsNamed("CLOSING", stream)).hasSize(1));
+      assertThat(JsonPath.<String>read(eventsNamed("CLOSING", stream).getFirst().data(), "$.reason"))
+          .isEqualTo("LOGOUT");
+    }
+    assertThat(eventsNamed("CLOSING", streamOfPetra)).isEmpty();
 
   }
 

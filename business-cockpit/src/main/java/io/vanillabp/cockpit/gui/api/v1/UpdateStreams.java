@@ -11,8 +11,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -70,15 +70,21 @@ public class UpdateStreams {
 
   private final int maxKnownIdsPerStream;
 
-  private final Map<String, UpdateEmitter> updateEmitters = new ConcurrentHashMap<>();
+  private final int maxStreamsPerUser;
+
+  /** The number of a stream, handed out in the order the streams are opened. */
+  private final AtomicLong lastStreamNumber = new AtomicLong();
+
+  /** The open streams by their number, so the oldest comes first. */
+  private final Map<Long, UpdateEmitter> updateEmitters = new ConcurrentSkipListMap<>();
 
   private final Object collectedChangesLock = new Object();
 
   private Map<String, List<GuiEvent>> collectedChanges = new LinkedHashMap<>();
 
   /**
-   * Creates the streams. A limit of known ids below one is replaced by the default, with a
-   * warning which names the property to fix.
+   * Creates the streams. A limit of known ids or of streams per user below one is replaced by its
+   * default, with a warning which names the property to fix.
    *
    * @param properties The configuration of the cockpit, of which the {@code gui-sse} part counts
    * @param taskScheduler Runs the first ping of a new stream and ends a stream when its sign-in
@@ -96,33 +102,41 @@ public class UpdateStreams {
         .stream()
         .collect(Collectors.toMap(
             UpdateStreamAudience::kindOfEntity, Function.identity()));
-    this.maxKnownIdsPerStream = validMaxKnownIdsPerStream(this.properties);
+    this.maxKnownIdsPerStream = atLeastOne(
+        "max-known-ids-per-stream", this.properties.getMaxKnownIdsPerStream(),
+        GuiSseProperties.DEFAULT_MAX_KNOWN_IDS_PER_STREAM);
+    this.maxStreamsPerUser = atLeastOne(
+        "max-streams-per-user", this.properties.getMaxStreamsPerUser(), GuiSseProperties.DEFAULT_MAX_STREAMS_PER_USER);
 
   }
 
   /**
-   * A limit below one would make every answer overflow, and each overflow asks the browser to
-   * load its lists again. The cockpit starts anyway, with the default, and says which key to fix.
+   * No limit works below one. With no known ids every answer would overflow, and each overflow asks
+   * the browser to load its lists again. With no streams nobody would get a live update. The
+   * cockpit starts anyway, with the default, and says which key to fix.
    */
-  private static int validMaxKnownIdsPerStream(
-      final GuiSseProperties properties) {
+  private static int atLeastOne(
+      final String key,
+      final int configured,
+      final int theDefault) {
 
-    final var configured = properties.getMaxKnownIdsPerStream();
     if (configured > 0) {
       return configured;
     }
     logger.warn(
-        "Property 'business-cockpit.gui-sse.max-known-ids-per-stream' is {}, but it has to be "
-            + "at least 1. Using the default of {} instead. Set the property to a positive "
-            + "number, or remove it to use the default.",
+        "Property 'business-cockpit.gui-sse.{}' is {}, but it has to be at least 1. Using the "
+            + "default of {} instead. Set the property to a positive number, or remove it to use "
+            + "the default.",
+        key,
         configured,
-        GuiSseProperties.DEFAULT_MAX_KNOWN_IDS_PER_STREAM);
-    return GuiSseProperties.DEFAULT_MAX_KNOWN_IDS_PER_STREAM;
+        theDefault);
+    return theDefault;
 
   }
 
   /**
-   * Opens a stream for one browser tab.
+   * Opens a stream for one browser tab. If the person then has more streams at this instance than
+   * {@link GuiSseProperties#getMaxStreamsPerUser()} allows, their oldest ones end.
    *
    * @param user The person signed in, with the rights resolved for this sign-in
    * @param signInExpiresAt When the sign-in expires. The stream ends then, and the browser opens a
@@ -134,7 +148,7 @@ public class UpdateStreams {
       final UserDetails user,
       final Optional<Instant> signInExpiresAt) {
 
-    final var id = UUID.randomUUID().toString();
+    final var id = lastStreamNumber.incrementAndGet();
 
     final var sseEmitter = new SseEmitter(NO_SSE_TIMEOUT);
     final var updateEmitter = UpdateEmitter
@@ -160,6 +174,8 @@ public class UpdateStreams {
     sseEmitter.onTimeout(() -> updateEmitters.remove(id));
     sseEmitter.onError(error -> updateEmitters.remove(id));
 
+    closeTheOldestStreamsAboveTheLimit(user);
+
     taskScheduler.schedule(
         () -> sendTheFirstPing(id, updateEmitter),
         Instant.now().plusMillis(300));
@@ -172,6 +188,46 @@ public class UpdateStreams {
         expiresAt));
 
     return sseEmitter;
+
+  }
+
+  private void closeTheOldestStreamsAboveTheLimit(
+      final UserDetails user) {
+
+    final var fromOldestToNewest = numbersOfTheStreamsOf(user.getId());
+    fromOldestToNewest
+        .stream()
+        .limit(Math.max(0, fromOldestToNewest.size() - maxStreamsPerUser))
+        .forEach(id -> {
+          logger.debug("User '{}' has more than {} update streams, so stream '{}' is closed",
+              user.getId(), maxStreamsPerUser, id);
+          closeUpdateEmitter(id, ClosingReason.TOO_MANY_STREAMS);
+        });
+
+  }
+
+  private List<Long> numbersOfTheStreamsOf(
+      final String userId) {
+
+    return updateEmitters
+        .entrySet()
+        .stream()
+        .filter(stream -> stream.getValue().belongsTo(userId))
+        .map(Map.Entry::getKey)
+        .toList();
+
+  }
+
+  /**
+   * Ends every stream this person has at this instance of the cockpit, because they logged out.
+   * {@link CloseUpdateStreamsAtLogout} calls it.
+   *
+   * @param userId The id of the person
+   */
+  public void closeStreamsOf(
+      final String userId) {
+
+    numbersOfTheStreamsOf(userId).forEach(id -> closeUpdateEmitter(id, ClosingReason.LOGOUT));
 
   }
 
@@ -333,7 +389,7 @@ public class UpdateStreams {
   @Scheduled(fixedDelayString = "${business-cockpit.gui-sse.collecting-interval:PT0.25S}")
   public void deliverMatchedChanges() {
 
-    final var toBeRemoved = new LinkedList<String>();
+    final var toBeRemoved = new LinkedList<Long>();
     updateEmitters
         .forEach((
             key,
@@ -384,7 +440,7 @@ public class UpdateStreams {
   @Scheduled(fixedDelayString = "PT27S")
   public void cleanupUpdateEmitters() {
 
-    final var toBeDeleted = new LinkedList<String>();
+    final var toBeDeleted = new LinkedList<Long>();
     updateEmitters
         .forEach((
             key,
@@ -417,7 +473,7 @@ public class UpdateStreams {
    * cannot be written to, because its browser keeps waiting.
    */
   private void sendTheFirstPing(
-      final String id,
+      final Long id,
       final UpdateEmitter updateEmitter) {
 
     if (updateEmitters.get(id) != updateEmitter) {
@@ -439,7 +495,7 @@ public class UpdateStreams {
   }
 
   private boolean pingUpdateEmitter(
-      final String id,
+      final Long id,
       final UpdateEmitter updateEmitter) {
 
     try {
@@ -463,7 +519,7 @@ public class UpdateStreams {
 
   /** Ends a stream whose browser is still there, so the browser is told why. */
   private void closeUpdateEmitter(
-      final String id,
+      final Long id,
       final ClosingReason reason) {
 
     final var closed = updateEmitters.remove(id);
@@ -475,7 +531,7 @@ public class UpdateStreams {
 
   /** Drops a stream which cannot be written to any more. */
   private void removeUpdateEmitter(
-      final String id) {
+      final Long id) {
 
     final var removed = updateEmitters.remove(id);
     if (removed != null) {

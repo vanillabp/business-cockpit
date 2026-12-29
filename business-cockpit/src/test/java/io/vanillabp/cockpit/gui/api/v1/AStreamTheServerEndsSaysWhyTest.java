@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.AfterEach;
@@ -20,10 +21,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.DeferredSecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -36,6 +44,8 @@ import io.vanillabp.cockpit.config.properties.ApplicationProperties;
 import io.vanillabp.cockpit.gui.api.v1.UpdateStreamFixtures.Person;
 import io.vanillabp.cockpit.support.security.BcUnauthorizedException;
 import io.vanillabp.cockpit.support.security.jwt.JwtAuthenticationToken;
+import io.vanillabp.cockpit.support.security.jwt.JwtSecurityContextRepository;
+import io.vanillabp.cockpit.support.security.jwt.JwtUserDetailsProvider;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
 import io.vanillabp.integration.test.utils.CapturedOutput;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
@@ -52,10 +62,14 @@ class AStreamTheServerEndsSaysWhyTest {
 
   private static final Person MARTIN = Person.of("martin", "accounting");
 
+  private static final Person PETRA = Person.of("petra", "sales");
+
   @RestController
   static class ControllerLikeTheGuiApi {
 
     private final UpdateStreams streams;
+
+    private Person user = MARTIN;
 
     private Optional<Instant> signInExpiresAt = Optional.empty();
 
@@ -69,7 +83,7 @@ class AStreamTheServerEndsSaysWhyTest {
     @GetMapping("/gui/api/v1/updates")
     public SseEmitter updates() {
 
-      return streams.subscribe(MARTIN, signInExpiresAt);
+      return streams.subscribe(user, signInExpiresAt);
 
     }
 
@@ -86,8 +100,15 @@ class AStreamTheServerEndsSaysWhyTest {
   @BeforeEach
   void noStreamOpenYet() {
 
+    openACockpitWith(new ApplicationProperties());
+
+  }
+
+  private void openACockpitWith(
+      final ApplicationProperties properties) {
+
     taskScheduler = mock(TaskScheduler.class);
-    streams = new UpdateStreams(new ApplicationProperties(), taskScheduler, List.of());
+    streams = new UpdateStreams(properties, taskScheduler, List.of());
     controller = new ControllerLikeTheGuiApi(streams);
     cockpit = MockMvcBuilders
         .standaloneSetup(controller)
@@ -130,6 +151,141 @@ class AStreamTheServerEndsSaysWhyTest {
     assertThatItWasClosedBecauseOf("SHUTDOWN", browser);
     assertThatItWasClosedBecauseOf("SHUTDOWN", secondBrowser);
     assertThat(streams.openStreams()).isEmpty();
+
+  }
+
+  @Test
+  void theOldestStreamsOfAUserEndAboveTheLimit() throws Exception {
+
+    limitTheStreamsPerUserTo("2");
+    controller.user = PETRA;
+    final var petra = openStream();
+    controller.user = MARTIN;
+    final var oldest = openStream();
+    final var second = openStream();
+    assertThat(oldest.getContentAsString()).as("two streams are allowed").doesNotContain("CLOSING");
+
+    final var third = openStream();
+
+    assertThatItWasClosedBecauseOf("TOO_MANY_STREAMS", oldest);
+    assertThat(oldest.getContentAsString())
+        .as("an EventSource connects again by itself, so it is asked to wait")
+        .contains("retry:60000\n");
+    for (final var stillOpen : List.of(petra, second, third)) {
+      assertThat(stillOpen.getContentAsString()).doesNotContain("CLOSING");
+    }
+    assertThat(streams.openStreams()).hasSize(3);
+
+  }
+
+  @Test
+  void aUserHasTwentyStreamsUnlessConfiguredOtherwise() throws Exception {
+
+    for (var opened = 0; opened < 21; ++opened) {
+      openStream();
+    }
+
+    assertThat(streams.openStreams()).hasSize(20);
+
+  }
+
+  @Test
+  void aLimitBelowOneIsReplacedByTheDefaultAndTheLogNamesTheKey(
+      final CapturedOutput output) throws Exception {
+
+    limitTheStreamsPerUserTo("0");
+    openStream();
+    openStream();
+
+    assertThat(streams.openStreams()).hasSize(2);
+    assertThat(output.getAllOfThisTest())
+        .contains("'business-cockpit.gui-sse.max-streams-per-user' is 0")
+        .contains("default of 20");
+
+  }
+
+  @Test
+  void aLogoutEndsTheStreamsOfItsUserOnly() throws Exception {
+
+    final var first = openStream();
+    final var second = openStream();
+    controller.user = PETRA;
+    final var petra = openStream();
+
+    logout(token("martin"));
+
+    assertThatItWasClosedBecauseOf("LOGOUT", first);
+    assertThatItWasClosedBecauseOf("LOGOUT", second);
+    assertThat(first.getContentAsString()).doesNotContain("retry:");
+    assertThat(petra.getContentAsString()).doesNotContain("CLOSING");
+    assertThat(streams.openStreams()).hasSize(1);
+
+  }
+
+  @Test
+  void aLogoutWithoutALoginEndsNoStream() throws Exception {
+
+    openStream();
+
+    logout(null);
+
+    assertThat(streams.openStreams()).hasSize(1);
+
+  }
+
+  /** Neither an expired token nor a user directory which fails may keep somebody logged in. */
+  @Test
+  void aLogoutGoesOnIfTheLoginCannotBeRead(
+      final CapturedOutput output) throws Exception {
+
+    openStream();
+
+    logoutWhichReadsTheCookieBy(new BadJwtException("expired"));
+    assertThat(output.getAllOfThisTest()).doesNotContain(" WARN ");
+
+    logoutWhichReadsTheCookieBy(new IllegalStateException("the directory is down"));
+    assertThat(output.getAllOfThisTest()).contains("Could not close the update streams at a logout");
+    assertThat(streams.openStreams()).hasSize(1);
+
+  }
+
+  private void logoutWhichReadsTheCookieBy(
+      final RuntimeException failure) {
+
+    final var cookie = mock(JwtSecurityContextRepository.class);
+    when(cookie.loadDeferredContext(any())).thenThrow(failure);
+    new CloseUpdateStreamsAtLogout(streams, cookie, new JwtUserDetailsProvider())
+        .logout(new MockHttpServletRequest(), new MockHttpServletResponse(), null);
+
+  }
+
+  private void logout(
+      final Authentication login) {
+
+    final var cookie = mock(JwtSecurityContextRepository.class);
+    final var context = mock(DeferredSecurityContext.class);
+    when(context.get()).thenReturn(new SecurityContextImpl());
+    when(cookie.loadDeferredContext(any())).thenReturn(context);
+    new CloseUpdateStreamsAtLogout(streams, cookie, new JwtUserDetailsProvider())
+        .logout(new MockHttpServletRequest(), new MockHttpServletResponse(), login);
+
+  }
+
+  private static JwtAuthenticationToken token(
+      final String userId) {
+
+    return new JwtAuthenticationToken(
+        Jwt.withTokenValue("token").header("alg", "HS256").subject(userId).build(), List.of());
+
+  }
+
+  private void limitTheStreamsPerUserTo(
+      final String limit) {
+
+    openACockpitWith(new Binder(new MapConfigurationPropertySource(Map.of(
+        "business-cockpit.gui-sse.max-streams-per-user", limit)))
+        .bind("business-cockpit", ApplicationProperties.class)
+        .get());
 
   }
 

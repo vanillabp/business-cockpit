@@ -2,6 +2,9 @@ package io.vanillabp.cockpit.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.config.Customizer.withDefaults;
 
 import java.util.Base64;
@@ -43,11 +46,14 @@ import org.springframework.web.context.support.GenericWebApplicationContext;
 
 import io.vanillabp.cockpit.bpms.BpmsApiProperties;
 import io.vanillabp.cockpit.config.properties.ApplicationProperties;
+import io.vanillabp.cockpit.gui.api.v1.CloseUpdateStreamsAtLogout;
+import io.vanillabp.cockpit.gui.api.v1.UpdateStreams;
 import io.vanillabp.cockpit.support.security.jwt.JwtAuthenticationToken;
 import io.vanillabp.cockpit.support.security.jwt.JwtAuthenticationTokenMapper;
 import io.vanillabp.cockpit.support.security.jwt.JwtMapper;
 import io.vanillabp.cockpit.support.security.jwt.JwtProperties;
 import io.vanillabp.cockpit.support.security.jwt.JwtSecurityContextRepository;
+import io.vanillabp.cockpit.support.security.jwt.JwtUserDetailsProvider;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
 import io.vanillabp.cockpit.support.security.usercontext.UserDirectoryService;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
@@ -79,6 +85,8 @@ class SecurityChainsTest {
    * Any HMAC key of the right length. The chains are built here, not used for cryptography.
    */
   private static final String HMAC_KEY = Base64.getEncoder().encodeToString(new byte[32]);
+
+  private final UpdateStreams updateStreams = mock(UpdateStreams.class);
 
   private ApplicationProperties applicationProperties() {
 
@@ -176,6 +184,13 @@ class SecurityChainsTest {
 
   }
 
+  private CloseUpdateStreamsAtLogout closeUpdateStreamsAtLogout(
+      final JwtSecurityContextRepository jwtRepository) {
+
+    return new CloseUpdateStreamsAtLogout(updateStreams, jwtRepository, new JwtUserDetailsProvider());
+
+  }
+
   private SecurityFilterChain openIdConnectChain(
       final ObjectProvider<ClientRegistrationRepository> providers) throws Exception {
 
@@ -185,7 +200,8 @@ class SecurityChainsTest {
     final var jwtRepository = new JwtSecurityContextRepository(applicationProperties().getJwt(), jwtMapper);
     final var http = httpSecurity();
     http.setSharedObject(ClientRegistrationRepository.class, providers.getIfAvailable());
-    return configuration.guiHttpSecurity(http, jwtRepository, jwtMapper, providers);
+    return configuration.guiHttpSecurity(http, jwtRepository, jwtMapper, closeUpdateStreamsAtLogout(jwtRepository),
+        providers);
 
   }
 
@@ -202,7 +218,8 @@ class SecurityChainsTest {
     final var jwtMapper = jwtMapper();
     final var jwtRepository = new JwtSecurityContextRepository(applicationProperties().getJwt(), jwtMapper);
     return configuration.guiHttpSecurity(
-        httpSecurity(), jwtRepository, jwtMapper, new SingleUserDirectoryService());
+        httpSecurity(), jwtRepository, jwtMapper, closeUpdateStreamsAtLogout(jwtRepository),
+        new SingleUserDirectoryService());
 
   }
 
@@ -337,10 +354,11 @@ class SecurityChainsTest {
         BpmsApiSecurityConfiguration.class, "bpmsApiHttpSecurity", HttpSecurity.class);
     final var openIdConnectOrder = orderOf(
         GuiSecurityConfiguration.LoginByOpenIdConnect.class, "guiHttpSecurity", HttpSecurity.class,
-        JwtSecurityContextRepository.class, JwtMapper.class, ObjectProvider.class);
+        JwtSecurityContextRepository.class, JwtMapper.class, CloseUpdateStreamsAtLogout.class, ObjectProvider.class);
     final var httpBasicOrder = orderOf(
         GuiSecurityConfiguration.LoginByHttpBasic.class, "guiHttpSecurity", HttpSecurity.class,
-        JwtSecurityContextRepository.class, JwtMapper.class, UserDirectoryService.class);
+        JwtSecurityContextRepository.class, JwtMapper.class, CloseUpdateStreamsAtLogout.class,
+        UserDirectoryService.class);
 
     assertThat(bpmsApiOrder).isLessThan(openIdConnectOrder);
     assertThat(bpmsApiOrder).isLessThan(httpBasicOrder);
@@ -357,12 +375,13 @@ class SecurityChainsTest {
 
     assertThat(GuiSecurityConfiguration.LoginByOpenIdConnect.class
         .getDeclaredMethod("guiHttpSecurity", HttpSecurity.class,
-            JwtSecurityContextRepository.class, JwtMapper.class, ObjectProvider.class)
+            JwtSecurityContextRepository.class, JwtMapper.class, CloseUpdateStreamsAtLogout.class, ObjectProvider.class)
         .getAnnotation(Bean.class))
         .isNotNull();
     assertThat(GuiSecurityConfiguration.LoginByHttpBasic.class
         .getDeclaredMethod("guiHttpSecurity", HttpSecurity.class,
-            JwtSecurityContextRepository.class, JwtMapper.class, UserDirectoryService.class)
+            JwtSecurityContextRepository.class, JwtMapper.class, CloseUpdateStreamsAtLogout.class,
+            UserDirectoryService.class)
         .getAnnotation(Bean.class))
         .isNotNull();
     assertThat(BpmsApiSecurityConfiguration.class
@@ -494,6 +513,25 @@ class SecurityChainsTest {
           .as("the request reaches the proxy")
           .isNotNull();
       assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
+    }
+
+  }
+
+  /**
+   * The logout is answered before the JWT filter runs, so nobody is logged in at that moment. The
+   * user whose streams end comes from the cookie.
+   */
+  @Test
+  void aLogoutEndsTheUpdateStreamsOfTheUserInTheCookie() throws Exception {
+
+    for (final var chain : bothGuiChains()) {
+      clearInvocations(updateStreams);
+      final var request = new MockHttpServletRequest("GET", "/logout");
+      request.setCookies(new Cookie("bc", loginToken()));
+
+      new FilterChainProxy(chain).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+      verify(updateStreams).closeStreamsOf("test");
     }
 
   }

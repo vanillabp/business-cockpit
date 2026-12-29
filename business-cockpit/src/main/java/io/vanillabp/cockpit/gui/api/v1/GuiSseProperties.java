@@ -11,6 +11,9 @@ public class GuiSseProperties {
   /** The default for {@link #getMaxKnownIdsPerStream()}, used as well when it is set below one. */
   public static final int DEFAULT_MAX_KNOWN_IDS_PER_STREAM = 2_000;
 
+  /** The default for {@link #getMaxStreamsPerUser()}, used as well when it is set below one. */
+  public static final int DEFAULT_MAX_STREAMS_PER_USER = 20;
+
   /** Creates the settings with their defaults. Spring binds the configured values afterwards. */
   public GuiSseProperties() {
   }
@@ -24,6 +27,8 @@ public class GuiSseProperties {
   private int maxItemsPerUpdate = 100;
 
   private int maxKnownIdsPerStream = DEFAULT_MAX_KNOWN_IDS_PER_STREAM;
+
+  private int maxStreamsPerUser = DEFAULT_MAX_STREAMS_PER_USER;
 
   /**
    * How often the changes matched to the streams are written to the browsers.
@@ -128,6 +133,26 @@ public class GuiSseProperties {
   public void setMaxKnownIdsPerStream(
       int maxKnownIdsPerStream) {
     this.maxKnownIdsPerStream = maxKnownIdsPerStream;
+  }
+
+  /**
+   * How many update streams one user may have open at one instance of the cockpit. Each open
+   * browser tab has one. If a user opens one more, their oldest stream ends.
+   *
+   * @return The number of streams
+   */
+  public int getMaxStreamsPerUser() {
+    return maxStreamsPerUser;
+  }
+
+  /**
+   * Sets how many update streams one user may have open at one instance of the cockpit.
+   *
+   * @param maxStreamsPerUser The number of streams, at least one
+   */
+  public void setMaxStreamsPerUser(
+      int maxStreamsPerUser) {
+    this.maxStreamsPerUser = maxStreamsPerUser;
   }
 
 }
