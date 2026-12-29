@@ -730,7 +730,8 @@ it serves no user interface, and a path no API knows gets 404 instead of the sin
 application.
 
 If your application brings a user interface of its own, name its `index.html` with
-`business-cockpit.spa-default-file`, for example `classpath:/static/index.html`, and unknown paths get it
+`application.spa-default-file` (from 1.1 on `business-cockpit.spa-default-file`), for example
+`classpath:/static/index.html`, and unknown paths get it
 as before. The library has no value for the key any more, see "Two values are the application's" below. Decisions 62 and 63 in [DECISIONS.md](./DECISIONS.md) have the details.
 
 ### `OpenTasks` is gone
@@ -840,10 +841,11 @@ behaves:
 
 The start tells you this.
 
-The library has no value for `business-cockpit.spa-default-file` and `business-cockpit.default-locale`
-any more. `container` sets both in its `application.yaml`.
+The library has no value for `application.spa-default-file` (from 1.1 on
+`business-cockpit.spa-default-file`) and `business-cockpit.default-locale` any more. `container` sets
+both in its `application.yaml`.
 
-- `business-cockpit.spa-default-file` was `classpath:/static/index.html`. Without it, every path no API
+- `application.spa-default-file` was `classpath:/static/index.html`. Without it, every path no API
   knows gets 404, and the log says so on every start. If your application has a user interface,
   write the key.
 - `business-cockpit.default-locale` was German. `container` sets English now, so the delivered

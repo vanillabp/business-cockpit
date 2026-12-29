@@ -13,6 +13,7 @@ there would reach only the applications whose authors read about it, and it woul
 whole cockpit. The filter works with every chain and touches nothing but the pages of the modules.
 
 **What a module can do with it.** It may allow a frame of another site for its own pages. That is its
-decision, as it is without the cockpit in front of it.
+decision, as it is without the cockpit in front of it. An operator who wants `DENY` for every module cannot
+get that from the chain any more, only from the modules or from a server in front of the cockpit.
 
 Test: `ProxyGatewayTest`, with a module and the proxy.

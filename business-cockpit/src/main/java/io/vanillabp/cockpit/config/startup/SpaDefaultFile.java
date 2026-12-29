@@ -27,7 +27,8 @@ public final class SpaDefaultFile {
 
     return CockpitConfiguration
         .valueOf(environment, CockpitConfiguration.SPA_DEFAULT_FILE)
-        .or(() -> CockpitConfiguration.valueOf(environment, CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0));
+        .or(() -> CockpitConfiguration.valueOf(environment, CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0))
+        .map(String::trim);
 
   }
 
@@ -41,7 +42,6 @@ public final class SpaDefaultFile {
       final Environment environment) {
 
     return configuredIn(environment)
-        .map(String::trim)
         .filter(file -> !CockpitConfiguration.NO_SPA.equalsIgnoreCase(file));
 
   }
@@ -55,9 +55,12 @@ public final class SpaDefaultFile {
   static Optional<Contradiction> contradictionIn(
       final Environment environment) {
 
-    final var value = CockpitConfiguration.valueOf(environment, CockpitConfiguration.SPA_DEFAULT_FILE);
+    final var value = CockpitConfiguration
+        .valueOf(environment, CockpitConfiguration.SPA_DEFAULT_FILE)
+        .map(String::trim);
     final var valueOfTheOldKey = CockpitConfiguration
-        .valueOf(environment, CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0);
+        .valueOf(environment, CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0)
+        .map(String::trim);
     return value.isPresent() && valueOfTheOldKey.isPresent() && !value.equals(valueOfTheOldKey)
         ? Optional.of(new Contradiction(value.get(), valueOfTheOldKey.get()))
         : Optional.empty();

@@ -457,7 +457,8 @@ class StartupConfigurationCheckTest {
   void bothNamesOfTheKeyOfTheShellMayHoldTheSameValue() {
 
     final var environment = configurationWithout();
-    environment.setProperty(CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0, "classpath:/static/index.html");
+    // a blank at the end is no other value
+    environment.setProperty(CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0, "classpath:/static/index.html ");
 
     check.checkConfigurationOf(environment);
 
