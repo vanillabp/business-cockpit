@@ -7,8 +7,8 @@ section does not name keeps working.
 The wiki page [Releases](https://github.com/vanillabp/business-cockpit/wiki/Releases) tells the
 whole story of a version. This file is the short list of what somebody has to touch.
 
-The last release is 0.4.3. If your application is on it or on an older one, start at
-[From 0.4.x and earlier](#from-04x-and-earlier).
+If your application is on 1.0, go to [From 1.0 to 1.1](#from-10-to-11). If it is on 0.4.3 or on an
+older version, start at [From 0.4.x and earlier](#from-04x-and-earlier).
 
 ## Short version
 
@@ -1248,3 +1248,75 @@ module behind the proxy does not know the user, and the login is not renewed. Se
 with a post processor of the login filter instead, as `GuiSecurityConfiguration` of `container`
 does and the wiki page [Security](https://github.com/vanillabp/business-cockpit/wiki/Security)
 shows now.
+
+## From 1.0 to 1.1
+
+Nothing stops the start or the build of an application with the usual controllers and chains. Without
+the changes below it works as with 1.0, with one exception: a user has
+[at most 20 update streams](#a-user-has-at-most-20-update-streams-at-one-instance).
+
+### A login may end at another instance
+
+No start tells you this.
+
+With several instances and a login by OpenID Connect, the provider can send the browser back to another
+instance than the one where the login started. The login in progress was kept in the HTTP session of the
+first one, so the person ended at `/login?error`. The chain of `container` keeps it in an encrypted
+cookie now, and needs no sticky sessions.
+
+Your application has its own copy of the chain, so it gets this only by changing it. Copy
+`KeepTheLoginInProgressInACookie` from `container` and set it as the `authorizationRequestRepository` of
+`oauth2Login`. Keep the page to open in a `CookieRequestCache`, and give the same cache to a success
+handler of your own with `setRequestCache`. The wiki page
+[Security](https://github.com/vanillabp/business-cockpit/wiki/Security#putting-an-identity-provider-in-front-of-it)
+shows the whole chain. With one instance you may leave the chain as it is.
+
+### A logout ends the update streams of the user
+
+No start tells you this.
+
+The library brings the bean `CloseUpdateStreamsAtLogout`. Add it to the logout of your chain, or a
+logout ends no stream, as before:
+
+```java
+.logout(logout -> logout
+    .addLogoutHandler(closeUpdateStreamsAtLogout)
+```
+
+### A user has at most 20 update streams at one instance
+
+Each open browser tab has one. If a user opens one more, their oldest stream ends. Raise
+`business-cockpit.gui-sse.max-streams-per-user` if your users work with more tabs.
+
+### The update stream says why it ends, and that a row may be gone
+
+This is for a user interface of your own. One which does not know the two new events works as before.
+
+- `CLOSING` is the last event of a stream which the cockpit ends on purpose. Its `reason` says whether
+  the browser connects again at once, later or not by itself.
+- `NoLongerVisible` says that somebody lost the sight of a user task or a case. It carries no id but a
+  `rowHash`, and each task and case of the GUI API has the same field. If a row the browser shows has the
+  same value, load its list again. With several instances, a list needs this to drop a task which was
+  taken away.
+- `GET /gui/api/v1/updates` answers 401 when the sign-in has expired, also in the minute in which the
+  cockpit still accepts its token elsewhere.
+
+Both events are in `business-cockpit/src/main/resources/api/gui/v1.yaml`, and `rowHash` is in
+`apis/official-gui-api/openapi/v1.yaml`.
+
+### The list controllers are asked when an update stream opens
+
+The log tells you this, if one of them fails.
+
+`userTasksVisibleTo` and `workflowsVisibleTo` are now called when a user opens an update stream as well.
+So the stream knows about a list which shows more than the default view. That request is not one of the
+list, so let both methods answer from the user alone. A list which fails there is left out with one
+warning, and works as before.
+
+### The two audiences of the update stream take the lists
+
+The build tells you this, if it concerns you.
+
+The constructors of `UserTaskStreamAudience` and `WorkflowStreamAudience` have a second argument, the
+lists of the application. The cockpit creates both itself, so only code which creates them has to
+change.
