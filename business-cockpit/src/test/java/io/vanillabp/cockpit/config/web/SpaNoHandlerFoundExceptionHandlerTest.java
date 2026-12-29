@@ -6,12 +6,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -25,8 +26,20 @@ class SpaNoHandlerFoundExceptionHandlerTest {
   private SpaNoHandlerFoundExceptionHandler handlerWithShellAt(
       final String defaultFile) {
 
+    return handlerWith(CockpitConfiguration.SPA_DEFAULT_FILE, defaultFile);
+
+  }
+
+  private SpaNoHandlerFoundExceptionHandler handlerWith(
+      final String key,
+      final String defaultFile) {
+
     final var handler = new SpaNoHandlerFoundExceptionHandler();
-    ReflectionTestUtils.setField(handler, "defaultFile", defaultFile);
+    final var environment = new MockEnvironment();
+    if (defaultFile != null) {
+      environment.setProperty(key, defaultFile);
+    }
+    ReflectionTestUtils.setField(handler, "environment", environment);
     ReflectionTestUtils.setField(handler, "resourceLoader", new DefaultResourceLoader());
     return handler;
 
@@ -43,22 +56,16 @@ class SpaNoHandlerFoundExceptionHandlerTest {
   }
 
   /**
-   * The library has no value for {@code application.spa-default-file}. Without one, an unknown
+   * The library has no value for {@code business-cockpit.spa-default-file}. Without one, an unknown
    * path gets 404 and not an error.
    */
   @Test
-  void anApplicationWhichNamesNoShellAnswersNotFound() throws Exception {
+  void anApplicationWhichNamesNoShellAnswersNotFound() {
 
     assertThat(handlerWithShellAt(null).handleNotFound().getStatusCode())
         .isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(handlerWithShellAt("").handleNotFound().getStatusCode())
         .isEqualTo(HttpStatus.NOT_FOUND);
-    // the empty default after the colon: the library names no file, the module container does
-    assertThat(SpaNoHandlerFoundExceptionHandler.class
-        .getDeclaredField("defaultFile")
-        .getAnnotation(Value.class)
-        .value())
-        .isEqualTo("${application.spa-default-file:}");
 
   }
 
@@ -80,11 +87,15 @@ class SpaNoHandlerFoundExceptionHandlerTest {
 
   }
 
-  @Test
-  void anApplicationWithAShellAnswersWithIt() {
+  @ParameterizedTest
+  @ValueSource(strings = {
+      CockpitConfiguration.SPA_DEFAULT_FILE, CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0
+  })
+  void anApplicationWithAShellAnswersWithItUnderBothNamesOfTheKey(
+      final String key) {
 
     // any file on the class path stands in for a shell here
-    final var response = handlerWithShellAt("classpath:/api/gui/v1.yaml").handleNotFound();
+    final var response = handlerWith(key, "classpath:/api/gui/v1.yaml").handleNotFound();
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.TEXT_HTML);

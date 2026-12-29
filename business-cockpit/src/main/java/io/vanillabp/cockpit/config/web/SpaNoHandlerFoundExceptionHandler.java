@@ -3,21 +3,20 @@ package io.vanillabp.cockpit.config.web;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
+import io.vanillabp.cockpit.config.startup.SpaDefaultFile;
 
 /**
  * Makes deep links into the single-page application work. The browser asks the server for a path
@@ -31,7 +30,7 @@ import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
  * decision 62 in the repository's DECISIONS.md. An application without one of its own answers an
  * unknown path with 404, the same as a server which has no single-page application at all.
  * <p>
- * The library has no value for {@code application.spa-default-file}, because only the application
+ * The library has no value for {@code business-cockpit.spa-default-file}, because only the application
  * knows where its shell is. Without the value every unknown path gets 404, and the startup check
  * says so. With the value {@code none} the answer is the same, and the startup check stays silent:
  * the application says that it has no shell, for example because another server delivers the user
@@ -41,8 +40,8 @@ import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class SpaNoHandlerFoundExceptionHandler {
 
-  @Value("${application.spa-default-file:}")
-  private String defaultFile;
+  @Autowired
+  private Environment environment;
 
   @Autowired
   private ResourceLoader resourceLoader;
@@ -63,11 +62,12 @@ public class SpaNoHandlerFoundExceptionHandler {
   })
   public ResponseEntity<Resource> handleNotFound() {
 
-    if (!StringUtils.hasText(defaultFile) || CockpitConfiguration.NO_SPA.equalsIgnoreCase(defaultFile.trim())) {
-      return ResponseEntity.notFound().build();
-    }
-    final var shell = resourceLoader.getResource(defaultFile);
-    if (!shell.exists()) {
+    final var shell = SpaDefaultFile
+        .shellIn(environment)
+        .map(resourceLoader::getResource)
+        .filter(Resource::exists)
+        .orElse(null);
+    if (shell == null) {
       return ResponseEntity.notFound().build();
     }
 

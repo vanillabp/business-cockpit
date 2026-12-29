@@ -714,7 +714,7 @@ it serves no user interface, and a path no API knows gets 404 instead of the sin
 application.
 
 If your application brings a user interface of its own, name its `index.html` with
-`application.spa-default-file`, for example `classpath:/static/index.html`, and unknown paths get it
+`business-cockpit.spa-default-file`, for example `classpath:/static/index.html`, and unknown paths get it
 as before. The library has no value for the key any more, see "Two values are the application's" below. Decisions 62 and 63 in [DECISIONS.md](./DECISIONS.md) have the details.
 
 ### `OpenTasks` is gone
@@ -824,10 +824,10 @@ behaves:
 
 The start tells you this.
 
-The library has no value for `application.spa-default-file` and `business-cockpit.default-locale`
+The library has no value for `business-cockpit.spa-default-file` and `business-cockpit.default-locale`
 any more. `container` sets both in its `application.yaml`.
 
-- `application.spa-default-file` was `classpath:/static/index.html`. Without it, every path no API
+- `business-cockpit.spa-default-file` was `classpath:/static/index.html`. Without it, every path no API
   knows gets 404, and the log says so on every start. If your application has a user interface,
   write the key.
 - `business-cockpit.default-locale` was German. `container` sets English now, so the delivered
@@ -1320,3 +1320,14 @@ The build tells you this, if it concerns you.
 The constructors of `UserTaskStreamAudience` and `WorkflowStreamAudience` have a second argument, the
 lists of the application. The cockpit creates both itself, so only code which creates them has to
 change.
+
+### `application.spa-default-file` is `business-cockpit.spa-default-file`
+
+The start tells you this, in one line at INFO.
+
+The key which names the shell of the user interface starts with `business-cockpit` now, like the other
+keys of the application. The old name still works, so you may leave it. If both are written with
+different values, the start ends and names them.
+
+If another server delivers your user interface, write `business-cockpit.spa-default-file: none`. The
+warning about the missing key goes away then. An unknown path gets 404, as without a value.

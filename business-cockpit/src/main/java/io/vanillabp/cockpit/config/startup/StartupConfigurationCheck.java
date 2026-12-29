@@ -20,6 +20,7 @@ import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.MONGODB_U
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.SMTP_ENABLED;
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.SMTP_FROM;
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.SPA_DEFAULT_FILE;
+import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0;
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.TITLE_LONG;
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.TITLE_SHORT;
 import static io.vanillabp.cockpit.config.startup.CockpitConfiguration.TRUST_FORWARDED_HEADERS_OF_PRIVATE_NETWORKS;
@@ -175,12 +176,14 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
     failOnAJwtCookieABrowserDrops(environment);
     failOnAnUnusableSortIndexLimit(environment);
     failOnAnUnusableUserDirectory(environment);
+    failOnTwoValuesForTheShell(environment);
     generateAJwtKeyIfNoneIsConfigured(environment);
     warnAboutAWeakJwtKey(environment);
     warnAboutALoginWhichIsNeverRenewed(environment);
     warnAboutACookieWhichIsNotSecureOverHttps(environment);
     warnAboutKafkaIngestion(environment);
     warnAboutUserDirectorySettingsWhichAreNotRead(environment);
+    nameTheNewKeyOfTheShell(environment);
     warnAboutTheRemainingValues(environment);
 
   }
@@ -315,6 +318,35 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
     if (!unusable.isEmpty()) {
       throw new UserDirectoryIsNotUsableException(unusable);
     }
+
+  }
+
+  /**
+   * The key of the shell has two names. If both are written and differ, one of them would be ignored
+   * without a word.
+   */
+  private void failOnTwoValuesForTheShell(
+      final Environment environment) {
+
+    SpaDefaultFile
+        .contradictionIn(environment)
+        .ifPresent(contradiction -> {
+          throw new SpaDefaultFileContradictsItselfException(contradiction);
+        });
+
+  }
+
+  /**
+   * The old name works, so this is no warning. It is one line for whoever tidies up the configuration.
+   */
+  private void nameTheNewKeyOfTheShell(
+      final Environment environment) {
+
+    if (CockpitConfiguration.isMissing(environment, SPA_DEFAULT_FILE_OF_1_0)) {
+      return;
+    }
+    logger.info(
+        "The key '{}' is called '{}' now. The old name still works.", SPA_DEFAULT_FILE_OF_1_0, SPA_DEFAULT_FILE);
 
   }
 
@@ -894,13 +926,13 @@ public class StartupConfigurationCheck implements BeanFactoryPostProcessor, Envi
           APPLICATION_VERSION, "The version the user interface displays, usually filled by the build.", "business-cockpit.application-version: \"@project.version@\""));
     }
 
-    if (CockpitConfiguration.isMissing(environment, SPA_DEFAULT_FILE)) {
+    if (SpaDefaultFile.configuredIn(environment).isEmpty()) {
       missing.add(new MissingConfiguration(
           SPA_DEFAULT_FILE, "The shell of the user interface, which a deep link like '/tasklist/4711' is "
               + "answered with. Without it every path no API knows gets 404. If this application delivers "
               + "no user interface, for example because another server does, write '"
               + CockpitConfiguration.NO_SPA
-              + "', and this warning goes away.", "application.spa-default-file: classpath:/static/index.html"));
+              + "', and this warning goes away.", "business-cockpit.spa-default-file: classpath:/static/index.html"));
     }
 
     // these only matter once notification e-mails are actually sent

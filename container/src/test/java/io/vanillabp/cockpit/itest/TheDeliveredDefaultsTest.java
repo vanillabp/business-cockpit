@@ -37,7 +37,7 @@ class TheDeliveredDefaultsTest extends ItestBase {
   @Test
   void aDeepLinkIsAnsweredWithTheShellOnTheClassPath() {
 
-    assertThat(environment.getProperty("application.spa-default-file"))
+    assertThat(environment.getProperty("business-cockpit.spa-default-file"))
         .isEqualTo("classpath:/static/index.html");
 
   }

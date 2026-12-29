@@ -5,6 +5,7 @@ io.vanillabp.cockpit.config.startup.MapKeyDotReplacementIsNotUsableFailureAnalyz
 io.vanillabp.cockpit.config.startup.JwtLifetimeIsNotUsableFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.JwtCookieIsNotUsableFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.SortIndexLimitIsNotUsableFailureAnalyzer,\
+io.vanillabp.cockpit.config.startup.SpaDefaultFileContradictsItselfFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.RemovedPropertyIsSetFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.OldAutoConfigurationIsExcludedFailureAnalyzer,\
 io.vanillabp.cockpit.config.startup.UserDetailsProviderIsMissingFailureAnalyzer,\
