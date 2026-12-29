@@ -2014,9 +2014,10 @@ There is one stream per browser tab. Each subscription gets its own `SseEmitter`
 A stream gets a change in two cases:
 
 - One of its views lets the change through. The views are the widest view of its person
-  (`everythingTheUserMayWorkOn`, `workflowsAddressedTo`), and every view a list of that person was
-  answered with. The second part matters for a list which shows more than the widest view, for
-  example a support team's list of every workflow.
+  (`everythingTheUserMayWorkOn`, `workflowsAddressedTo`), what each list of the application may show
+  that person when the stream opens, and every view a list of that person was answered with. The
+  second part matters for a list which shows more than the widest view, for example a support team's
+  list of every workflow.
 - Its browser shows the entity. This is how a browser learns that it has to drop something its
   person may no longer see. The id is already in the browser, so the wake-up call reveals nothing
   new.
@@ -4724,8 +4725,8 @@ changed the task.
 
 Now the read state is one atomic update of `readBy`, which also raises `version`. It leaves
 `initiator`, `updatedAt` and `updatedBy` as they are. The change stream tells which fields an
-update changed, and an update of nothing but `readBy` and `version` produces no event at all
-(`UserTaskChangedNotification.changesOnlyWhoReadTheTask`). No list of anybody else changes through
+update changed, and an update of nothing but `readBy`, `version` and the cleared mark `lostSight`
+produces no event at all (`UserTaskChangedNotification.changesOnlyWhoReadTheTask`). No list of anybody else changes through
 it, so no list has to load again. The reader's own page already has the answer of its request.
 
 This changes one line of decision 77, that a change of the GUI API is never lost to a report:
