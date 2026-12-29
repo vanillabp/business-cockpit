@@ -47,7 +47,8 @@ public class LoginApiController implements LoginApi {
    * browser then opens a new one.
    *
    * @return The stream, kept open as the response
-   * @throws Exception When no user is signed in yet, as {@link BcUnauthorizedException}
+   * @throws Exception When no user is signed in yet or the sign-in has expired, as
+   *         {@link BcUnauthorizedException}
    */
   @RequestMapping(
       method = RequestMethod.GET,
@@ -62,9 +63,14 @@ public class LoginApiController implements LoginApi {
       throw new BcUnauthorizedException("No user signed in for the update stream");
     }
 
-    return updateStreams.subscribe(
-        user,
-        whenTheSignInExpires(SecurityContextHolder.getContext().getAuthentication()));
+    // the cockpit accepts a token for a minute after it expired, because clocks differ. A stream
+    // for such a token would end at once and ask its browser to connect again, over and over
+    final var signInExpiresAt = whenTheSignInExpires(SecurityContextHolder.getContext().getAuthentication());
+    if (signInExpiresAt.filter(end -> !end.isAfter(Instant.now())).isPresent()) {
+      throw new BcUnauthorizedException("The sign-in for the update stream has expired");
+    }
+
+    return updateStreams.subscribe(user, signInExpiresAt);
 
   }
 

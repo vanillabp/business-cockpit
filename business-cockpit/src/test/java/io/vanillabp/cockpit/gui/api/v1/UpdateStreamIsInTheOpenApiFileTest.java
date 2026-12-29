@@ -41,7 +41,7 @@ class UpdateStreamIsInTheOpenApiFileTest {
         .as("the generator must not write an interface for the stream")
         .isEqualTo(true);
     assertThat((Map<String, Object>) operation.get("x-event-types"))
-        .containsOnlyKeys("UserTask", "Workflow", "ping");
+        .containsOnlyKeys("UserTask", "Workflow", "ping", "CLOSING");
 
     final var content = (Map<String, Object>) ((Map<String, Object>) ((Map<Object, Object>) operation
         .get("responses"))

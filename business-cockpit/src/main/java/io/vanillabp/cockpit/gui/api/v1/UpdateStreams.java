@@ -43,6 +43,9 @@ import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
  * names who made the latest change, as the audience read it, see decision 102 in the
  * repository's DECISIONS.md. An event of a kind no audience decides about, and an event without
  * an entity id, reaches every stream. The ping is such an event: it says nothing about a case.
+ *
+ * <p>When the cockpit ends a stream on purpose, it says why with the event
+ * {@value UpdateEmitter#CLOSING}. So a browser can tell that from a lost connection.
  */
 public class UpdateStreams {
 
@@ -164,7 +167,7 @@ public class UpdateStreams {
     signInExpiresAt.ifPresent(expiresAt -> taskScheduler.schedule(
         () -> {
           logger.debug("Sign-in of update emitter '{}' expired", id);
-          removeUpdateEmitter(id);
+          closeUpdateEmitter(id, ClosingReason.SIGN_IN_EXPIRED);
         },
         expiresAt));
 
@@ -371,7 +374,7 @@ public class UpdateStreams {
         .keySet()
         .stream()
         .toList()
-        .forEach(this::removeUpdateEmitter);
+        .forEach(id -> closeUpdateEmitter(id, ClosingReason.SHUTDOWN));
 
   }
 
@@ -458,6 +461,19 @@ public class UpdateStreams {
 
   }
 
+  /** Ends a stream whose browser is still there, so the browser is told why. */
+  private void closeUpdateEmitter(
+      final String id,
+      final ClosingReason reason) {
+
+    final var closed = updateEmitters.remove(id);
+    if (closed != null) {
+      closed.close(reason);
+    }
+
+  }
+
+  /** Drops a stream which cannot be written to any more. */
   private void removeUpdateEmitter(
       final String id) {
 

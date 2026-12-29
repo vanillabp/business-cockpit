@@ -11,9 +11,11 @@ import java.util.Queue;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import com.jayway.jsonpath.JsonPath;
 
+import io.vanillabp.cockpit.gui.api.v1.UpdateStreams;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -25,6 +27,27 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 @ExtendWith(SuppressOutputExtension.class)
 @SuppressOutputExtension.SuppressBackgroundOutput
 class TheUpdateStreamAsItsOpenApiFileSaysTest extends ItestBase {
+
+  @Autowired
+  private UpdateStreams updateStreams;
+
+  @Test
+  void aStreamTheCockpitEndsSaysWhyInItsLastEvent() {
+
+    final var lines = openEventStream(loginToGui(USER_MARTIN));
+    await().untilAsserted(() -> assertThat(eventsNamed("ping", lines)).isNotEmpty());
+
+    // what the cockpit does when it shuts down
+    updateStreams.closeUpdateStreams();
+
+    await().untilAsserted(() -> assertThat(eventsNamed("CLOSING", lines)).hasSize(1));
+    final var closing = events(lines).getLast();
+    assertThat(closing.name()).isEqualTo("CLOSING");
+    assertThat(closing.id()).as("every event has an id").isNotBlank();
+    assertThat(JsonPath.<Map<String, Object>>read(closing.data(), "$"))
+        .isEqualTo(Map.of("reason", "SHUTDOWN"));
+
+  }
 
   @Test
   void aPingCarriesAnEmptyObject() {

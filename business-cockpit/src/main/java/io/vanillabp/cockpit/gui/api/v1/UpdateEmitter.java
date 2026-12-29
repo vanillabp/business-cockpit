@@ -12,6 +12,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.util.DisconnectedClientHelper;
 
@@ -29,6 +31,11 @@ import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
  * when it decides which changes concern its person.
  */
 public class UpdateEmitter {
+
+  /** The name of the last event of a stream which the cockpit ends on purpose. */
+  public static final String CLOSING = "CLOSING";
+
+  private static final Logger logger = LoggerFactory.getLogger(UpdateEmitter.class);
 
   private final SseEmitter emitter;
 
@@ -347,6 +354,27 @@ public class UpdateEmitter {
       return true;
     }
     return DisconnectedClientHelper.isClientDisconnectedException(failure);
+
+  }
+
+  /**
+   * Ends the stream on purpose and tells the browser why. Without the event the browser would take
+   * the end for a lost connection. If the event cannot be written, the stream ends without it.
+   *
+   * @param reason Why the stream ends, and so what the browser does next
+   */
+  public void close(
+      final ClosingReason reason) {
+
+    // one lock for both, so CLOSING is the last event
+    synchronized (this) {
+      try {
+        send(CLOSING, new ClosingEvent().reason(reason));
+      } catch (Exception e) {
+        logger.debug("Could not tell the browser why its update stream ends", e);
+      }
+      complete();
+    }
 
   }
 
