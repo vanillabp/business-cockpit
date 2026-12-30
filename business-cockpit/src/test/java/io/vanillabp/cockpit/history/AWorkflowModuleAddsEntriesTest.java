@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -120,6 +121,67 @@ class AWorkflowModuleAddsEntriesTest extends HistoryTestBase {
 
   }
 
+  /**
+   * The aggregate of the module has several workflows, and the BPMS has forgotten the task. So the
+   * module guessed the case, and the cockpit knows better.
+   */
+  @Test
+  void theCaseTheCockpitStoredWithTheTaskWinsOverTheReportedOne() {
+
+    aTaskWithoutAHistory("task-1");
+
+    history.add(
+        "entry-1", "task-1", "another-ride", HistoryActor.workflowModule(MODULE, null), STARTED_AT, Map.of(
+            "en", "The papers are complete"));
+
+    assertThat(historyOf(HistoryEntry.USER_TASK, "task-1").getFirst().getWorkflowId()).isEqualTo(CASE);
+    assertThat(textsOfTheCase("task-1")).containsExactly("The papers are complete");
+    assertThat(history.deleteFor(HistoryEntry.WORKFLOW, CASE)).isEqualTo(1);
+
+  }
+
+  /** Then nobody can correct the guess while it is stored, and the case shows the entry all the same. */
+  @Test
+  void aWrongCaseDoesNotHideAnEntryWhichCameBeforeItsTask() {
+
+    history.add(
+        "entry-1", "task-1", "another-ride", HistoryActor.workflowModule(MODULE, null), STARTED_AT, Map.of(
+            "en", "The papers are complete"));
+    aTaskWithoutAHistory("task-1");
+
+    assertThat(textsOfTheCase("task-1")).containsExactly("The papers are complete");
+    assertThat(history.historyOfWorkflow("another-ride", List.of(), 0, 100).getContent())
+        .as("the case which was guessed")
+        .isEmpty();
+
+  }
+
+  /** The history grows without a limit, so a page must not read and sort all of it. */
+  @Test
+  void aPageOfACaseIsReadInTheOrderOfAnIndex() {
+
+    for (var number = 0; number < 200; number++) {
+      add(MODULE, "entry-"
+          + number,
+          "task-"
+              + (number % 5),
+          STARTED_AT.plusMinutes(number), "text");
+    }
+    mongoTemplate.getDb().runCommand(new Document("profile", 2));
+
+    history.historyOfWorkflow(CASE, List.of("task-1", "task-2"), 0, 10);
+
+    mongoTemplate.getDb().runCommand(new Document("profile", 0));
+    final var read = mongoTemplate
+        .getCollection("system.profile")
+        .find(new Document("command.find", "history"))
+        .first();
+    assertThat(read.getString("planSummary")).startsWith("IXSCAN");
+    assertThat(read.containsKey("hasSortStage")).as(read.toJson()).isFalse();
+    assertThat(read.getInteger("docsExamined")).as(read.toJson()).isLessThanOrEqualTo(15);
+
+  }
+
   /** The creation of the task may still be waiting in the outbox of the module. */
   @Test
   void anEntryMayArriveBeforeItsTask() {
@@ -179,7 +241,7 @@ class AWorkflowModuleAddsEntriesTest extends HistoryTestBase {
     final var outcome = add(MODULE, "entry-1", null, STARTED_AT, "Credit check done");
 
     assertThat(outcome.isUpToDate()).isFalse();
-    assertThat(outcome.reason()).contains("taxi-ride/entry-1").doesNotContain("Credit check");
+    assertThat(outcome.reason()).contains("entry-1", "taxi-ride").doesNotContain("Credit check");
 
   }
 

@@ -1402,6 +1402,17 @@ languages.
 - Update the cockpit before the workflow modules which call them. A cockpit of version 1.0 does not
   know these entries. Over REST the module drops each one with a warning. Over Kafka the cockpit logs an
   error for each one and reads on, and the module does not notice.
+- During a rolling update, instances with the old extension may take such an entry from the shared
+  outbox. They do not know it. The log has a WARN with "no phase-two operation of that name is
+  registered", and the entry waits until a new instance takes it. That is harmless. Finish the update
+  within four hours, because then the outbox blocks an entry which failed 50 times (the default of
+  `vanillabp.outbox.block-after-attempts`).
+- If you go back to the old extension, entries which are still waiting are blocked after that time, with
+  one ERROR each. Everything else is reported as before. Look for the operation
+  `businesscockpit:ADD_HISTORY_ENTRY` in the outbox. Delete these entries, or keep them and open them
+  again once the new extension is back. The page
+  [Blocked outbox entries](https://github.com/vanillabp/adapter-platform-integration/wiki/Blocked-outbox-entries)
+  has the statements for both.
 - If your application brings a `BusinessCockpitTransport` of its own, implement `addHistoryEntry` in it.
   Without it, such an entry is dropped with a warning.
 - If you have an implementation of `BusinessCockpitService`, for a test for example, it needs the two new

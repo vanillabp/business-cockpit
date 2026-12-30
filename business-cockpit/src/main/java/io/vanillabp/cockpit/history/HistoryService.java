@@ -28,6 +28,7 @@ import io.vanillabp.cockpit.history.model.HistoryEntry;
 import io.vanillabp.cockpit.mongo.CockpitTransactions;
 import io.vanillabp.cockpit.mongo.MongoDbProperties;
 import io.vanillabp.cockpit.mongo.MongoDbProperties.Mode;
+import io.vanillabp.cockpit.tasklist.model.UserTask;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -146,11 +147,14 @@ public class HistoryService {
    * Stores an entry a workflow module added itself. Whether the cockpit knows the user task or the
    * case already does not matter. Its creation may still be on the way, and until it is there nobody
    * can read the entry.
+   * <p>
+   * The case of a user task the cockpit holds is the one stored with the task, whatever the report
+   * says. A workflow module cannot always tell it: the BPMS may have forgotten a task which ended.
    *
    * @param idWithinTheModule The id the workflow module gave the entry. An entry of the same module
    *        and id which is there already stays as it is.
    * @param userTaskId The user task it is about, or {@code null} for one about the case
-   * @param workflowId The id of the case
+   * @param workflowId The id of the case, as the workflow module reports it
    * @param by The workflow module, and the user it names
    * @param at When it happened
    * @param texts What happened, as a text per language. A blank text is left out.
@@ -185,19 +189,34 @@ public class HistoryService {
       throw new BcInvalidRequestException("'texts' holds no text");
     }
 
-    final var entry = HistoryEntry.addedByAWorkflowModule(
-        idWithinTheModule, userTaskId, workflowId, by, at, written);
     try {
-      mongoTemplate.insert(entry);
+      mongoTemplate.insert(HistoryEntry.addedByAWorkflowModule(
+          idWithinTheModule, userTaskId, storedCaseOr(workflowId, userTaskId), by, at, written));
       return OutcomeOfStoring.upToDate();
     } catch (DuplicateKeyException e) {
-      log.debug("Entry '{}' of the history is there already", entry.getId());
+      log.debug("Entry '{}' of workflow module '{}' is in the history already", idWithinTheModule, by.id());
       return OutcomeOfStoring.upToDate();
     } catch (Exception e) {
       return OutcomeOfStoring.saveFailed("entry '"
-          + entry.getId()
-          + "' of the history", e);
+          + idWithinTheModule
+          + "' of workflow module '"
+          + by.id()
+          + "' for the history", e);
     }
+
+  }
+
+  private String storedCaseOr(
+      final String reported,
+      final String userTaskId) {
+
+    if (userTaskId == null) {
+      return reported;
+    }
+    final var query = new Query(Criteria.where("id").is(userTaskId));
+    query.fields().include("workflowId");
+    final var userTask = mongoTemplate.findOne(query, UserTask.class);
+    return (userTask == null) || (userTask.getWorkflowId() == null) ? reported : userTask.getWorkflowId();
 
   }
 
@@ -237,6 +256,10 @@ public class HistoryService {
   /**
    * One page of the history of a case, the newest entry first. Nobody is asked here whether the
    * caller may see the case or its user tasks. That is the caller's to do before.
+   * <p>
+   * The caller names the user tasks, and an entry is found by its task alone. The case stored with the
+   * entry is not asked. It can be the wrong one for an entry which came before its task, see
+   * {@link #add}.
    *
    * @param workflowId The id of the case
    * @param userTaskIds The user tasks of the case whose entries are wanted as well
@@ -256,8 +279,9 @@ public class HistoryService {
     return pageOf(
         userTaskIds.isEmpty()
             ? itsOwn.and("entityId").is(workflowId)
-            : Criteria.where("workflowId").is(workflowId).orOperator(
-                itsOwn, Criteria.where("entity").is(HistoryEntry.USER_TASK).and("entityId").in(userTaskIds)),
+            : new Criteria().orOperator(
+                itsOwn.and("entityId").is(workflowId),
+                Criteria.where("entity").is(HistoryEntry.USER_TASK).and("entityId").in(userTaskIds)),
         pageNumber,
         pageSize);
 

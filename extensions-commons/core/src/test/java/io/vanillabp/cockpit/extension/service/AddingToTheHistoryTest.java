@@ -248,6 +248,39 @@ public class AddingToTheHistoryTest {
   }
 
   @Test
+  @DisplayName("A task VanillaBP wrote down without its case, but in the process of the aggregate, runs in the case")
+  public void theInstanceOfAnOpenUserTaskIsItsCase() {
+
+    half.workflows = List.of("workflow-1", "workflow-2");
+    election.openTasks = List
+        .of(new OpenUserTask("c8", null, "workflow-2", PROCESS_ID, "11", "approve", "Activity_1", "1"));
+
+    service().addToUserTaskHistory(AGGREGATE_ID, CHECK_DONE, "11");
+
+    assertEquals("workflow-2", theOnlyEntry().workflowId());
+
+  }
+
+  @Test
+  @DisplayName("An entry of a workflow the BPMS removed for good is dropped with a warning instead of being blocked")
+  public void theWorkflowIsGone(
+      final CapturedOutput output) {
+
+    half.gone = "its history was cleaned up";
+    final var threeSecondsOld = new HistoryEntryEvent(
+        "entry-1", MODULE_ID, null, null, OffsetDateTime.now().minusSeconds(3), CHECK_DONE, null, "host-1");
+
+    extension.dispatch(threeSecondsOld);
+
+    assertTrue(transport.sent.isEmpty());
+    assertTrue(
+        output.getAllOfThisTest().contains("Dropping an entry of the history of aggregate 'aggregate-1'"),
+        output.getAllOfThisTest());
+    assertTrue(output.getAllOfThisTest().contains("its history was cleaned up"));
+
+  }
+
+  @Test
   @DisplayName("Where the BPMS half cannot answer right away, the note of the start names the workflow")
   public void theNoteOfTheStart() {
 
@@ -304,7 +337,8 @@ public class AddingToTheHistoryTest {
 
   @Test
   @DisplayName("Of several workflows, an entry of a user task goes to the one the task runs in")
-  public void theTaskPicksOneOfSeveralWorkflows() {
+  public void theTaskPicksOneOfSeveralWorkflows(
+      final CapturedOutput output) {
 
     half.workflows = List.of("workflow-1", "workflow-2");
     half.workflowOfTheTask = "workflow-2";
@@ -317,6 +351,14 @@ public class AddingToTheHistoryTest {
     assertEquals(
         List.of("workflow-2", "workflow-1"), transport.sent.stream().map(HistoryEntryEvent::workflowId).toList(),
         "a task the BPMS has forgotten falls back to the first workflow");
+    assertEquals(
+        1,
+        output
+            .getAllOfThisTest()
+            .lines()
+            .filter(line -> line.contains("user task '11' with workflow 'workflow-1'"))
+            .count(),
+        "one line says that the workflow is a guess");
 
   }
 
@@ -619,6 +661,17 @@ public class AddingToTheHistoryTest {
     private boolean answersRightAway = true;
 
     private int asked;
+
+    private String gone;
+
+    @Override
+    public Optional<String> whyTheWorkflowIsGone(
+        final String workflowModuleId,
+        final String bpmnProcessId,
+        final String workflowAggregateId,
+        final boolean theWaitIsOver) {
+      return Optional.ofNullable(gone);
+    }
 
     @Override
     public String adapterId() {

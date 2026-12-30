@@ -1422,6 +1422,9 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * An aggregate with several workflows gets one entry for each, with an id of its own. An entry about
    * a user task belongs to the workflow of that task. The half is asked for the task only where there
    * are several workflows to choose from, because a task which ended a moment ago is often gone.
+   * <p>
+   * A half which knows that the BPMS removed the workflow says so, and then the entry is dropped with a
+   * warning, as for a change ({@link #endsBecauseItIsGone}).
    */
   private void dispatchHistoryEntry(
       final PhaseTwoCall entry,
@@ -1446,7 +1449,15 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
         aggregateOf(call.workflowModuleId(), call.bpmnProcessId(), null),
         () -> workflowIdsOf(event, bridge, call));
     if (workflowIds.isEmpty()) {
-      tryTheChangeAgainLater(call, event.timestamp(), previouslyAttempted);
+      final var waitingFor = WaitingFor.workflowOfAHistoryEntry(call);
+      final var waited = waitedSince(event.timestamp());
+      if (!endsBecauseItIsGone(
+          waitingFor, waited, theWindowIsOver -> bridge
+              .whyTheWorkflowIsGone(
+                  call.workflowModuleId(), call.bpmnProcessId(), call.workflowAggregateId(),
+                  theWindowIsOver))) {
+        tryTheChangeAgainLater(waited, previouslyAttempted, waitingFor);
+      }
       return;
     }
     workflowIds
@@ -1476,14 +1487,23 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     if ((event.userTaskId() == null) || (workflowIds.size() < 2)) {
       return workflowIds;
     }
-    return List
-        .of(
-            bridge
-                .userTaskOfAggregate(
-                    call.workflowModuleId(), call.bpmnProcessId(), call.workflowAggregateId(), event
-                        .userTaskId())
-                .map(UserTaskReference::workflowId)
-                .orElse(workflowIds.getFirst()));
+    return bridge
+        .userTaskOfAggregate(
+            call.workflowModuleId(), call.bpmnProcessId(), call.workflowAggregateId(), event
+                .userTaskId())
+        .map(UserTaskReference::workflowId)
+        .map(List::of)
+        .orElseGet(() -> {
+          // the report has to name a workflow. The cockpit knows the one of every task it holds, and
+          // takes that instead of this one
+          logger
+              .info(
+                  "Adding an entry to the history of user task '{}' with workflow '{}': aggregate '{}' of '{}/{}' has {} workflows, and the BPMS half of adapter '{}' does not name the task any more. A Business Cockpit which knows the task uses the workflow it stored for it.",
+                  event.userTaskId(), workflowIds.getFirst(), call.workflowAggregateId(), call
+                      .workflowModuleId(),
+                  call.bpmnProcessId(), workflowIds.size(), call.adapterId());
+          return List.of(workflowIds.getFirst());
+        });
 
   }
 
@@ -2015,6 +2035,19 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
                   .bpmnProcessId()), halfOf(
                       call.adapterId()), "no workflow of it", "the aggregate has no workflow in that BPMS", "that the aggregate has a workflow in adapter '%s'"
                           .formatted(call.adapterId()));
+
+    }
+
+    /** An entry of the history waits for the same as a change, and the log names it as what it is. */
+    static WaitingFor workflowOfAHistoryEntry(
+        final PhaseTwoCall call) {
+
+      final var change = workflow(call);
+      return new WaitingFor(
+          "an entry of the history of aggregate '%s' of '%s/%s'"
+              .formatted(call.workflowAggregateId(), call.workflowModuleId(), call
+                  .bpmnProcessId()), change.asker(), change.missing(), change.otherReading(), change
+                      .whatToCheck());
 
     }
 

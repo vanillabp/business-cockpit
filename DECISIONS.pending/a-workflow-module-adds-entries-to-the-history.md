@@ -33,9 +33,19 @@ a credit check is done. Only the workflow module knows that.
   engine can be shown before a call it came after.
 - The cockpit stores an entry for a user task or a case it does not know yet. The creation may still be
   waiting. Nobody can read the entry before that, because the record itself is asked first.
-- The entry needs the workflow id, because the history of a case is read by it. It comes from what
-  VanillaBP wrote down, or from a BPMS half which answers right away. Otherwise the dispatch asks, with
-  the window of ten minutes a change has. An aggregate with several workflows gets one entry for each.
+- The entry names its workflow. The id comes from what VanillaBP wrote down, or from a BPMS half which
+  answers right away. Otherwise the dispatch asks, with the window of ten minutes a change has. If the
+  half knows that the BPMS removed the workflow, the entry is dropped with a warning, as a change is. An
+  aggregate with several workflows gets one entry for each.
+- For an entry about a user task, the workflow is a guess in one case: the aggregate has several
+  workflows, VanillaBP does not have the task as open any more, and the BPMS does not name it either.
+  Then the extension sends the first workflow, and one line in the log says so. Nothing on this side
+  knows better. The cockpit does: for a task it holds, it stores the case of the task instead of the
+  reported one.
+- The history of a case finds the entries of its tasks by the ids of the tasks, and not by the case
+  stored with the entry. So an entry with a wrong guess which came before its task is shown in the right
+  case as well. Only deleting is less exact for such an entry: `HistoryService.deleteFor` finds it
+  through its task, but not through the case.
 - Inside the start of a workflow by the BPMS, a report of a change is left out, because the creation
   says the same. An entry of the history is not left out. It needs an aggregate with an id, and it is
   refused with a message without one.
@@ -56,6 +66,18 @@ a credit check is done. Only the workflow module knows that.
 - `BusinessCockpitTransport` has the method with a default which drops the entry with a warning, so a
   transport an application wrote for 1.0 keeps working.
 
+#### An instance of the workflow module which does not know the entry
+
+Several instances share one outbox. During a rolling update an instance with the extension of version
+1.0 can take an entry which a new instance wrote. VanillaBP finds no operation of that name. It counts
+a failed attempt and tries again after 30 seconds, then after twice the time, up to five minutes. Any
+instance may take the next attempt, so the entry waits for a new one. It is blocked after 50 attempts,
+which is almost four hours with the defaults. Entries behind it are not held up.
+
+So a rolling update loses nothing. Going back to 1.0 ends with blocked entries, one ERROR for each. The
+new code cannot prevent that. An old instance knows only its own operations, and an entry which pretends
+to be one of them would be sent as a report of a change. `UPGRADE.md` says what an operator does.
+
 #### Where it applies
 
 - `BusinessCockpitServiceFactory`, `MomentsOfThisApplication`, `BusinessCockpitOperations` and both
@@ -64,5 +86,5 @@ a credit check is done. Only the workflow module knows that.
   of version 1.1 of the BPMS API, and the Kafka message `historyEntryAdded` (20)
 - the interface in `vanillabp/business-cockpit-spi-for-java`
 - `AddingToTheHistoryTest`, `MomentsOfThisApplicationTest`, `AWorkflowModuleAddsEntriesTest`,
-  `EveryKindOfEntrySharesOneOrderTest` and `AWorkflowModuleAddsToTheHistoryTest`
+  `EveryKindOfEntrySharesOneOrderTest`, `AnInstanceWithoutTheHistoryTest` and `AWorkflowModuleAddsToTheHistoryTest`
 

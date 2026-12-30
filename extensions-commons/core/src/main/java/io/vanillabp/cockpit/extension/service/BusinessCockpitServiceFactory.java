@@ -325,7 +325,7 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
               .get()
               .stream()
               .filter(open -> userTaskId.equals(open.userTaskId()))
-              .map(OpenUserTask::workflowId)
+              .map(open -> referenceOf(workflowAggregate, open.adapterId(), open).workflowId())
               .filter(Objects::nonNull)
               .findFirst();
           if (ofTheTask.isPresent()) {
