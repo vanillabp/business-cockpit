@@ -14,6 +14,22 @@
   <name>Test coverage report - Business Cockpit extension (Quarkus)</name>
   <description>Coverage of the platform-neutral half of the Business Cockpit extension as the Quarkus tests reach it. The neutral core appears in this report and in the Quarkus one, because a platform's tests never execute the other platform's glue and the difference between the two numbers is what names the features one of them never runs.</description>
 
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- The parent of this module is the one of the reports, which brings no platform BOM.
+             Without this import the report resolves the libraries of the modules it aggregates at
+             the versions Maven chose and not at the ones Quarkus chose. See decision 140 in the
+             repository's DECISIONS.md. -->
+        <groupId>io.quarkus</groupId>
+        <artifactId>quarkus-bom</artifactId>
+        <version>${version.quarkus}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
