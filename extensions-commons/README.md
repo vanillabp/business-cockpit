@@ -140,8 +140,14 @@ used up its attempts, and the log says so at ERROR and names what to check in th
 does not dispatch a blocked entry again by itself. The entry keeps the reason in the column
 `LAST_FAILURE`, on MongoDB in the field `lastFailure`. The ERROR links to
 [Blocked outbox entries](https://github.com/vanillabp/adapter-platform-integration/wiki/Blocked-outbox-entries),
-which shows how to find such an entry and open it again or delete it. On this way the extension
-understands a `PhaseTwoRetryLater` of the half. Any other exception goes to the outbox, which
+which shows how to find such an entry and open it again or delete it.
+
+A BPMS may remove the history of an ended workflow, and then an empty answer never changes. Once a
+change is two seconds old, the half is asked `whyTheWorkflowIsGone` or `whyTheUserTaskIsGone`. If it answers,
+the entry ends without a report, and one line at WARN says what was dropped and why. The default of both
+cannot tell, so a half which does not override them works as described above.
+
+On this way the extension understands a `PhaseTwoRetryLater` of the half. Any other exception goes to the outbox, which
 repeats the entry with its own backoff. The adapter of the change comes from what VanillaBP noted
 at the start, or it is the only adapter the application configured. In an application with
 several adapters and no such note, the entry names no adapter. Its dispatch reads VanillaBP's rows once
@@ -159,6 +165,17 @@ down about is looked up there with `userTaskOfAggregate` first. Where the applic
 task and VanillaBP knows of no open one, the dispatch asks `userTasksOfAggregate` for every open
 task, and an empty answer of that search sends nothing. An empty answer about a task waits and
 blocks the same way as a workflow, and the log names the task.
+
+`addToWorkflowHistory` and `addToUserTaskHistory` need the half for one thing only: the id of the
+workflow. The half is asked `workflowsOfAggregateRightAway`, and where it says nothing, the note of
+the start is read. If nobody can name the workflow yet, the dispatch asks `workflowsOfAggregate` and
+waits the same way as a change. Neither a `prefilled…` question nor a details provider runs. Each
+entry has an outbox key of its own, so entries never collapse into one. A half needs no change for
+it.
+
+The cockpit sorts its history by the time of each report, to the microsecond. A half passes the time as
+exact as it has it. Where an engine tells only milliseconds, the extension moves an event behind the
+calls the application made in that millisecond.
 
 An empty answer is silence. It never means that a task ended, because no BPMS can promise that.
 Some engines publish what they hold through a storage of their own, and that storage is written

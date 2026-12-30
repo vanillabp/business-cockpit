@@ -8,6 +8,7 @@ import com.google.protobuf.Timestamp;
 
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.BcEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.GroupHierarchy;
+import io.vanillabp.cockpit.bpms.api.protobuf.v1.HistoryEntryAddedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.NotificationDelivery;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.UserTaskActivatedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.UserTaskCreatedOrUpdatedEvent;
@@ -15,6 +16,7 @@ import io.vanillabp.cockpit.bpms.api.protobuf.v1.UserTaskSuspendedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowActivatedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowCreatedOrUpdatedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowSuspendedEvent;
+import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
 import io.vanillabp.cockpit.extension.event.RegisterWorkflowModuleEvent;
 import io.vanillabp.cockpit.extension.event.UserTaskEvent;
 import io.vanillabp.cockpit.extension.event.WorkflowEvent;
@@ -134,6 +136,29 @@ public final class ProtobufMapper {
                 .addGroupHierarchy(
                     GroupHierarchy.newBuilder().setGroup(group).addAllTarget(targets).build()));
     return BcEvent.newBuilder().setRegisterWorkflowModule(builder.build()).build();
+
+  }
+
+  /**
+   * Turns an entry of the history into the protobuf envelope the Kafka transport sends.
+   *
+   * @param event The entry of the history
+   * @return The envelope to send
+   */
+  public BcEvent map(
+      final HistoryEntryEvent event) {
+
+    final var builder = HistoryEntryAddedEvent.newBuilder();
+    builder.setId(event.eventId());
+    builder.setApiVersion(API_VERSION);
+    builder.setWorkflowModuleId(event.workflowModuleId());
+    builder.setWorkflowId(event.workflowId());
+    Optional.ofNullable(event.userTaskId()).ifPresent(builder::setUserTaskId);
+    builder.setTimestamp(timestampOf(event.timestamp()));
+    builder.putAllTexts(event.texts());
+    Optional.ofNullable(event.userId()).ifPresent(builder::setInitiator);
+    Optional.ofNullable(event.source()).ifPresent(builder::setSource);
+    return BcEvent.newBuilder().setHistoryEntryAdded(builder.build()).build();
 
   }
 

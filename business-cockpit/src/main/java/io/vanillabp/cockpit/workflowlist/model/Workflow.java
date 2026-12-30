@@ -28,6 +28,10 @@ import io.vanillabp.cockpit.workflowlist.WorkflowVisibility.WorkflowFacts;
  * Spring Data takes the collection and that field from it. A property {@code workflowId} mapped to
  * another field changes what the changeset does on a new database.
  * {@code NamesTheReleasedChangesetsReadTest} fails when that happens.
+ * <p>
+ * The history of a workflow lives in a collection of its own, see {@code HistoryEntry}. The cockpit deletes
+ * no workflow today. Whoever adds that calls {@code HistoryService.deleteFor} as well, or the history of
+ * the deleted workflow stays for good.
  */
 @Document(collection = Workflow.COLLECTION_NAME)
 public class Workflow extends CandidatesAware implements UpdateInformationAware, SuspendableRecord, RemembersWhoSeesIt {

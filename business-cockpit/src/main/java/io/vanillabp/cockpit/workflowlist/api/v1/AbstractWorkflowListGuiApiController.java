@@ -13,6 +13,7 @@ import org.springframework.util.StringUtils;
 
 import io.vanillabp.cockpit.gui.api.v1.Count;
 import io.vanillabp.cockpit.gui.api.v1.Counts;
+import io.vanillabp.cockpit.gui.api.v1.History;
 import io.vanillabp.cockpit.gui.api.v1.KwicRequest;
 import io.vanillabp.cockpit.gui.api.v1.KwicResults;
 import io.vanillabp.cockpit.gui.api.v1.NoteRequest;
@@ -26,9 +27,11 @@ import io.vanillabp.cockpit.gui.api.v1.Workflows;
 import io.vanillabp.cockpit.gui.api.v1.WorkflowsNoteRequest;
 import io.vanillabp.cockpit.gui.api.v1.WorkflowsRequest;
 import io.vanillabp.cockpit.gui.api.v1.WorkflowsUpdateRequest;
+import io.vanillabp.cockpit.history.HistoryService;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
+import io.vanillabp.cockpit.tasklist.UserTaskVisibility;
 import io.vanillabp.cockpit.tasklist.api.UserTaskStreamAudience;
 import io.vanillabp.cockpit.util.CountKeys;
 import io.vanillabp.cockpit.util.ListPaging;
@@ -91,6 +94,14 @@ public abstract class AbstractWorkflowListGuiApiController implements OfficialWo
   /** Learns which workflows a browser shows, so it can tell the browser about their changes. */
   @Autowired
   protected UpdateStreams updateStreams;
+
+  /** Reads the history of the workflows. */
+  @Autowired
+  protected HistoryService historyService;
+
+  /** Turns stored entries of the history into what the GUI API answers. */
+  @Autowired
+  protected io.vanillabp.cockpit.history.api.v1.GuiApiMapper historyMapper;
 
   /**
    * Used by the subclasses.
@@ -396,6 +407,33 @@ public abstract class AbstractWorkflowListGuiApiController implements OfficialWo
     return workflow == null
         ? ResponseEntity.notFound().build()
         : ResponseEntity.ok(withItsRowHash(mapper.toApi(workflow), currentUser));
+
+  }
+
+  /**
+   * The history of a workflow this view lets the user reach, with the entries of its user tasks if
+   * they are asked for. Of the tasks, only those count which the user could work on. That is what
+   * {@link #getUserTasksOfWorkflow(String, Boolean, UserTasksRequest)} answers with the limit to the
+   * permissions of the user. So an entry never tells about a task the user does not see.
+   */
+  @Override
+  public ResponseEntity<History> getWorkflowHistory(
+      final String workflowId,
+      final Boolean includeUserTasks,
+      final Integer pageNumber,
+      final Integer pageSize) {
+
+    final var currentUser = userContext.getUserLoggedInDetails();
+    if (workflowlistService.getWorkflow(workflowsVisibleTo(currentUser), workflowId) == null) {
+      return ResponseEntity.notFound().build();
+    }
+
+    final var userTaskIds = Boolean.TRUE.equals(includeUserTasks)
+        ? userTaskService.getIdsOfUserTasksOfWorkflow(
+            UserTaskVisibility.everythingTheUserMayWorkOn(currentUser), workflowId)
+        : List.<String>of();
+    return ResponseEntity.ok(historyMapper.toApi(
+        historyService.historyOfWorkflow(workflowId, userTaskIds, pageNumber, pageSize), OffsetDateTime.now()));
 
   }
 

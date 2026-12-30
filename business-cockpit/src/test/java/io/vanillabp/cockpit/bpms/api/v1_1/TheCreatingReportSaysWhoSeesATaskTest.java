@@ -21,7 +21,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskRepository;
@@ -80,6 +82,7 @@ class TheCreatingReportSaysWhoSeesATaskTest {
       return task;
     });
     final var userTaskService = new UserTaskService();
+    ReflectionTestUtils.setField(userTaskService, "history", HistoryForTests.whichKeepsNothing());
     set(UserTaskService.class, userTaskService, "userTasks", repository);
     set(UserTaskService.class, userTaskService, "mongoTemplate", mock(MongoTemplate.class));
 

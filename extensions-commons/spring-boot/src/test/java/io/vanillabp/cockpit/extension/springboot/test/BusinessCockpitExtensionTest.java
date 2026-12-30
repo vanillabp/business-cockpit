@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +30,7 @@ import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
 import io.vanillabp.cockpit.extension.test.support.CockpitServer;
+import io.vanillabp.integration.test.utils.CapturedOutput;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -295,6 +298,163 @@ public class BusinessCockpitExtensionTest {
             .stream()
             .noneMatch(request -> request.body().contains("bpms-event-3")),
         "an event of a rolled back transaction was reported");
+
+  }
+
+  /**
+   * The first of the two entries is refused once, so it arrives after the second and with the time
+   * and the id it had before. The cockpit sorts by the time, and ignores an id it has.
+   */
+  @Test
+  @DisplayName("Two entries of the history written in one transaction both arrive, and their times say the order")
+  public void everyEntryOfTheHistoryArrives() {
+
+    final var aggregate = aStartedWorkflow();
+    final var first = "first entry about %s".formatted(aggregate.getId());
+    final var second = "second entry about %s".formatted(aggregate.getId());
+    CockpitServer.refuseRequestsAbout(first, 1);
+
+    transactions.executeWithoutResult(status -> {
+      workflowService.businessCockpit().addToWorkflowHistory(aggregate, Map.of("en", first), "anna");
+      workflowService.businessCockpit().addToWorkflowHistory(aggregate, Map.of("en", second));
+    });
+
+    final var arrivedFirst = CockpitServer.awaitRequest("/workflow/workflow-1/history", first);
+    final var arrivedSecond = CockpitServer.awaitRequest("/workflow/workflow-1/history", second);
+    assertTrue(arrivedFirst.body().contains("\"initiator\":\"anna\""), arrivedFirst.body());
+    assertTrue(arrivedFirst.body().contains("\"workflowModuleId\":\"test-module\""), arrivedFirst.body());
+    assertTrue(
+        timeOf(arrivedFirst).isBefore(timeOf(arrivedSecond)),
+        timeOf(arrivedFirst)
+            + " comes before "
+            + timeOf(arrivedSecond));
+    CockpitServer.awaitQuiet();
+    assertEquals(
+        2,
+        CockpitServer
+            .matching("/history")
+            .stream()
+            .filter(request -> request.body().contains("entry about %s\"".formatted(aggregate.getId())))
+            .count());
+
+  }
+
+  private static OffsetDateTime timeOf(
+      final CockpitServer.Request report) {
+
+    return OffsetDateTime.parse(report.body().replaceFirst("(?s).*\"timestamp\":\"([^\"]+)\".*", "$1"));
+
+  }
+
+  /** All of it happens within a millisecond or two, and the cockpit sorts the history by the times. */
+  @Test
+  @DisplayName("Entries, a report of a change and an event of the engine in one transaction have the order of the calls")
+  public void reportsAndEntriesShareOneOrder() {
+
+    final var aggregate = aStartedWorkflow();
+    final var before = "before the change of %s".formatted(aggregate.getId());
+    final var between = "after the change of %s".formatted(aggregate.getId());
+
+    transactions.executeWithoutResult(status -> {
+      workflowService.businessCockpit().addToWorkflowHistory(aggregate, Map.of("en", before));
+      workflowService.businessCockpit().aggregateChanged(aggregate);
+      workflowService.businessCockpit().addToWorkflowHistory(aggregate, Map.of("en", between));
+      // an engine which tells its events in milliseconds, like the end of a case
+      publisher
+          .publishWorkflowEvent(
+              new WorkflowReference(
+                  RecordingBpmsBridge.ADAPTER_ID, WORKFLOW_MODULE, BPMN_PROCESS, "1", aggregate.getId()
+                      .toString(), RecordingBpmsBridge.WORKFLOW_ID),
+              WorkflowEventKind.COMPLETED, "end of "
+                  + aggregate.getId(),
+              OffsetDateTime.now().truncatedTo(ChronoUnit.MILLIS), EventTransaction.CURRENT);
+    });
+
+    final var times = List
+        .of(
+            timeOf(CockpitServer.awaitRequest("/workflow/workflow-1/history", before)),
+            timeOf(CockpitServer.awaitRequest("/workflow/workflow-1/updated", "\"%s\"".formatted("Anna"))),
+            timeOf(CockpitServer.awaitRequest("/workflow/workflow-1/history", between)),
+            timeOf(CockpitServer.awaitRequest("/workflow/workflow-1/completed", "end of "
+                + aggregate.getId())));
+    for (var call = 1; call < times.size(); call++) {
+      assertTrue(times.get(call - 1).isBefore(times.get(call)), times.toString());
+    }
+
+  }
+
+  @Test
+  @DisplayName("An entry of the history of a user task arrives at its task, also while the BPMS is behind")
+  public void anEntryOfAUserTaskArrives() {
+
+    final var aggregate = aStartedWorkflow();
+    final var text = "entry about a task of %s".formatted(aggregate.getId());
+    bridge.namesWorkflowsRightAway(false);
+    bridge.writesTheWorkflowAfter(1);
+
+    transactions.executeWithoutResult(status -> {
+      workflowService.businessCockpit().addToUserTaskHistory(aggregate, Map.of("en", text), "task-7");
+    });
+
+    final var arrived = CockpitServer.awaitRequest("/usertask/task-7/history", text);
+    assertTrue(arrived.body().contains("\"userTaskId\":\"task-7\""), arrived.body());
+    assertTrue(arrived.body().contains("\"workflowId\":\"workflow-1\""), arrived.body());
+
+  }
+
+  @Test
+  @DisplayName("A rolled back transaction leaves no entry in the history")
+  public void aRollbackLeavesNoEntry() {
+
+    final var aggregate = aStartedWorkflow();
+    final var text = "never happened to %s".formatted(aggregate.getId());
+
+    transactions.executeWithoutResult(status -> {
+      workflowService.businessCockpit().addToWorkflowHistory(aggregate, Map.of("en", text));
+      status.setRollbackOnly();
+    });
+
+    CockpitServer.awaitQuiet();
+    assertTrue(CockpitServer.received().stream().noneMatch(request -> request.body().contains(text)));
+
+  }
+
+  @Test
+  @DisplayName("An entry of the history without a transaction is refused")
+  public void anEntryWithoutATransactionIsRefused() {
+
+    final var aggregate = aStartedWorkflow();
+
+    final var refused = assertThrows(
+        IllegalStateException.class,
+        () -> workflowService.businessCockpit().addToWorkflowHistory(aggregate, Map.of("en", "outside")));
+
+    assertTrue(refused.getMessage().contains("needs a transaction"), refused.getMessage());
+
+  }
+
+  /** A cockpit of version 1.0 has no path for the history and answers 404. */
+  @Test
+  @DisplayName("A cockpit without a history blocks nothing: the entry is dropped and the next report arrives")
+  public void aCockpitWithoutAHistoryBlocksNothing(
+      final CapturedOutput output) {
+
+    final var aggregate = aStartedWorkflow();
+    CockpitServer.doesNotKnow("/history");
+
+    transactions.executeWithoutResult(status -> {
+      workflowService.businessCockpit().addToWorkflowHistory(aggregate, Map.of("en", "text nobody may log"));
+      workflowService.businessCockpit().aggregateChanged(aggregate);
+    });
+
+    output.awaitInAllOfThisTest("Dropping an entry of the history of workflow 'workflow-1'");
+    CockpitServer.awaitRequestOf("/workflow/workflow-1/updated", "\"businessId\"");
+    CockpitServer.awaitQuiet();
+    assertEquals(
+        1,
+        output.getAllOfThisTest().lines().filter(line -> line.contains("Dropping an entry of the history")).count(),
+        "the entry was sent again");
+    assertFalse(output.getAll().contains("text nobody may log"), "the text of an entry went into the log");
 
   }
 

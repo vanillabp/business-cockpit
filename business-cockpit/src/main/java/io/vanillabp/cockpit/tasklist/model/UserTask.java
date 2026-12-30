@@ -30,6 +30,10 @@ import io.vanillabp.cockpit.util.candidates.CandidatesAware;
  * fields {@code readBy}, {@code dangling} and {@code assignee} from it. Mapping one of them to
  * another field changes what those changesets do on a new database. {@code NamesTheReleasedChangesetsReadTest}
  * fails when that happens.
+ * <p>
+ * The history of a user task lives in a collection of its own, see {@code HistoryEntry}. The cockpit deletes
+ * no user task today. Whoever adds that calls {@code HistoryService.deleteFor} as well, or the history of
+ * the deleted user task stays for good.
  */
 @Document(collection = UserTask.COLLECTION_NAME)
 public class UserTask extends CandidatesAware implements UpdateInformationAware, SuspendableRecord, RemembersWhoSeesIt {

@@ -199,7 +199,8 @@ class AnUpgradeRepeatsNoChangesetTest {
       "io.vanillabp.cockpit.tasklist.model.changesets.V000004#rollBackTheUsertaskCollectionByDroppingItOnly",
       "io.vanillabp.cockpit.workflowlist.model.changesets.V000004#rollBackTheWorkflowCollectionByDroppingItOnly",
       "io.vanillabp.cockpit.tasklist.model.changesets.V000005#indexTheWorkflowModuleOfAUserTask",
-      "io.vanillabp.cockpit.workflowlist.model.changesets.V000005#indexTheWorkflowModuleOfAWorkflow");
+      "io.vanillabp.cockpit.workflowlist.model.changesets.V000005#indexTheWorkflowModuleOfAWorkflow",
+      "io.vanillabp.cockpit.history.model.changesets.V000001#createHistoryCollection");
 
   /**
    * An index as MongoDB lists it: its name, its keys in their order, and whether it is unique.

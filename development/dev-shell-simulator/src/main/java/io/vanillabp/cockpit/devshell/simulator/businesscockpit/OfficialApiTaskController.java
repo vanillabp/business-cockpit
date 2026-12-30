@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.vanillabp.cockpit.gui.api.v1.Count;
 import io.vanillabp.cockpit.gui.api.v1.Counts;
+import io.vanillabp.cockpit.gui.api.v1.History;
 import io.vanillabp.cockpit.gui.api.v1.NoteRequest;
 import io.vanillabp.cockpit.gui.api.v1.OfficialTasklistApi;
 import io.vanillabp.cockpit.gui.api.v1.UserTask;
@@ -33,18 +34,23 @@ public class OfficialApiTaskController implements OfficialTasklistApi {
 
   private final OfficialApiMapper mapper;
 
+  private final MadeUpHistory history;
+
   /**
    * Creates the controller. Spring creates it, nobody else does.
    *
    * @param taskService Keeps the user tasks
    * @param mapper Converts the user tasks for the official API
+   * @param history Makes up the history of the user tasks
    */
   public OfficialApiTaskController(
       final TaskService taskService,
-      final OfficialApiMapper mapper) {
+      final OfficialApiMapper mapper,
+      final MadeUpHistory history) {
 
     this.taskService = taskService;
     this.mapper = mapper;
+    this.history = history;
 
   }
 
@@ -150,6 +156,25 @@ public class OfficialApiTaskController implements OfficialTasklistApi {
     } catch (IllegalStateException e) {
       return ResponseEntity.status(HttpStatus.CONFLICT).build();
     }
+
+  }
+
+  /**
+   * The history of a user task, made up by {@link MadeUpHistory}. Like the cockpit, the simulator
+   * answers 404 for an id it does not hold.
+   */
+  @Override
+  public ResponseEntity<History> getUserTaskHistory(
+      final String userTaskId,
+      final Integer pageNumber,
+      final Integer pageSize) {
+
+    final var userTask = taskService.getUserTask(userTaskId);
+    if (userTask.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+    final var page = history.pageOf(history.of(userTask.get()), pageNumber, pageSize);
+    return page == null ? ResponseEntity.badRequest().build() : ResponseEntity.ok(page);
 
   }
 

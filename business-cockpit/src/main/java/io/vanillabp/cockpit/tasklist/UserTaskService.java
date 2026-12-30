@@ -23,6 +23,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Order;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.ArrayOperators;
@@ -49,7 +50,14 @@ import io.vanillabp.cockpit.bpms.WhoSeesAUserTask;
 import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
 import io.vanillabp.cockpit.config.startup.MapKeyDotReplacement;
 import io.vanillabp.cockpit.config.startup.SortIndexLimit;
+import io.vanillabp.cockpit.history.HistoryService;
+import io.vanillabp.cockpit.history.RecordedFields;
+import io.vanillabp.cockpit.history.model.HistoryActor;
+import io.vanillabp.cockpit.history.model.HistoryChange;
+import io.vanillabp.cockpit.history.model.HistoryEntry;
+import io.vanillabp.cockpit.history.model.WhatHappened;
 import io.vanillabp.cockpit.mongo.OptimisticLockingUtils;
+import io.vanillabp.cockpit.mongo.WriteConflictException;
 import io.vanillabp.cockpit.mongo.changestreams.ChangeStreamUtils;
 import io.vanillabp.cockpit.mongo.changestreams.LatestChange;
 import io.vanillabp.cockpit.mongo.changestreams.LostSight;
@@ -169,6 +177,9 @@ public class UserTaskService {
   @Autowired
   private Environment environment;
 
+  @Autowired
+  private HistoryService history;
+
   private ListPaths listPaths;
 
   private SortIndexes sortIndexes;
@@ -212,31 +223,66 @@ public class UserTaskService {
    * Runs a change of the GUI API which reads tasks, changes them and saves them whole. A report
    * of a workflow module can be stored between the read and the save. Then the save fails the
    * version check, and the change is run again on what is stored now. Without that, the user
-   * would get an error, although nothing is wrong with the change.
+   * would get an error, although nothing is wrong with the change. The same holds if both are
+   * written at the same moment and the transaction of the change meets the one of the report.
    */
-  private static <R> R againIfAReportCameInBetween(
+  private <R> R againIfAReportCameInBetween(
       final Supplier<R> readChangeAndSave) {
 
-    return OptimisticLockingUtils.doWithRetries(readChangeAndSave);
+    return history.againOnAWriteConflict(
+        () -> OptimisticLockingUtils.doWithRetries(readChangeAndSave));
 
   }
 
-  /** Saves a user task changed by a cockpit action, recording the acting user as initiator. */
-  private UserTask saveInitiatedByCockpit(
-      final UserTask userTask) {
+  /**
+   * Changes a user task the way a cockpit action does, and saves it together with its entry in the
+   * history. The acting user is recorded as initiator.
+   */
+  private UserTask changeInitiatedByCockpit(
+      final UserTask userTask,
+      final WhatHappened what,
+      final Consumer<UserTask> change) {
 
-    userTask.setInitiator(cockpitInitiator());
-    return userTasks.save(userTask);
+    return changeAllInitiatedByCockpit(List.of(userTask), what, change).getFirst();
 
   }
 
-  /** @see #saveInitiatedByCockpit(UserTask) */
-  private List<UserTask> saveAllInitiatedByCockpit(
-      final List<UserTask> changedUserTasks) {
+  /** @see #changeInitiatedByCockpit(UserTask, WhatHappened, Consumer) */
+  private List<UserTask> changeAllInitiatedByCockpit(
+      final List<UserTask> toBeChanged,
+      final WhatHappened what,
+      final Consumer<UserTask> change) {
 
     final var initiator = cockpitInitiator();
-    changedUserTasks.forEach(userTask -> userTask.setInitiator(initiator));
-    return userTasks.saveAll(changedUserTasks);
+    final var entries = new LinkedList<HistoryEntry>();
+    toBeChanged.forEach(userTask -> {
+      final var before = RecordedFields.of(userTask);
+      change.accept(userTask);
+      userTask.setInitiator(initiator);
+      final var changes = before.changesUntil(RecordedFields.of(userTask), what);
+      // an action which left the task as it was is nothing to remember
+      if (!changes.isEmpty()) {
+        entries.add(entryOfAUser(userTask, initiator, what, changes));
+      }
+    });
+    return history.writeWithItsEntries(
+        () -> toBeChanged.size() == 1
+            ? List.of(userTasks.save(toBeChanged.getFirst()))
+            : userTasks.saveAll(toBeChanged),
+        saved -> entries);
+
+  }
+
+  private static HistoryEntry entryOfAUser(
+      final UserTask userTask,
+      final String initiator,
+      final WhatHappened what,
+      final List<HistoryChange> changes) {
+
+    return HistoryEntry.ofUserTask(
+        userTask.getId(), userTask.getWorkflowId(), HistoryActor
+            .inTheCockpit(initiator),
+        what, OffsetDateTime.now(), changes);
 
   }
 
@@ -522,8 +568,8 @@ public class UserTaskService {
       }
       refuseIfEnded(userTask);
       refuseIfSuspended(userTask);
-      userTask.addCandidatePerson(person);
-      return saveInitiatedByCockpit(userTask);
+      return changeInitiatedByCockpit(
+          userTask, WhatHappened.ASSIGNED, task -> task.addCandidatePerson(person));
     });
 
   }
@@ -550,8 +596,8 @@ public class UserTaskService {
       final var found = getUserTasks(visibility, userTaskIds);
       found.forEach(this::refuseIfEnded);
       found.forEach(this::refuseIfSuspended);
-      found.forEach(userTask -> userTask.addCandidatePerson(person));
-      return saveAllInitiatedByCockpit(found);
+      return changeAllInitiatedByCockpit(
+          found, WhatHappened.ASSIGNED, task -> task.addCandidatePerson(person));
     });
 
   }
@@ -579,8 +625,8 @@ public class UserTaskService {
       }
       refuseIfEnded(userTask);
       refuseIfSuspended(userTask);
-      userTask.removeCandidatePerson(personId);
-      return saveInitiatedByCockpit(userTask);
+      return changeInitiatedByCockpit(
+          userTask, WhatHappened.UNASSIGNED, task -> task.removeCandidatePerson(personId));
     });
 
   }
@@ -607,8 +653,8 @@ public class UserTaskService {
       final var found = getUserTasks(visibility, userTaskIds);
       found.forEach(this::refuseIfEnded);
       found.forEach(this::refuseIfSuspended);
-      found.forEach(userTask -> userTask.removeCandidatePerson(personId));
-      return saveAllInitiatedByCockpit(found);
+      return changeAllInitiatedByCockpit(
+          found, WhatHappened.UNASSIGNED, task -> task.removeCandidatePerson(personId));
     });
 
   }
@@ -638,8 +684,8 @@ public class UserTaskService {
         return null;
       }
       refuseIfEnded(userTask);
-      userTask.setFollowUpDate(normalizedFollowUpDate);
-      return saveInitiatedByCockpit(userTask);
+      return changeInitiatedByCockpit(
+          userTask, WhatHappened.FOLLOW_UP_DATE_SET, task -> task.setFollowUpDate(normalizedFollowUpDate));
     });
 
   }
@@ -668,8 +714,8 @@ public class UserTaskService {
       refuseIfEnded(userTask);
       refuseIfSuspended(userTask);
       if ((userTask.getAssignee() == null) || !userTask.getAssignee().getId().equals(person.getId())) {
-        userTask.setAssignee(person);
-        return saveInitiatedByCockpit(userTask);
+        return changeInitiatedByCockpit(
+            userTask, WhatHappened.CLAIMED, task -> task.setAssignee(person));
       }
       return userTask;
     });
@@ -697,8 +743,8 @@ public class UserTaskService {
       final var found = getUserTasks(visibility, userTaskIds);
       found.forEach(this::refuseIfEnded);
       found.forEach(this::refuseIfSuspended);
-      found.forEach(userTask -> userTask.setAssignee(person));
-      return saveAllInitiatedByCockpit(found);
+      return changeAllInitiatedByCockpit(
+          found, WhatHappened.CLAIMED, task -> task.setAssignee(person));
     });
 
   }
@@ -736,13 +782,13 @@ public class UserTaskService {
     refuseIfSuspended(userTask);
     refuseIfClaimedByAnotherUser(userTask, personId);
 
-    final var written = giveBack(
+    final var givenBack = giveBack(
         Criteria.where("id").is(userTaskId), personId, currentUser, false, losesSightByGivingBack(userTask));
 
     final var stored = getUserTask(userTaskId);
     // the task ended, was suspended or somebody else claimed it, between the read above and
     // this write
-    if ((written == 0) && (stored != null)) {
+    if (givenBack.isEmpty() && (stored != null)) {
       refuseIfEnded(stored);
       refuseIfSuspended(stored);
       refuseIfClaimedByAnotherUser(stored, personId);
@@ -825,12 +871,18 @@ public class UserTaskService {
 
     // a note is a change made in the cockpit, so it records who made it, like every other one
     final var initiator = initiatorFor(currentUser);
-    final var written = mongoTemplate.updateFirst(
-        new Query(Criteria.where("id").is(userTaskId)).addCriteria(NotesOfTheCockpit.notEnded()),
-        LatestChange.recordIn(NotesOfTheCockpit.setTo(text, currentUser).set("initiator", initiator), initiator),
-        UserTask.class);
+    final var query = new Query(Criteria.where("id").is(userTaskId)).addCriteria(NotesOfTheCockpit.notEnded());
+    query.fields().include(NotesOfTheCockpit.FIELD, "workflowId");
+    final var before = history.againOnAWriteConflict(() -> history.writeWithItsEntries(
+        // answers the task as it was before the update, and with it the old note
+        () -> mongoTemplate.findAndModify(
+            query,
+            LatestChange.recordIn(NotesOfTheCockpit.setTo(text, currentUser).set("initiator", initiator), initiator),
+            FindAndModifyOptions.options().returnNew(false),
+            UserTask.class),
+        old -> old == null ? List.of() : entriesOfANote(List.of(old), initiator, text)));
     // the task ended between the read above and this write
-    if (written.getMatchedCount() == 0) {
+    if (before == null) {
       throw new UserTaskAlreadyCompletedException(userTaskId);
     }
 
@@ -862,11 +914,34 @@ public class UserTaskService {
     }
 
     final var initiator = initiatorFor(currentUser);
-    mongoTemplate.updateMulti(
-        new Query(Criteria.where("id").in(found.stream().map(UserTask::getId).toList()))
-            .addCriteria(NotesOfTheCockpit.notEnded()),
-        LatestChange.recordIn(NotesOfTheCockpit.setTo(text, currentUser).set("initiator", initiator), initiator),
-        UserTask.class);
+    final var ids = found.stream().map(UserTask::getId).toList();
+    history.againOnAWriteConflict(() -> history.writeWithItsEntries(
+        () -> {
+          final var query = new Query(Criteria.where("id").in(ids)).addCriteria(NotesOfTheCockpit.notEnded());
+          query.fields().include(NotesOfTheCockpit.FIELD, "workflowId");
+          final var before = mongoTemplate.find(query, UserTask.class);
+          mongoTemplate.updateMulti(
+              new Query(Criteria.where("id").in(ids)).addCriteria(NotesOfTheCockpit.notEnded()),
+              LatestChange.recordIn(NotesOfTheCockpit.setTo(text, currentUser).set("initiator", initiator), initiator),
+              UserTask.class);
+          return before;
+        },
+        before -> entriesOfANote(before, initiator, text)));
+
+  }
+
+  /** One entry per task whose note changed, so the history of each task is complete on its own. */
+  private static List<HistoryEntry> entriesOfANote(
+      final List<UserTask> before,
+      final String initiator,
+      final String text) {
+
+    return before
+        .stream()
+        .filter(userTask -> NotesOfTheCockpit.changes(userTask.getNote(), text))
+        .map(userTask -> entryOfAUser(
+            userTask, initiator, WhatHappened.NOTE_SET, NotesOfTheCockpit.change(userTask.getNote(), text)))
+        .toList();
 
   }
 
@@ -940,9 +1015,35 @@ public class UserTaskService {
    *
    * @param takesTheSightAway Whether the person sees one of the tasks only as its assignee, as the
    *        caller read them right before
-   * @return how many tasks were given back
+   * @return the tasks which were given back, with their ids and the ids of their cases
    */
-  private long giveBack(
+  private List<UserTask> giveBack(
+      final Criteria whichTasks,
+      final String personId,
+      final String currentUser,
+      final boolean severalTasks,
+      final boolean takesTheSightAway) {
+
+    return history.againOnAWriteConflict(() -> history.writeWithItsEntries(
+        () -> {
+          // read together with the write, so the history names exactly the tasks which are given back
+          final var query = whatCanBeGivenBack(whichTasks, personId);
+          query.fields().include("workflowId");
+          final var toBeGivenBack = mongoTemplate.find(query, UserTask.class);
+          final var written = giveBackInTwoUpdates(
+              whichTasks, personId, currentUser, severalTasks, takesTheSightAway);
+          return written == 0 ? List.<UserTask>of() : toBeGivenBack;
+        },
+        givenBack -> givenBack
+            .stream()
+            .map(userTask -> entryOfAUser(
+                userTask, initiatorFor(currentUser), WhatHappened.UNCLAIMED, List
+                    .of(HistoryChange.ofValue("assignee", personId, null))))
+            .toList()));
+
+  }
+
+  private long giveBackInTwoUpdates(
       final Criteria whichTasks,
       final String personId,
       final String currentUser,
@@ -1313,6 +1414,28 @@ public class UserTaskService {
   }
 
   /**
+   * The ids of the user tasks of one workflow the given visibility lets through, ended or not.
+   *
+   * @param visibility Which tasks the caller may reach
+   * @param workflowId The id of the workflow
+   * @return The ids
+   */
+  public List<String> getIdsOfUserTasksOfWorkflow(
+      final UserTaskVisibility visibility,
+      final String workflowId) {
+
+    final var query = new Query(buildUserTasksCriteria(
+        visibility, null, RetrieveItemsMode.All, List.of(Criteria.where("workflowId").is(workflowId))));
+    query.fields().include("_id");
+    return mongoTemplate
+        .find(query, UserTask.class)
+        .stream()
+        .map(UserTask::getId)
+        .toList();
+
+  }
+
+  /**
    * The first tasks of the list again, for a browser which already shows some of them. The
    * query reads only the ids. The tasks the browser does not know yet are then loaded
    * completely.
@@ -1404,10 +1527,21 @@ public class UserTaskService {
       final OffsetDateTime eventTimestamp,
       final Supplier<UserTask> asReported) {
 
+    return againOnAWriteConflict(
+        userTaskId, () -> takeCreatedUserTask(userTaskId, eventTimestamp, asReported));
+
+  }
+
+  private OutcomeOfStoring takeCreatedUserTask(
+      final String userTaskId,
+      final OffsetDateTime eventTimestamp,
+      final Supplier<UserTask> asReported) {
+
     final var stored = getUserTask(userTaskId);
     if (stored == null) {
-      return storeReportedUserTask(asReported.get(), eventTimestamp);
+      return storeReportedUserTask(asReported.get(), WhatHappened.CREATED, eventTimestamp);
     }
+    final var before = RecordedFields.of(stored);
 
     if (!stored.isKnownFromItsEndAlone()) {
       // the change which created the task said who sees it, unless it named nobody
@@ -1420,7 +1554,8 @@ public class UserTaskService {
         stored.setCreatedAt(eventTimestamp);
       }
       if (tookWhoSeesTheTask || tookTheStart) {
-        return save(stored);
+        return save(stored, entryOfAReport(
+            stored, asReported.get().getInitiator(), WhatHappened.CREATED, eventTimestamp, before));
       }
       reportChangesNothing(userTaskId, "creation", eventTimestamp, stored);
       return OutcomeOfStoring.upToDate();
@@ -1429,6 +1564,7 @@ public class UserTaskService {
     // the creation's own start replaces the start the end gave the task. If the end
     // reported a start, both are the same. If not, the end used its own time
     final var task = asReported.get();
+    final var initiatorOfTheCreation = task.getInitiator();
     // the end is the younger report of the two and stays untouched, as does everything the
     // cockpit itself has recorded about the task since the end arrived
     task.setVersion(stored.getVersion());
@@ -1452,7 +1588,8 @@ public class UserTaskService {
     task.setReportedAt(stored.getReportedAt());
     // the candidates this report brings along become known to the cockpit now
     task.stampCandidatesSince(OffsetDateTime.now());
-    return save(task);
+    return save(task, entryOfAReport(
+        task, initiatorOfTheCreation, WhatHappened.CREATED, eventTimestamp, before));
 
   }
 
@@ -1475,11 +1612,22 @@ public class UserTaskService {
       final Supplier<UserTask> asReported,
       final Consumer<UserTask> ontoStored) {
 
+    return againOnAWriteConflict(
+        userTaskId, () -> takeChangedUserTask(userTaskId, eventTimestamp, asReported, ontoStored));
+
+  }
+
+  private OutcomeOfStoring takeChangedUserTask(
+      final String userTaskId,
+      final OffsetDateTime eventTimestamp,
+      final Supplier<UserTask> asReported,
+      final Consumer<UserTask> ontoStored) {
+
     final var stored = getUserTask(userTaskId);
     // reporting a change of a task the cockpit never saw creates it, so a cockpit added to a
     // running system does not stay blind to the tasks that existed before
     if (stored == null) {
-      return storeReportedUserTask(asReported.get(), eventTimestamp);
+      return storeReportedUserTask(asReported.get(), WhatHappened.CHANGED, eventTimestamp);
     }
 
     if (OrderOfReports.isOlderThanWhatIsStored(eventTimestamp, stored.getLatestEventAt())) {
@@ -1489,9 +1637,11 @@ public class UserTaskService {
 
     // a change never reopens a task: an end is mapped onto neither 'endedAt' nor 'endReason'.
     // And it never changes who sees the task
+    final var before = RecordedFields.of(stored);
     WhoSeesAUserTask.keepWhoSeesTheStoredTask(stored, "change", ontoStored);
     stored.setLatestEventAt(eventTimestamp);
-    return save(stored);
+    return save(stored, entryOfAReport(
+        stored, stored.getInitiator(), WhatHappened.CHANGED, eventTimestamp, before));
 
   }
 
@@ -1525,6 +1675,18 @@ public class UserTaskService {
       final OffsetDateTime reportedStart,
       final Consumer<UserTask> ontoStored) {
 
+    return againOnAWriteConflict(
+        userTaskId, () -> takeEndedUserTask(userTaskId, eventTimestamp, endReason, reportedStart, ontoStored));
+
+  }
+
+  private OutcomeOfStoring takeEndedUserTask(
+      final String userTaskId,
+      final OffsetDateTime eventTimestamp,
+      final UserTaskEndReason endReason,
+      final OffsetDateTime reportedStart,
+      final Consumer<UserTask> ontoStored) {
+
     final var stored = getUserTask(userTaskId);
     if (stored == null) {
       final var task = new UserTask();
@@ -1535,7 +1697,7 @@ public class UserTaskService {
       task.setCreatedAt(reportedStart != null ? reportedStart : eventTimestamp);
       task.setKnownFromItsEndAlone(true);
       endUserTask(task, eventTimestamp, endReason);
-      return storeReportedUserTask(task, eventTimestamp);
+      return storeReportedUserTask(task, WhatHappened.ENDED, eventTimestamp);
     }
 
     if (stored.getEndedAt() != null) {
@@ -1543,12 +1705,18 @@ public class UserTaskService {
       return OutcomeOfStoring.upToDate();
     }
 
+    final var before = RecordedFields.of(stored);
     if (!OrderOfReports.isOlderThanWhatIsStored(eventTimestamp, stored.getLatestEventAt())) {
       WhoSeesAUserTask.keepWhoSeesTheStoredTask(stored, "end", ontoStored);
       stored.setLatestEventAt(eventTimestamp);
     }
     endUserTask(stored, eventTimestamp, endReason);
-    return save(stored);
+    // what is older than the stored task is left out above, and the history names who ended the
+    // task all the same
+    final var theEndAlone = new UserTask();
+    ontoStored.accept(theEndAlone);
+    return save(stored, entryOfAReport(
+        stored, theEndAlone.getInitiator(), WhatHappened.ENDED, eventTimestamp, before));
 
   }
 
@@ -1572,8 +1740,8 @@ public class UserTaskService {
       final OffsetDateTime eventTimestamp,
       final String suspendedBy) {
 
-    return reportSuspension(
-        userTaskId, "suspension", eventTimestamp, suspendedBy, SuspensionOfARecord::suspend);
+    return againOnAWriteConflict(userTaskId, () -> reportSuspension(
+        userTaskId, "suspension", WhatHappened.SUSPENDED, eventTimestamp, suspendedBy, SuspensionOfARecord::suspend));
 
   }
 
@@ -1592,14 +1760,15 @@ public class UserTaskService {
       final OffsetDateTime eventTimestamp,
       final String suspendedBy) {
 
-    return reportSuspension(
-        userTaskId, "activation", eventTimestamp, suspendedBy, SuspensionOfARecord::activate);
+    return againOnAWriteConflict(userTaskId, () -> reportSuspension(
+        userTaskId, "activation", WhatHappened.ACTIVATED, eventTimestamp, suspendedBy, SuspensionOfARecord::activate));
 
   }
 
   private OutcomeOfStoring reportSuspension(
       final String userTaskId,
       final String kindOfReport,
+      final WhatHappened what,
       final OffsetDateTime eventTimestamp,
       final String suspendedBy,
       final SuspensionRule<UserTask> rule) {
@@ -1615,9 +1784,10 @@ public class UserTaskService {
       return OutcomeOfStoring.upToDate();
     }
 
+    final var before = RecordedFields.of(stored);
     final var outcome = rule.apply(stored, eventTimestamp, suspendedBy);
     if (outcome == SuspensionOfARecord.Outcome.CHANGED) {
-      return save(stored);
+      return save(stored, entryOfAReport(stored, suspendedBy, what, eventTimestamp, before));
     }
     if (outcome != SuspensionOfARecord.Outcome.REPEATED) {
       log.info(
@@ -1685,6 +1855,7 @@ public class UserTaskService {
   /** A user task the cockpit stores for the first time. */
   private OutcomeOfStoring storeReportedUserTask(
       final UserTask userTask,
+      final WhatHappened what,
       final OffsetDateTime eventTimestamp) {
 
     // the cockpit's own clock: 'createdAt' is the reporting system's timestamp and may lag
@@ -1695,24 +1866,76 @@ public class UserTaskService {
     userTask.stampCandidatesSince(reportedAt);
     userTask.setLatestEventAt(eventTimestamp);
 
-    return save(userTask);
+    return save(userTask, entryOfAReport(
+        userTask, userTask.getInitiator(), what, eventTimestamp, RecordedFields.of((UserTask) null)));
+
+  }
+
+  /**
+   * The entry a report leaves in the history of its task.
+   *
+   * @param before The fields of the task before the report
+   * @return The entry, or none for a change which changed nothing the history records
+   */
+  private static List<HistoryEntry> entryOfAReport(
+      final UserTask userTask,
+      final String initiator,
+      final WhatHappened what,
+      final OffsetDateTime eventTimestamp,
+      final RecordedFields before) {
+
+    final var changes = before.changesUntil(RecordedFields.of(userTask), what);
+    if ((what == WhatHappened.CHANGED) && changes.isEmpty()) {
+      return List.of();
+    }
+    return List.of(HistoryEntry.ofUserTask(
+        userTask.getId(), userTask.getWorkflowId(), HistoryActor
+            .workflowModule(userTask.getWorkflowModuleId(), initiator),
+        what, eventTimestamp, changes));
+
+  }
+
+  /**
+   * Stores a report, and stores it again if its transaction met another writer of the same task.
+   * The report is weighed anew each time, against what is stored by then.
+   */
+  private OutcomeOfStoring againOnAWriteConflict(
+      final String userTaskId,
+      final Supplier<OutcomeOfStoring> report) {
+
+    try {
+      return history.againOnAWriteConflict(report);
+    } catch (WriteConflictException e) {
+      return saveFailed(userTaskId, e);
+    }
+
+  }
+
+  private static OutcomeOfStoring saveFailed(
+      final String userTaskId,
+      final Exception failure) {
+
+    return OutcomeOfStoring.saveFailed("user task '"
+        + userTaskId
+        + "'", failure);
 
   }
 
   private OutcomeOfStoring save(
-      final UserTask userTask) {
+      final UserTask userTask,
+      final List<HistoryEntry> entries) {
 
     keepSortableByDueDate(userTask);
 
     try {
-      userTasks.save(userTask);
+      history.writeWithItsEntries(() -> userTasks.save(userTask), saved -> entries);
       return OutcomeOfStoring.upToDate();
+    } catch (WriteConflictException e) {
+      throw e;
     } catch (Exception e) {
       // not logged here: the way the report came in logs it once, with what it knows of the
       // report besides, and says what happens to it next
-      return OutcomeOfStoring.saveFailed("user task '"
-          + userTask.getId()
-          + "'", e);
+      return saveFailed(userTask.getId(), e);
     }
 
   }

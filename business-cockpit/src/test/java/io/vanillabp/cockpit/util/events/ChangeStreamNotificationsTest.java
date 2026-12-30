@@ -42,6 +42,7 @@ import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.mongo.MongoDbProperties;
 import io.vanillabp.cockpit.mongo.changestreams.ChangeStreamUtils;
 import io.vanillabp.cockpit.mongo.converters.BigDecimalReadConverter;
@@ -337,6 +338,7 @@ class ChangeStreamNotificationsTest {
         });
 
     final var service = new UserTaskService();
+    ReflectionTestUtils.setField(service, "history", HistoryForTests.of(mongoTemplate));
     ReflectionTestUtils.setField(service, "mongoTemplate", mongoTemplate);
     ReflectionTestUtils.setField(
         service, "userTasks", new MongoRepositoryFactory(mongoTemplate).getRepository(UserTaskRepository.class));

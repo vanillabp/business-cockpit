@@ -443,6 +443,11 @@ public class UpdateStreams {
    * flush is less than its update interval ago is skipped, see
    * {@link UpdateEmitter#consumeEvents()}.
    *
+   * <p>Each stream is written to on a thread of its own, so a stalled browser holds up nobody else.
+   * While such a write has not ended, the stream is skipped and its events wait. If too many wait,
+   * the stream ends. Its browser takes that for a lost connection. It connects again and loads its
+   * lists.
+   *
    * <p>The placeholder spells the property key the way the configuration spells it. Spring's
    * relaxed binding turns {@code business-cockpit.gui-sse.collecting-interval} into
    * {@link GuiSseProperties#getCollectingInterval()}, but it does not help a placeholder in an
@@ -452,31 +457,74 @@ public class UpdateStreams {
   @Scheduled(fixedDelayString = "${business-cockpit.gui-sse.collecting-interval:PT0.25S}")
   public void deliverMatchedChanges() {
 
-    final var toBeRemoved = new LinkedList<Long>();
-    updateEmitters
-        .forEach((
-            key,
-            updateEmitter) -> updateEmitter
-                .consumeEvents()
-                .stream()
-                .collect(Collectors.groupingBy(
-                    GuiEvent::getKindOfEntity, LinkedHashMap::new, Collectors.toList()))
-                .forEach((
-                    kind,
-                    events) -> {
-                  try {
-                    if (!updateEmitter.send(kind, events)) {
-                      toBeRemoved.add(key);
-                    }
-                  } catch (IOException e) {
-                    // the stream is still open, but it cannot be written to any more
-                    logger.warn("Could not send update event to stream '{}', so it is closed", key, e);
-                    toBeRemoved.add(key);
-                  } catch (Exception e) {
-                    logger.warn("Could not send update event", e);
-                  }
-                }));
-    toBeRemoved.forEach(this::removeUpdateEmitter);
+    updateEmitters.forEach((
+        id,
+        updateEmitter) -> {
+      final var tooFarBehind = updateEmitter.numberOfEventsIfTooFarBehind();
+      if (tooFarBehind > 0) {
+        logger.warn(
+            "Update stream '{}' is {} events behind, because its browser does not read them. The "
+                + "stream is closed, and the browser loads its lists again once it is back.",
+            id,
+            tooFarBehind);
+        updateEmitters.remove(id);
+        // it waits for the write which hangs
+        Thread.startVirtualThread(updateEmitter::complete);
+        return;
+      }
+      if (updateEmitter.hasEventsWaiting()) {
+        writeOnAThreadOfItsOwn(
+            updateEmitter, () -> deliver(id, updateEmitter, updateEmitter.consumeEvents()));
+      }
+    });
+
+  }
+
+  /**
+   * Writes to one browser without waiting for it. Nothing happens while an earlier write to this
+   * browser has not ended.
+   */
+  private static void writeOnAThreadOfItsOwn(
+      final UpdateEmitter updateEmitter,
+      final Runnable write) {
+
+    if (!updateEmitter.startDelivery()) {
+      return;
+    }
+    Thread.startVirtualThread(() -> {
+      try {
+        write.run();
+      } finally {
+        updateEmitter.deliveryEnded();
+      }
+    });
+
+  }
+
+  private void deliver(
+      final Long id,
+      final UpdateEmitter updateEmitter,
+      final List<GuiEvent> matchedChanges) {
+
+    final var byKind = matchedChanges
+        .stream()
+        .collect(Collectors.groupingBy(
+            GuiEvent::getKindOfEntity, LinkedHashMap::new, Collectors.toList()));
+    for (final var changes : byKind.entrySet()) {
+      try {
+        if (!updateEmitter.send(changes.getKey(), changes.getValue())) {
+          removeUpdateEmitter(id);
+          return;
+        }
+      } catch (IOException e) {
+        // the stream is still open, but it cannot be written to any more
+        logger.warn("Could not send update event to stream '{}', so it is closed", id, e);
+        removeUpdateEmitter(id);
+        return;
+      } catch (Exception e) {
+        logger.warn("Could not send update event", e);
+      }
+    }
 
   }
 
@@ -511,21 +559,19 @@ public class UpdateStreams {
   }
 
   /**
-   * An idle server-sent-event channel is closed, so the client is pinged to keep it open.
+   * An idle server-sent-event channel is closed, so the client is pinged to keep it open. A stream
+   * which is being written to is not idle and gets no ping.
    */
   @Scheduled(fixedDelayString = "PT27S")
   public void cleanupUpdateEmitters() {
 
-    final var toBeDeleted = new LinkedList<Long>();
-    updateEmitters
-        .forEach((
-            key,
-            updateEmitter) -> {
-          if (!pingUpdateEmitter(key, updateEmitter)) {
-            toBeDeleted.add(key);
+    updateEmitters.forEach((
+        id,
+        updateEmitter) -> writeOnAThreadOfItsOwn(updateEmitter, () -> {
+          if (!pingUpdateEmitter(id, updateEmitter)) {
+            removeUpdateEmitter(id);
           }
-        });
-    toBeDeleted.forEach(this::removeUpdateEmitter);
+        }));
 
   }
 
@@ -544,6 +590,9 @@ public class UpdateStreams {
    * The first ping makes the browser treat the text/event-stream request as answered. The lock
    * fetchApi.ts created is then released, so the user interface does not hang after an error.
    *
+   * <p>It is written on a thread of its own, and after a write which is on its way. So a browser
+   * which stalls that early does not hold up the scheduler.
+   *
    * <p>The browser may have closed the tab before the ping is due. Then the stream is over, and
    * that is no reason for a warning. A warning is only for a stream which is still open and
    * cannot be written to, because its browser keeps waiting.
@@ -557,16 +606,18 @@ public class UpdateStreams {
       // shuts down
       return;
     }
-    try {
-      if (!updateEmitter.send("ping", pingEvent)) {
-        removeUpdateEmitter(id);
+    Thread.startVirtualThread(() -> {
+      try {
+        if (!updateEmitter.send("ping", pingEvent)) {
+          removeUpdateEmitter(id);
+        }
+      } catch (Exception e) {
+        logger.warn(
+            "Could not send the first ping to update stream '{}', so its browser may hang",
+            id,
+            e);
       }
-    } catch (Exception e) {
-      logger.warn(
-          "Could not send the first ping to update stream '{}', so its browser may hang",
-          id,
-          e);
-    }
+    });
 
   }
 

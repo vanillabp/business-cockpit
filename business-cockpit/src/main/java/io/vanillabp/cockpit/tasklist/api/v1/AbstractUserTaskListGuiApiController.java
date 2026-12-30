@@ -17,6 +17,7 @@ import io.vanillabp.cockpit.exceptions.BcInvalidRequestException;
 import io.vanillabp.cockpit.gui.api.v1.Count;
 import io.vanillabp.cockpit.gui.api.v1.Counts;
 import io.vanillabp.cockpit.gui.api.v1.FollowUpDateRequest;
+import io.vanillabp.cockpit.gui.api.v1.History;
 import io.vanillabp.cockpit.gui.api.v1.KwicRequest;
 import io.vanillabp.cockpit.gui.api.v1.KwicResults;
 import io.vanillabp.cockpit.gui.api.v1.NoteRequest;
@@ -31,6 +32,7 @@ import io.vanillabp.cockpit.gui.api.v1.UserTasks;
 import io.vanillabp.cockpit.gui.api.v1.UserTasksNoteRequest;
 import io.vanillabp.cockpit.gui.api.v1.UserTasksRequest;
 import io.vanillabp.cockpit.gui.api.v1.UserTasksUpdateRequest;
+import io.vanillabp.cockpit.history.HistoryService;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
 import io.vanillabp.cockpit.support.security.usercontext.UserDetails;
 import io.vanillabp.cockpit.support.security.usercontext.UserDirectoryService;
@@ -111,6 +113,14 @@ public abstract class AbstractUserTaskListGuiApiController implements OfficialTa
   /** Learns which tasks a browser shows, so it can tell the browser about their changes. */
   @Autowired
   protected UpdateStreams updateStreams;
+
+  /** Reads the history of the user tasks. */
+  @Autowired
+  protected HistoryService historyService;
+
+  /** Turns stored entries of the history into what the GUI API answers. */
+  @Autowired
+  protected io.vanillabp.cockpit.history.api.v1.GuiApiMapper historyMapper;
 
   /**
    * Used by the subclasses.
@@ -460,6 +470,26 @@ public abstract class AbstractUserTaskListGuiApiController implements OfficialTa
         .toList();
 
     return ResponseEntity.ok(new KwicResults().result(result));
+
+  }
+
+  /**
+   * The history of a task this view lets the user reach. The task itself is read first, by the same
+   * rule as for opening it, so the history of a task nobody showed them tells nobody about it.
+   */
+  @Override
+  public ResponseEntity<History> getUserTaskHistory(
+      final String userTaskId,
+      final Integer pageNumber,
+      final Integer pageSize) {
+
+    final var visibility = userTasksVisibleTo(userContext.getUserLoggedInDetails());
+    if (userTaskService.getUserTask(visibility, userTaskId) == null) {
+      return ResponseEntity.notFound().build();
+    }
+
+    return ResponseEntity.ok(historyMapper.toApi(
+        historyService.historyOfUserTask(userTaskId, pageNumber, pageSize), OffsetDateTime.now()));
 
   }
 

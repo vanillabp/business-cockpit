@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.vanillabp.cockpit.gui.api.v1.Count;
 import io.vanillabp.cockpit.gui.api.v1.Counts;
+import io.vanillabp.cockpit.gui.api.v1.History;
 import io.vanillabp.cockpit.gui.api.v1.NoteRequest;
 import io.vanillabp.cockpit.gui.api.v1.OfficialWorkflowlistApi;
 import io.vanillabp.cockpit.gui.api.v1.UserTask;
@@ -38,21 +39,26 @@ public class OfficialApiWorkflowController implements OfficialWorkflowlistApi {
 
   private final OfficialApiMapper mapper;
 
+  private final MadeUpHistory history;
+
   /**
    * Creates the controller. Spring creates it, nobody else does.
    *
    * @param workflowService Keeps the workflows
    * @param taskService Keeps the user tasks
    * @param mapper Converts the workflows and user tasks for the official API
+   * @param history Makes up the history of the workflows
    */
   public OfficialApiWorkflowController(
       final WorkflowService workflowService,
       final TaskService taskService,
-      final OfficialApiMapper mapper) {
+      final OfficialApiMapper mapper,
+      final MadeUpHistory history) {
 
     this.workflowService = workflowService;
     this.taskService = taskService;
     this.mapper = mapper;
+    this.history = history;
 
   }
 
@@ -190,6 +196,31 @@ public class OfficialApiWorkflowController implements OfficialWorkflowlistApi {
     } catch (IllegalStateException e) {
       return ResponseEntity.status(HttpStatus.CONFLICT).build();
     }
+
+  }
+
+  /**
+   * The history of a workflow, made up by {@link MadeUpHistory}. The simulator shows every user task
+   * to everybody, so the entries of all user tasks of the workflow are there.
+   */
+  @Override
+  public ResponseEntity<History> getWorkflowHistory(
+      final String workflowId,
+      final Boolean includeUserTasks,
+      final Integer pageNumber,
+      final Integer pageSize) {
+
+    final var workflow = workflowService.getWorkflow(workflowId);
+    if (workflow.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+    final var userTasks = Boolean.TRUE.equals(includeUserTasks)
+        ? taskService
+            .getUserTasksOfWorkflow(workflowId, TaskService.RetrieveMode.ALL, null, true, 0, Integer.MAX_VALUE)
+            .getPageObjects()
+        : List.<io.vanillabp.cockpit.devshell.simulator.businesscockpit.model.UserTask>of();
+    final var page = history.pageOf(history.of(workflow.get(), userTasks), pageNumber, pageSize);
+    return page == null ? ResponseEntity.badRequest().build() : ResponseEntity.ok(page);
 
   }
 

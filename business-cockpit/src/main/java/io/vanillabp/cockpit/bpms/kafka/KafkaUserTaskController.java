@@ -15,6 +15,7 @@ import io.vanillabp.cockpit.bpms.api.protobuf.v1.UserTaskCancelledEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.UserTaskCompletedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.UserTaskCreatedOrUpdatedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.UserTaskSuspendedEvent;
+import io.vanillabp.cockpit.history.HistoryService;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTaskEndReason;
 import io.vanillabp.cockpit.util.protobuf.ProtobufHelper;
@@ -30,19 +31,24 @@ public class KafkaUserTaskController {
 
   private final UserTaskService userTaskService;
 
+  private final HistoryService historyService;
+
   private static final String CLIENT_ID = "user-task-client";
 
   /**
    * Creates the listener.
    *
    * @param userTaskService Stores the reports
+   * @param historyService Stores the entries a workflow module adds to the history
    * @param protobufUserTaskMapper Maps the reports onto user tasks
    */
   public KafkaUserTaskController(
       UserTaskService userTaskService,
+      HistoryService historyService,
       ProtobufUserTaskMapper protobufUserTaskMapper) {
     this.protobufUserTaskMapper = protobufUserTaskMapper;
     this.userTaskService = userTaskService;
+    this.historyService = historyService;
   }
 
   /**
@@ -110,6 +116,10 @@ public class KafkaUserTaskController {
       } else if (event.hasUserTaskActivated()) {
 
         handleUserTaskActivatedEvent(event.getUserTaskActivated());
+
+      } else if (event.hasHistoryEntryAdded()) {
+
+        AddedHistoryEntry.storeIn(historyService, event.getHistoryEntryAdded());
 
       } else {
         throw new RuntimeException(

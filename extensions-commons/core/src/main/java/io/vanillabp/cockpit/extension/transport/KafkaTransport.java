@@ -14,6 +14,7 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.vanillabp.cockpit.extension.config.KafkaTransportConfiguration;
+import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
 import io.vanillabp.cockpit.extension.event.RegisterWorkflowModuleEvent;
 import io.vanillabp.cockpit.extension.event.UserTaskEvent;
 import io.vanillabp.cockpit.extension.event.WorkflowEvent;
@@ -113,6 +114,26 @@ public class KafkaTransport implements BusinessCockpitTransport {
 
     send(
         configuration.workflowModuleTopic(), event.workflowModuleId(),
+        mapper.map(event).toByteArray());
+
+  }
+
+  /**
+   * Sent to the topic of what the entry is about, with its id as the key. So the entry stays in one
+   * partition with the reports about the same user task or workflow.
+   * <p>
+   * A cockpit of version 1.0 does not know the message. It logs an error and goes on with the next
+   * record. Nothing comes back over Kafka, so this side cannot tell.
+   */
+  @Override
+  public void addHistoryEntry(
+      final HistoryEntryEvent event) {
+
+    final var ofAUserTask = event.userTaskId() != null;
+    send(
+        ofAUserTask ? configuration.userTaskTopic() : configuration.workflowTopic(), ofAUserTask
+            ? event.userTaskId()
+            : event.workflowId(),
         mapper.map(event).toByteArray());
 
   }

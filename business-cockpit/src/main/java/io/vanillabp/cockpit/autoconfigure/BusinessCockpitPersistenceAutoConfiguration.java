@@ -20,7 +20,7 @@ import io.vanillabp.cockpit.mongo.changestreams.LostSightCallbacks;
 import io.vanillabp.cockpit.mongo.updateinfo.UpdateInformationEventListener;
 
 /**
- * Where the cockpit keeps user tasks, workflows, modules, users and pending notifications: the
+ * Where the cockpit keeps user tasks, workflows, their history, modules, users and pending notifications: the
  * MongoDB template with the cockpit's converters and write concern, the repositories reading it, the
  * changesets creating what they read, and the change streams the user interface is updated from.
  * <p>
@@ -35,7 +35,7 @@ import io.vanillabp.cockpit.mongo.updateinfo.UpdateInformationEventListener;
     MongoClient.class, MongoTemplate.class
 })
 @Import({
-    BusinessCockpitPersistenceAutoConfiguration.CockpitDocumentPackages.class, LostSightCallbacks.class, MongoDbConfiguration.class, UpdateInformationEventListener.class, io.vanillabp.cockpit.notification.model.changesets.V000001.class, io.vanillabp.cockpit.tasklist.model.changesets.V000001.class, io.vanillabp.cockpit.tasklist.model.changesets.V000002.class, io.vanillabp.cockpit.tasklist.model.changesets.V000003.class, io.vanillabp.cockpit.tasklist.model.changesets.V000004.class, io.vanillabp.cockpit.tasklist.model.changesets.V000005.class, io.vanillabp.cockpit.users.model.changesets.V000001.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000001.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000002.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000003.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000004.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000005.class, io.vanillabp.cockpit.workflowmodules.model.changesets.V000001.class, io.vanillabp.cockpit.workflowmodules.model.changesets.V000002.class
+    BusinessCockpitPersistenceAutoConfiguration.CockpitDocumentPackages.class, LostSightCallbacks.class, MongoDbConfiguration.class, UpdateInformationEventListener.class, io.vanillabp.cockpit.history.model.changesets.V000001.class, io.vanillabp.cockpit.notification.model.changesets.V000001.class, io.vanillabp.cockpit.tasklist.model.changesets.V000001.class, io.vanillabp.cockpit.tasklist.model.changesets.V000002.class, io.vanillabp.cockpit.tasklist.model.changesets.V000003.class, io.vanillabp.cockpit.tasklist.model.changesets.V000004.class, io.vanillabp.cockpit.tasklist.model.changesets.V000005.class, io.vanillabp.cockpit.users.model.changesets.V000001.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000001.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000002.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000003.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000004.class, io.vanillabp.cockpit.workflowlist.model.changesets.V000005.class, io.vanillabp.cockpit.workflowmodules.model.changesets.V000001.class, io.vanillabp.cockpit.workflowmodules.model.changesets.V000002.class
 })
 public class BusinessCockpitPersistenceAutoConfiguration {
 

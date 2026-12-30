@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
 import io.vanillabp.cockpit.extension.event.RegisterWorkflowModuleEvent;
 import io.vanillabp.cockpit.extension.event.UserTaskEvent;
 import io.vanillabp.cockpit.extension.event.WorkflowEvent;
@@ -126,6 +127,21 @@ public final class EventFixture {
     details.put("customer", Map.of("name", "Anna"));
     details.put("cancelledAt", null);
     return details;
+
+  }
+
+  /**
+   * An entry an application adds to the history.
+   *
+   * @param userTaskId The user task it is about, or <code>null</code> for one about the workflow
+   * @return The entry
+   */
+  static HistoryEntryEvent historyEntry(
+      final String userTaskId) {
+
+    return new HistoryEntryEvent(
+        "entry-1", "test-module", "workflow-1", userTaskId, OffsetDateTime.parse("2026-12-01T08:00:00.123456Z"), Map
+            .of("en", "Credit check done"), "anna", "host-1");
 
   }
 

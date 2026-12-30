@@ -465,6 +465,81 @@ paths:
         503:
           $ref: "#/components/responses/NotNow"
 
+  /usertask/{userTaskId}/history:
+    post:
+      tags:
+        - bpms
+      summary: adds an entry to the history of a user task
+      description: >-
+        The workflow module says what happened in the business, for example that a check is done.
+        The entry is stored in the history of the user task and changes nothing else.
+        The cockpit takes this report since version 1.1. An older one does not know the path.
+      operationId: userTaskHistoryEntryAddedEvent
+      parameters:
+        - in: path
+          name: userTaskId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryEntryAddedEvent"
+      responses:
+        200:
+          description: The entry is stored, or the cockpit has an entry with this id already
+        400:
+          $ref: "#/components/responses/Refused"
+        401:
+          description: You are not authorized to view the resource
+        403:
+          description: Accessing the resource you were trying to reach is forbidden
+        422:
+          $ref: "#/components/responses/NeverStorable"
+        500:
+          $ref: "#/components/responses/Unexpected"
+        503:
+          $ref: "#/components/responses/NotNow"
+  /workflow/{workflowId}/history:
+    post:
+      tags:
+        - bpms
+      summary: adds an entry to the history of a workflow
+      description: >-
+        The workflow module says what happened in the business, for example that a check is done.
+        The entry is stored in the history of the workflow and changes nothing else.
+        For an entry about a user task use the path of the user task.
+        The cockpit takes this report since version 1.1. An older one does not know the path.
+      operationId: workflowHistoryEntryAddedEvent
+      parameters:
+        - in: path
+          name: workflowId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoryEntryAddedEvent"
+      responses:
+        200:
+          description: The entry is stored, or the cockpit has an entry with this id already
+        400:
+          $ref: "#/components/responses/Refused"
+        401:
+          description: You are not authorized to view the resource
+        403:
+          description: Accessing the resource you were trying to reach is forbidden
+        422:
+          $ref: "#/components/responses/NeverStorable"
+        500:
+          $ref: "#/components/responses/Unexpected"
+        503:
+          $ref: "#/components/responses/NotNow"
 components:
   # What the cockpit answers where a report does not go through, and what the sender does about
   # it. The body of a refusal is described in words and not as content: content would change the
@@ -942,6 +1017,56 @@ components:
     WorkflowActivatedEvent:
       allOf:
         - $ref: "#/components/schemas/WorkflowLifecycleEvent"
+    HistoryEntryAddedEvent:
+      type: object
+      required:
+        - id
+        - workflowModuleId
+        - workflowId
+        - timestamp
+        - texts
+      properties:
+        id:
+          type: string
+          description: >-
+            The id of the entry within the workflow module. The cockpit ignores an id it has already,
+            so a report which is sent twice adds one entry.
+        workflowModuleId:
+          type: string
+          description: The workflow module which adds the entry
+        workflowId:
+          type: string
+          description: >-
+            The unique key of the workflow. For an entry about a user task it is the workflow the user
+            task belongs to.
+          example: c26f4d10-a7a7-44e5-97ed-cbfd06e760e1
+        userTaskId:
+          type: string
+          description: The user task the entry is about. Missing where it is about the workflow.
+        timestamp:
+          type: string
+          format: date-time
+          description: >-
+            When it happened, by the clock of the reporting system. The history is sorted by it, to the
+            microsecond. So give two entries of one transaction, or an entry and another report,
+            different times in the order they happened.
+          example: 2019-05-21T13:30:26.202417Z
+        texts:
+          type: object
+          description: >-
+            What happened, as a text per language. The key is the language. At least one text has to
+            be there. Everybody who sees the user task or the workflow reads it.
+          additionalProperties:
+            type: string
+          example:
+            en: "Credit check done, result: good"
+            de: "Bonitätsprüfung erledigt, Ergebnis: gut"
+        initiator:
+          type: string
+          description: The id of the user who caused it. Missing where no user did.
+        source:
+          type: string
+          description: name of the source system sending this event
     RegisterWorkflowModuleEvent:
       type: object
       required:

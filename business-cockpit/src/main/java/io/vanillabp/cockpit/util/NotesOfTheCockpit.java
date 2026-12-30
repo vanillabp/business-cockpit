@@ -1,11 +1,15 @@
 package io.vanillabp.cockpit.util;
 
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Objects;
 
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.CriteriaDefinition;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.util.StringUtils;
+
+import io.vanillabp.cockpit.history.model.HistoryChange;
 
 /**
  * How the cockpit writes the note of a user task or a case. The note belongs to the cockpit, and
@@ -47,6 +51,43 @@ public final class NotesOfTheCockpit {
     update.set("updatedAt", OffsetDateTime.now());
     update.set("updatedBy", userId);
     return update;
+
+  }
+
+  /**
+   * Whether a text changes the note. An empty text and no note are the same.
+   *
+   * @param before The note as it is stored, or {@code null}
+   * @param text The new text, or {@code null}
+   * @return Whether the note differs afterwards
+   */
+  public static boolean changes(
+      final String before,
+      final String text) {
+
+    return !Objects.equals(before, noteOf(text));
+
+  }
+
+  /**
+   * What the history records about a note.
+   *
+   * @param before The note as it was stored, or {@code null}
+   * @param text The new text, or {@code null}
+   * @return The change with the old and the new text
+   */
+  public static List<HistoryChange> change(
+      final String before,
+      final String text) {
+
+    return List.of(HistoryChange.ofValue(FIELD, before, noteOf(text)));
+
+  }
+
+  private static String noteOf(
+      final String text) {
+
+    return StringUtils.hasText(text) ? text : null;
 
   }
 

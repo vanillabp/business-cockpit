@@ -43,6 +43,7 @@ import org.testcontainers.mongodb.MongoDBContainer;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.mongo.converters.OffsetDateTimeReadConverter;
 import io.vanillabp.cockpit.mongo.converters.OffsetDateTimeWriteConverter;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
@@ -131,6 +132,7 @@ class AChangeInTheGuiAndAReportAtTheSameTimeTest {
     when(userContext.getUserLoggedIn()).thenReturn(MARTIN);
 
     service = new UserTaskService();
+    ReflectionTestUtils.setField(service, "history", HistoryForTests.whichKeepsNothing());
     ReflectionTestUtils.setField(service, "userTasks", userTasks);
     ReflectionTestUtils.setField(service, "mongoTemplate", mongoTemplate);
     ReflectionTestUtils.setField(service, "currentUserContext", userContext);

@@ -74,6 +74,9 @@ public final class CockpitServer {
   /** What a copy posts to make the server refuse the next reports about one event. */
   private static final String REFUSE_PATH = "/__refuse";
 
+  /** What a copy posts to make the server answer 404 for one kind of path. */
+  private static final String UNKNOWN_PATH = "/__unknown";
+
   /** Separates the path from the body in what the server answers, one request per line. */
   private static final char FIELD_SEPARATOR = '\t';
 
@@ -103,6 +106,9 @@ public final class CockpitServer {
 
   /** What the body of a refused report has to carry, or <code>null</code> for any report. */
   private static final AtomicReference<String> REFUSED_MARKER = new AtomicReference<>();
+
+  /** The end of the paths this server does not know, or <code>null</code>. */
+  private static final AtomicReference<String> UNKNOWN_SUFFIX = new AtomicReference<>();
 
   private static final HttpClient CLIENT = HttpClient.newHttpClient();
 
@@ -156,6 +162,12 @@ public final class CockpitServer {
       RECEIVED.clear();
       REFUSALS_LEFT.set(0);
       REFUSED_MARKER.set(null);
+      UNKNOWN_SUFFIX.set(null);
+      answerWith(exchange, List.of());
+      return;
+    }
+    if (UNKNOWN_PATH.equals(path)) {
+      UNKNOWN_SUFFIX.set(body);
       answerWith(exchange, List.of());
       return;
     }
@@ -170,6 +182,12 @@ public final class CockpitServer {
     }
     if (refuses(body)) {
       exchange.sendResponseHeaders(503, -1);
+      exchange.close();
+      return;
+    }
+    final var unknown = UNKNOWN_SUFFIX.get();
+    if ((unknown != null) && path.endsWith(unknown)) {
+      exchange.sendResponseHeaders(404, -1);
       exchange.close();
       return;
     }
@@ -279,6 +297,19 @@ public final class CockpitServer {
   public static void forgetRequests() {
 
     ask(FORGET_PATH, "");
+
+  }
+
+  /**
+   * Answers every report on one kind of path with 404, the way a cockpit answers a report which came
+   * with a later version. {@link #forgetRequests()} ends it.
+   *
+   * @param pathSuffix What the paths end with
+   */
+  public static void doesNotKnow(
+      final String pathSuffix) {
+
+    ask(UNKNOWN_PATH, pathSuffix);
 
   }
 

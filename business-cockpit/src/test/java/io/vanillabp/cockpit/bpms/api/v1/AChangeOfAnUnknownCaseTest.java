@@ -19,7 +19,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.users.model.PersonAndGroupMapper;
 import io.vanillabp.cockpit.workflowlist.WorkflowlistService;
 import io.vanillabp.cockpit.workflowlist.model.Workflow;
@@ -60,6 +62,7 @@ class AChangeOfAnUnknownCaseTest {
     });
 
     final var workflowlistService = new WorkflowlistService();
+    ReflectionTestUtils.setField(workflowlistService, "history", HistoryForTests.whichKeepsNothing());
     set(WorkflowlistService.class, workflowlistService, "workflowRepository", repository);
     set(WorkflowlistService.class, workflowlistService, "mongoTemplate", mock(MongoTemplate.class));
 

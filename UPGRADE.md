@@ -1322,6 +1322,16 @@ This is for a user interface of your own. One which does not know the two new ev
 Both events are in `business-cockpit/src/main/resources/api/gui/v1.yaml`, and `rowHash` is in
 `apis/official-gui-api/openapi/v1.yaml`.
 
+### A user interface tells the cockpit which language its user picked
+
+No start tells you this. It is for a user interface of your own in which users can switch the language.
+
+The notification e-mails can come in the language of each user. The cockpit learns it from
+`PUT /gui/api/v1/app/current-user/language` with the body `{ "language": "de" }`, and
+`GET /app/current-user` returns it in the field `language`. If your user interface keeps the language as
+a setting at `/app/current-user/settings/{key}`, send it to the new path instead. Until then all mails
+come in `business-cockpit.default-locale`, as before.
+
 ### The list controllers are asked when an update stream opens
 
 The log tells you this, if one of them fails.
@@ -1361,4 +1371,50 @@ counts, as before.
 
 If you wrote `headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)` into your chain for
 this, you can take it out, as long as every such module sends the header itself.
+
+### The cockpit keeps a history of every user task and case
+
+No start tells you this, and nothing has to change.
+
+The cockpit now writes down who changed what and when, into a new collection `history`. The first start
+creates it. What exists already gets no entries about the time before.
+
+- MongoDB stores about twice as many documents as before, one more for each report and each change of a
+  user. In a measurement 1,000 entries took less than 230 KB on disk, indexes included. The history of an
+  entry is kept as long as the entry, and nothing cleans it up.
+- The old text of a note stays in the history after a user changed or removed it. If you have to delete
+  personal data of somebody, look there as well.
+- If your application deletes user tasks or cases from the database itself, call
+  `HistoryService.deleteFor` as well.
+- If you granted the database user of the cockpit single rights only, it needs them for `history`, too.
+- Your list controllers answer `GET /usertask/{userTaskId}/history` and
+  `GET /workflow/{workflowId}/history` without a change, with the visibility they have. Your user
+  interface can show the history from there.
+
+### A workflow module can add entries of its own to the history
+
+No start tells you this, and nothing has to change.
+
+`BusinessCockpitService` has two new methods, `addToWorkflowHistory` and `addToUserTaskHistory`. They
+write a sentence like "Credit check done" into the history of a case or a task, in each of your
+languages.
+
+- Update the cockpit before the workflow modules which call them. A cockpit of version 1.0 does not
+  know these entries. Over REST the module drops each one with a warning. Over Kafka the cockpit logs an
+  error for each one and reads on, and the module does not notice.
+- During a rolling update, instances with the old extension may take such an entry from the shared
+  outbox. They do not know it. The log has a WARN with "no phase-two operation of that name is
+  registered", and the entry waits until a new instance takes it. That is harmless. Finish the update
+  within four hours, because then the outbox blocks an entry which failed 50 times (the default of
+  `vanillabp.outbox.block-after-attempts`).
+- If you go back to the old extension, entries which are still waiting are blocked after that time, with
+  one ERROR each. Everything else is reported as before. Look for the operation
+  `businesscockpit:ADD_HISTORY_ENTRY` in the outbox. Delete these entries, or keep them and open them
+  again once the new extension is back. The page
+  [Blocked outbox entries](https://github.com/vanillabp/adapter-platform-integration/wiki/Blocked-outbox-entries)
+  has the statements for both.
+- If your application brings a `BusinessCockpitTransport` of its own, implement `addHistoryEntry` in it.
+  Without it, such an entry is dropped with a warning.
+- If you have an implementation of `BusinessCockpitService`, for a test for example, it needs the two new
+  methods which take the id of a user.
 
