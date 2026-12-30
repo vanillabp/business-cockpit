@@ -74,7 +74,7 @@
         -->
         <groupId>at.yawk.lz4</groupId>
         <artifactId>lz4-java</artifactId>
-        <version>1.16.0</version>
+        <version>1.17.0</version>
       </dependency>
       <dependency>
         <!-- see lz4-java above -->
