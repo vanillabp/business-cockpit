@@ -49,9 +49,9 @@ public class User {
   private String email;
 
   /**
-   * The locale the user prefers. {@code null} means the application's default locale, which is
-   * {@code business-cockpit.default-locale}. Setting it is a story of its own, so this stays
-   * {@code null} today, but the notification templating already reads it.
+   * The language the user picked. {@code null} means the application's default locale, which is
+   * {@code business-cockpit.default-locale}. It is stored as a language tag and written by
+   * {@code UserLanguage}. The notification e-mails of the user are written in it.
    */
   private Locale locale;
 

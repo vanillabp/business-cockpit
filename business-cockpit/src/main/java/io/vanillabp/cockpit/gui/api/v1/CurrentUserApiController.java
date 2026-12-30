@@ -7,14 +7,17 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.vanillabp.cockpit.support.security.BcUnauthorizedException;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
+import io.vanillabp.cockpit.users.UserLanguage;
 import io.vanillabp.cockpit.users.model.PersonAndGroupApiMapper;
 
 /**
- * Answers who is signed in. This is part of the official GUI API, so a workflow module which
- * forwards the user's cookie asks it with the generated client of that API. It is a class of its
- * own because the cockpit's own GUI API and the official one are two generated interfaces, and
- * one class implementing both would have to choose between their default methods.
+ * Answers who is signed in, and stores the language they picked. This is part of the official GUI
+ * API, so a workflow module which forwards the user's cookie asks it with the generated client of
+ * that API. It is a class of its own because the cockpit's own GUI API and the official one are two
+ * generated interfaces, and one class implementing both would have to choose between their default
+ * methods.
  */
 @RestController
 @RequestMapping(path = "/gui/api/v1")
@@ -29,6 +32,9 @@ public class CurrentUserApiController implements OfficialCurrentUserApi {
 
   @Autowired
   private PersonAndGroupApiMapper personAndGroupMapper;
+
+  @Autowired
+  private UserLanguage userLanguage;
 
   @Override
   public ResponseEntity<User> currentUser() {
@@ -61,7 +67,22 @@ public class CurrentUserApiController implements OfficialCurrentUserApi {
             .getAuthorities()
             .stream()
             .map(personAndGroupMapper::authorityToApiGroup)
-            .toList()));
+            .toList())
+        .language(userLanguage.get(user.getId()).orElse(null)));
+
+  }
+
+  @Override
+  public ResponseEntity<Void> setLanguageOfCurrentUser(
+      final UserLanguageChoice userLanguageChoice) {
+
+    final var user = userContext.getUserLoggedInDetails();
+    // the request which signs in by basic authentication has no user yet, see currentUser
+    if ((user == null) || (user.getId() == null)) {
+      throw new BcUnauthorizedException("No user signed in to store a language for");
+    }
+    userLanguage.set(user.getId(), userLanguageChoice.getLanguage());
+    return ResponseEntity.noContent().build();
 
   }
 

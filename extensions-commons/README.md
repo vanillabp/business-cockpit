@@ -140,8 +140,14 @@ used up its attempts, and the log says so at ERROR and names what to check in th
 does not dispatch a blocked entry again by itself. The entry keeps the reason in the column
 `LAST_FAILURE`, on MongoDB in the field `lastFailure`. The ERROR links to
 [Blocked outbox entries](https://github.com/vanillabp/adapter-platform-integration/wiki/Blocked-outbox-entries),
-which shows how to find such an entry and open it again or delete it. On this way the extension
-understands a `PhaseTwoRetryLater` of the half. Any other exception goes to the outbox, which
+which shows how to find such an entry and open it again or delete it.
+
+A BPMS may remove the history of an ended workflow, and then an empty answer never changes. Once a
+change is two seconds old, the half is asked `whyTheWorkflowIsGone` or `whyTheUserTaskIsGone`. If it answers,
+the entry ends without a report, and one line at WARN says what was dropped and why. The default of both
+cannot tell, so a half which does not override them works as described above.
+
+On this way the extension understands a `PhaseTwoRetryLater` of the half. Any other exception goes to the outbox, which
 repeats the entry with its own backoff. The adapter of the change comes from what VanillaBP noted
 at the start, or it is the only adapter the application configured. In an application with
 several adapters and no such note, the entry names no adapter. Its dispatch reads VanillaBP's rows once

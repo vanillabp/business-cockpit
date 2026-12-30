@@ -1322,6 +1322,16 @@ This is for a user interface of your own. One which does not know the two new ev
 Both events are in `business-cockpit/src/main/resources/api/gui/v1.yaml`, and `rowHash` is in
 `apis/official-gui-api/openapi/v1.yaml`.
 
+### A user interface tells the cockpit which language its user picked
+
+No start tells you this. It is for a user interface of your own in which users can switch the language.
+
+The notification e-mails can come in the language of each user. The cockpit learns it from
+`PUT /gui/api/v1/app/current-user/language` with the body `{ "language": "de" }`, and
+`GET /app/current-user` returns it in the field `language`. If your user interface keeps the language as
+a setting at `/app/current-user/settings/{key}`, send it to the new path instead. Until then all mails
+come in `business-cockpit.default-locale`, as before.
+
 ### The list controllers are asked when an update stream opens
 
 The log tells you this, if one of them fails.

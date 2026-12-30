@@ -513,6 +513,32 @@ paths:
                 $ref: '#/components/schemas/User'
         401:
           description: Nobody is signed in
+  /app/current-user/language:
+    put:
+      tags:
+        - officialCurrentUser
+      summary: store the language the user signed in picked
+      description: |
+        The cockpit writes the notification e-mails of the user in this language. `GET
+        /app/current-user` returns it, so the user interface can use it in every browser of the user.
+
+        `null` takes the choice back. Then the default language of the cockpit counts again. A user
+        who never picked a language gets it as well. The cockpit does not guess a language from the
+        request.
+      operationId: setLanguageOfCurrentUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserLanguageChoice'
+      responses:
+        204:
+          description: The choice is stored
+        400:
+          description: The value is no language tag. The body says so in plain text
+        401:
+          description: Nobody is signed in
   /user:
     post:
       tags:
@@ -1083,6 +1109,19 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Group'
+            language:
+              type: string
+              description: >-
+                The language the user picked, as a language tag like 'de' or 'de-AT'. It is missing if
+                the user picked none. See 'PUT /app/current-user/language'.
+    UserLanguageChoice:
+      type: object
+      properties:
+        language:
+          type: string
+          nullable: true
+          description: >-
+            A language tag (BCP 47) like 'de' or 'de-AT'. Null takes the choice back.
     UserSearchResult:
       type: object
       properties:
