@@ -1030,8 +1030,7 @@ components:
           type: string
           description: >-
             The id of the entry within the workflow module. The cockpit ignores an id it has already,
-            so a report which is sent twice adds one entry. Entries of the same millisecond are shown
-            in the order of their ids.
+            so a report which is sent twice adds one entry.
         workflowModuleId:
           type: string
           description: The workflow module which adds the entry
@@ -1047,8 +1046,11 @@ components:
         timestamp:
           type: string
           format: date-time
-          description: When it happened, by the clock of the reporting system
-          example: 2019-05-21T13:30:26.202Z
+          description: >-
+            When it happened, by the clock of the reporting system. The history is sorted by it, to the
+            microsecond. So give two entries of one transaction, or an entry and another report,
+            different times in the order they happened.
+          example: 2019-05-21T13:30:26.202417Z
         texts:
           type: object
           description: >-

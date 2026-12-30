@@ -256,14 +256,15 @@ message WorkflowActivatedEvent {
 // it since version 1.1. An older one logs an error for it and goes on with the next record
 message HistoryEntryAddedEvent {
   // the id of the entry within the workflow module. The cockpit ignores an id it has already, so a
-  // message which arrives twice adds one entry. Entries of the same millisecond are shown in the
-  // order of their ids
+  // message which arrives twice adds one entry
   string id = 1;
   string api_version = 2;
   string workflow_module_id = 3;
   // also where the entry is about a user task: the workflow the user task belongs to
   string workflow_id = 4;
   optional string user_task_id = 5;
+  // the history is sorted by it, to the microsecond. So give two entries of one transaction, or an
+  // entry and another report, different times in the order they happened
   google.protobuf.Timestamp timestamp = 6;
   // what happened, as a text per language. At least one text has to be there
   map<string, string> texts = 7;

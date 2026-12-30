@@ -3,6 +3,9 @@ package io.vanillabp.cockpit.itest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -15,12 +18,15 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.Timestamp;
 
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.BcEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.HistoryEntryAddedEvent;
+import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowSuspendedEvent;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -95,6 +101,73 @@ class AWorkflowModuleAddsToTheHistoryTest extends ItestBase {
     assertThat(response.statusCode()).isEqualTo(200);
     return json(response).read(ADDED
         + ".texts.en");
+
+  }
+
+  private enum WayIn {
+    REST_1,
+    REST_1_1,
+    KAFKA
+  }
+
+  /**
+   * A report and two added entries within one millisecond, on every way a report comes in. The report
+   * arrives last, so neither the order of the arrival nor the kind of the entry can help.
+   */
+  @ParameterizedTest
+  @EnumSource(WayIn.class)
+  void aReportKeepsItsMicrosecondsBetweenTwoAddedEntries(
+      final WayIn wayIn) throws Exception {
+
+    final var time = "2027-01-04T08:00:00.123%sZ";
+    for (final var entry : List.of("457", "455")) {
+      assertThat(bpmsV1_1("/workflow/"
+          + caseId
+          + "/history",
+          """
+              { "id": "%s", "workflowModuleId": "%s", "workflowId": "%s", "timestamp": "%s", "texts": { "en": "added" } }
+              """
+              .formatted(entry, moduleId, caseId, time.formatted(entry)))
+          .statusCode()).isEqualTo(200);
+    }
+
+    final var reported = time.formatted("456");
+    if (wayIn == WayIn.KAFKA) {
+      final var instant = Instant.parse(reported);
+      produce(KAFKA_WORKFLOW_TOPIC, caseId, BcEvent
+          .newBuilder()
+          .setWorkflowSuspended(WorkflowSuspendedEvent
+              .newBuilder()
+              .setId(unique("event"))
+              .setWorkflowId(caseId)
+              .setTimestamp(Timestamp.newBuilder().setSeconds(instant.getEpochSecond()).setNanos(instant.getNano())))
+          .build()
+          .toByteArray());
+    } else {
+      final var end = """
+          { "id": "%s", "workflowId": "%s", "timestamp": "%s" }
+          """.formatted(unique("event"), caseId, reported);
+      final var answer = wayIn == WayIn.REST_1_1
+          ? bpmsV1_1("/workflow/"
+              + caseId
+              + "/suspended", end)
+          : send(HttpRequest
+              .newBuilder(URI.create(url("/bpms/api/v1/workflow/"
+                  + caseId
+                  + "/completed")))
+              .header("Authorization", basicAuth(BPMS_API_USER, BPMS_API_PASSWORD))
+              .header("Content-Type", "application/json")
+              .POST(HttpRequest.BodyPublishers.ofString(end))
+              .build());
+      assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
+    }
+
+    await().untilAsserted(() -> assertThat(
+        json(guiGet(martin, "/workflow/"
+            + caseId
+            + "/history?pageSize=3")).<List<String>>read("$.entries[*].at"))
+        .as("the GUI API answers the exact time")
+        .containsExactly(time.formatted("457"), reported, time.formatted("455")));
 
   }
 

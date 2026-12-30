@@ -129,7 +129,7 @@ public class KafkaTransportTest {
     assertEquals("task-1", ofTheTask.getUserTaskId());
     assertEquals("Credit check done", ofTheTask.getTextsMap().get("en"));
     assertEquals("anna", ofTheTask.getInitiator());
-    assertTrue(ofTheTask.getTimestamp().getSeconds() > 0);
+    assertEquals(123_456_000, ofTheTask.getTimestamp().getNanos());
     producer.clear();
 
     transport.addHistoryEntry(EventFixture.historyEntry(null));

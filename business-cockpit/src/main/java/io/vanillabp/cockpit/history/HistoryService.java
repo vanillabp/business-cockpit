@@ -264,7 +264,8 @@ public class HistoryService {
   }
 
   /**
-   * Sorted by the id as well, so two entries of the same moment stay on their pages.
+   * Sorted by the exact time, whatever kind of entry it is. Only entries of the same microsecond are
+   * left to the id, so that they stay on their pages.
    * <p>
    * The two numbers come from the query of a request. They are checked here and not by a constraint
    * in the OpenAPI file. The generated interface would throw a {@code ConstraintViolationException}
@@ -282,7 +283,7 @@ public class HistoryService {
       throw new BcInvalidRequestException("'pageSize' is not between 1 and "
           + LARGEST_PAGE);
     }
-    final var page = PageRequest.of(pageNumber, pageSize, Sort.by(Direction.DESC, "at", "_id"));
+    final var page = PageRequest.of(pageNumber, pageSize, Sort.by(Direction.DESC, "atMicros", "_id"));
     final var entries = mongoTemplate.find(new Query(criteria).with(page), HistoryEntry.class);
     return PageableExecutionUtils.getPage(
         entries, page, () -> mongoTemplate.count(new Query(criteria), HistoryEntry.class));

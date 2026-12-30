@@ -140,7 +140,7 @@ public final class EventFixture {
       final String userTaskId) {
 
     return new HistoryEntryEvent(
-        "entry-1", "test-module", "workflow-1", userTaskId, OffsetDateTime.parse("2026-12-01T08:00:00Z"), Map
+        "entry-1", "test-module", "workflow-1", userTaskId, OffsetDateTime.parse("2026-12-01T08:00:00.123456Z"), Map
             .of("en", "Credit check done"), "anna", "host-1");
 
   }

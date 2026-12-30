@@ -7,7 +7,7 @@ suspended, what a change changed, or who the workflow module named.
 #### What is decided
 
 - One report leaves one entry. `by` names the workflow module and, as `initiator`, the user the
-  report names. `at` is the time of the report. `recordedAt` is the clock of the cockpit, for
+  report names. `at` is the time of the report, to the microsecond on every way it comes in. `recordedAt` is the clock of the cockpit, for
   somebody who has to find out why a report came late.
 - The first report about a record writes down every recorded field it brings. So the history has a
   first state, and a later change has something to refer to.

@@ -11,11 +11,12 @@ import java.util.Map;
  * entry which ends up in a log line gives nothing away.
  *
  * @param eventId The id of the entry. The cockpit ignores an id it has already, so an entry which is
- *          sent twice is shown once. Ids made one after the other sort in that order.
+ *          sent twice is shown once.
  * @param workflowModuleId The workflow module which adds the entry
  * @param workflowId The BPMS' own identifier of the workflow, also for an entry about a user task
  * @param userTaskId The user task the entry is about, or <code>null</code> for one about the workflow
- * @param timestamp When the workflow module added it
+ * @param timestamp When the workflow module added it. The cockpit sorts the history by it, so it is
+ *          later than the time of every entry and report the application made before
  * @param texts What happened, as a text per language
  * @param userId The user who caused it, or <code>null</code> where the application named nobody
  * @param source The instance of the workflow module which added it

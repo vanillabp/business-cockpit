@@ -167,6 +167,10 @@ waits the same way as a change. Neither a `prefilled…` question nor a details 
 entry has an outbox key of its own, so entries never collapse into one. A half needs no change for
 it.
 
+The cockpit sorts its history by the time of each report, to the microsecond. A half passes the time as
+exact as it has it. Where an engine tells only milliseconds, the extension moves an event behind the
+calls the application made in that millisecond.
+
 An empty answer is silence. It never means that a task ended, because no BPMS can promise that.
 Some engines publish what they hold through a storage of their own, and that storage is written
 after the engine. There a task created a moment ago is missing from the answer, just like a task

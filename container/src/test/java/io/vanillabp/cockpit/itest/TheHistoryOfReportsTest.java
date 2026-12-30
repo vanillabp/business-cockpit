@@ -169,7 +169,7 @@ class TheHistoryOfReportsTest extends ItestBase {
 
     return mongoTemplate.find(
         new Query(Criteria.where("entity").is(HistoryEntry.USER_TASK).and("entityId").is(taskId))
-            .with(Sort.by("at", "_id")),
+            .with(Sort.by("atMicros", "_id")),
         HistoryEntry.class);
 
   }

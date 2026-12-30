@@ -15,10 +15,22 @@ a credit check is done. Only the workflow module knows that.
   replaces nothing.
 - The extension gives each entry its id. The cockpit stores it as `<workflow module>/<id>`, which is
   unique in the collection, and ignores an id it has. So an entry which is sent twice is shown once.
-- The outbox keeps no order, so the entry says itself where it belongs. The time of an entry is always
-  later than the one before, within one application. The cockpit stores milliseconds and sorts the
-  entries of one millisecond by their id, so the id starts with the same time in microseconds. Entries
-  of two instances of the application have the order of their clocks.
+- The outbox keeps no order, so the time of an entry says where it belongs. `MomentsOfThisApplication`
+  gives the times of the entries and of the reports `aggregateChanged` sends. It counts microseconds,
+  gives no time twice and never goes back. So everything one running application says through
+  `BusinessCockpitService` is shown in the order of the calls. Entries of several instances have the
+  order of their clocks.
+- A BPMS half brings its own time for an event, and some engines tell it in milliseconds. A time from
+  the millisecond of the latest call moves behind that call, by less than a millisecond. Otherwise the
+  end of a case would be shown before the sentence its last task added. A time from an earlier
+  millisecond stays, because the cockpit weighs the reports by it (decision 18).
+- A report of a change which takes the place of a waiting one has the time of its own call. So the
+  history shows the change after an entry which was added between the two calls, and that is when the
+  state it reports was there. A report which is only built when its entry is dispatched also has the
+  time of the call, not of the dispatch.
+- If the clock of the machine is set back, the times go on by a microsecond per call until the clock
+  has caught up. The times a BPMS half brings follow the clock, so in the meantime an event of the
+  engine can be shown before a call it came after.
 - The cockpit stores an entry for a user task or a case it does not know yet. The creation may still be
   waiting. Nobody can read the entry before that, because the record itself is asked first.
 - The entry needs the workflow id, because the history of a case is read by it. It comes from what
@@ -46,10 +58,11 @@ a credit check is done. Only the workflow module knows that.
 
 #### Where it applies
 
-- `BusinessCockpitServiceFactory`, `OrderOfHistoryEntries`, `BusinessCockpitOperations` and both
+- `BusinessCockpitServiceFactory`, `MomentsOfThisApplication`, `BusinessCockpitOperations` and both
   transports in `extensions-commons/core`
 - `HistoryService.add`, the paths `/usertask/{userTaskId}/history` and `/workflow/{workflowId}/history`
   of version 1.1 of the BPMS API, and the Kafka message `historyEntryAdded` (20)
 - the interface in `vanillabp/business-cockpit-spi-for-java`
-- `AddingToTheHistoryTest`, `AWorkflowModuleAddsEntriesTest` and `AWorkflowModuleAddsToTheHistoryTest`
+- `AddingToTheHistoryTest`, `MomentsOfThisApplicationTest`, `AWorkflowModuleAddsEntriesTest`,
+  `EveryKindOfEntrySharesOneOrderTest` and `AWorkflowModuleAddsToTheHistoryTest`
 

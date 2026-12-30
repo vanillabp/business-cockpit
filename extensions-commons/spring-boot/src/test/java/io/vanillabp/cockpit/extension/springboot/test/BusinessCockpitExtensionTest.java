@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -301,11 +302,11 @@ public class BusinessCockpitExtensionTest {
   }
 
   /**
-   * The first of the two entries is refused once, so it arrives after the second and with the id it
-   * had before. The cockpit sorts by the time and the id, and ignores an id it has.
+   * The first of the two entries is refused once, so it arrives after the second and with the time
+   * and the id it had before. The cockpit sorts by the time, and ignores an id it has.
    */
   @Test
-  @DisplayName("Two entries of the history written in one transaction both arrive, and their ids say the order")
+  @DisplayName("Two entries of the history written in one transaction both arrive, and their times say the order")
   public void everyEntryOfTheHistoryArrives() {
 
     final var aggregate = aStartedWorkflow();
@@ -323,10 +324,10 @@ public class BusinessCockpitExtensionTest {
     assertTrue(arrivedFirst.body().contains("\"initiator\":\"anna\""), arrivedFirst.body());
     assertTrue(arrivedFirst.body().contains("\"workflowModuleId\":\"test-module\""), arrivedFirst.body());
     assertTrue(
-        idOf(arrivedFirst).compareTo(idOf(arrivedSecond)) < 0,
-        idOf(arrivedFirst)
+        timeOf(arrivedFirst).isBefore(timeOf(arrivedSecond)),
+        timeOf(arrivedFirst)
             + " comes before "
-            + idOf(arrivedSecond));
+            + timeOf(arrivedSecond));
     CockpitServer.awaitQuiet();
     assertEquals(
         2,
@@ -338,10 +339,47 @@ public class BusinessCockpitExtensionTest {
 
   }
 
-  private static String idOf(
-      final CockpitServer.Request entry) {
+  private static OffsetDateTime timeOf(
+      final CockpitServer.Request report) {
 
-    return entry.body().replaceFirst("(?s).*\"id\":\"([^\"]+)\".*", "$1");
+    return OffsetDateTime.parse(report.body().replaceFirst("(?s).*\"timestamp\":\"([^\"]+)\".*", "$1"));
+
+  }
+
+  /** All of it happens within a millisecond or two, and the cockpit sorts the history by the times. */
+  @Test
+  @DisplayName("Entries, a report of a change and an event of the engine in one transaction have the order of the calls")
+  public void reportsAndEntriesShareOneOrder() {
+
+    final var aggregate = aStartedWorkflow();
+    final var before = "before the change of %s".formatted(aggregate.getId());
+    final var between = "after the change of %s".formatted(aggregate.getId());
+
+    transactions.executeWithoutResult(status -> {
+      workflowService.businessCockpit().addToWorkflowHistory(aggregate, Map.of("en", before));
+      workflowService.businessCockpit().aggregateChanged(aggregate);
+      workflowService.businessCockpit().addToWorkflowHistory(aggregate, Map.of("en", between));
+      // an engine which tells its events in milliseconds, like the end of a case
+      publisher
+          .publishWorkflowEvent(
+              new WorkflowReference(
+                  RecordingBpmsBridge.ADAPTER_ID, WORKFLOW_MODULE, BPMN_PROCESS, "1", aggregate.getId()
+                      .toString(), RecordingBpmsBridge.WORKFLOW_ID),
+              WorkflowEventKind.COMPLETED, "end of "
+                  + aggregate.getId(),
+              OffsetDateTime.now().truncatedTo(ChronoUnit.MILLIS), EventTransaction.CURRENT);
+    });
+
+    final var times = List
+        .of(
+            timeOf(CockpitServer.awaitRequest("/workflow/workflow-1/history", before)),
+            timeOf(CockpitServer.awaitRequest("/workflow/workflow-1/updated", "\"%s\"".formatted("Anna"))),
+            timeOf(CockpitServer.awaitRequest("/workflow/workflow-1/history", between)),
+            timeOf(CockpitServer.awaitRequest("/workflow/workflow-1/completed", "end of "
+                + aggregate.getId())));
+    for (var call = 1; call < times.size(); call++) {
+      assertTrue(times.get(call - 1).isBefore(times.get(call)), times.toString());
+    }
 
   }
 

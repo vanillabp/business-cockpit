@@ -345,6 +345,7 @@ public class RestTransportTest {
     assertTrue(received.get(0).body().contains("\"workflowId\":\"workflow-1\""), received.get(0).body());
     assertTrue(received.get(0).body().contains("\"en\":\"Credit check done\""), received.get(0).body());
     assertTrue(received.get(0).body().contains("\"initiator\":\"anna\""), received.get(0).body());
+    assertTrue(received.get(0).body().contains("2026-12-01T08:00:00.123456Z"), received.get(0).body());
     assertEquals("/bpms/api/v1_1/workflow/workflow-1/history", received.get(1).path());
     assertTrue(received.get(1).body().contains("\"userTaskId\":null"), received.get(1).body());
 

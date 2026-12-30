@@ -88,15 +88,35 @@ class AWorkflowModuleAddsEntriesTest extends HistoryTestBase {
 
   }
 
-  /** Two calls in one transaction are microseconds apart, and MongoDB keeps milliseconds. */
+  /** Two calls in one transaction are microseconds apart, and a MongoDB date holds milliseconds. */
   @Test
-  void entriesOfOneMillisecondAreShownInTheOrderOfTheirIds() {
+  void entriesOfOneMillisecondAreInTheOrderOfTheirTimes() {
 
-    add(MODULE, "0002-b", null, STARTED_AT.plusNanos(2_000), "second");
-    add(MODULE, "0003-a", null, STARTED_AT.plusNanos(3_000), "third");
-    add(MODULE, "0001-c", null, STARTED_AT.plusNanos(1_000), "first");
+    add(MODULE, "b", null, STARTED_AT.plusNanos(2_000), "second");
+    add("a-module", "a", null, STARTED_AT.plusNanos(3_000), "third");
+    add(MODULE, "c", null, STARTED_AT.plusNanos(1_000), "first");
 
     assertThat(textsOfTheCase()).as("the newest first").containsExactly("third", "second", "first");
+
+  }
+
+  /**
+   * A method which reports a change and then says what happened does both within one millisecond. The
+   * two entries are of different kinds, and that must not decide about their order.
+   */
+  @Test
+  void aReportAndAnAddedEntryOfOneMillisecondAreInTheOrderOfTheirTimes() {
+
+    aCaseWithoutAHistory(CASE);
+    final var changed = STARTED_AT.plusMinutes(1).plusNanos(123_456_000);
+    cases.reportChangedWorkflow(CASE, changed, () -> null, workflow -> workflow.setComment("reported"));
+    add(MODULE, "0001", null, changed.plusNanos(1_000), "after the report");
+    add(MODULE, "0000", null, changed.minusNanos(1_000), "before the report");
+
+    assertThat(history.historyOfWorkflow(CASE, List.of(), 0, 100).getContent())
+        .as("the newest first")
+        .extracting(entry -> entry.getTexts() == null ? "the report" : entry.getTexts().get("en"))
+        .containsExactly("after the report", "the report", "before the report");
 
   }
 

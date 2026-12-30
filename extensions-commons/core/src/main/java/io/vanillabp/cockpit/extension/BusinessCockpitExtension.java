@@ -125,6 +125,9 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
 
   private final String source;
 
+  /** One for reports and entries of the history, so they are in the order of the calls. */
+  private final MomentsOfThisApplication moments = new MomentsOfThisApplication();
+
   private final Set<String> startedWorkflowModules = ConcurrentHashMap.newKeySet();
 
   /**
@@ -504,7 +507,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     }
 
     final var eventId = eventIdOf(bpmsEventId);
-    final var eventTimestamp = timestampOf(timestamp);
+    final var eventTimestamp = moments.of(timestamp);
     final var args = new LinkedHashMap<String, String>();
     put(args, BusinessCockpitOperations.ARG_EVENT_KIND, kind.name());
     put(args, BusinessCockpitOperations.ARG_USER_TASK_ID, userTask.userTaskId());
@@ -596,7 +599,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     }
 
     final var eventId = eventIdOf(bpmsEventId);
-    final var eventTimestamp = timestampOf(timestamp);
+    final var eventTimestamp = moments.of(timestamp);
     final var args = new LinkedHashMap<String, String>();
     put(args, BusinessCockpitOperations.ARG_EVENT_KIND, kind.name());
     put(args, BusinessCockpitOperations.ARG_WORKFLOW_ID, workflow.workflowId());
@@ -658,7 +661,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     put(args, BusinessCockpitOperations.ARG_WORKFLOW_ID, workflowId);
     put(args, BusinessCockpitOperations.ARG_PROCESS_VERSION, processVersion);
     put(args, BusinessCockpitOperations.ARG_EVENT_ID, eventIdOf(null));
-    put(args, BusinessCockpitOperations.ARG_TIMESTAMP, timestampOf(timestamp).toString());
+    put(args, BusinessCockpitOperations.ARG_TIMESTAMP, moments.of(timestamp).toString());
     put(args, BusinessCockpitOperations.ARG_RESOLVED_WHEN_DISPATCHED, Boolean.TRUE.toString());
 
     return schedule(
@@ -713,7 +716,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     put(args, BusinessCockpitOperations.ARG_BPMN_TASK_ID, userTask.bpmnTaskId());
     put(args, BusinessCockpitOperations.ARG_PROCESS_VERSION, userTask.processVersion());
     put(args, BusinessCockpitOperations.ARG_EVENT_ID, eventIdOf(null));
-    put(args, BusinessCockpitOperations.ARG_TIMESTAMP, timestampOf(timestamp).toString());
+    put(args, BusinessCockpitOperations.ARG_TIMESTAMP, moments.of(timestamp).toString());
     put(args, BusinessCockpitOperations.ARG_RESOLVED_WHEN_DISPATCHED, Boolean.TRUE.toString());
 
     return schedule(
@@ -782,6 +785,18 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
                         args,
                         ReportPayload.of(entry))),
         EventTransaction.CURRENT);
+
+  }
+
+  /**
+   * The time of a call of <code>BusinessCockpitService</code>. It is later than the time of every
+   * report and of every entry of the history this application made before.
+   *
+   * @return The time, in microseconds
+   */
+  public OffsetDateTime nextMoment() {
+
+    return moments.next();
 
   }
 
@@ -2644,13 +2659,6 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     return (bpmsEventId == null) || bpmsEventId.isBlank()
         ? UUID.randomUUID().toString()
         : bpmsEventId;
-
-  }
-
-  private static OffsetDateTime timestampOf(
-      final OffsetDateTime timestamp) {
-
-    return timestamp == null ? OffsetDateTime.now() : timestamp;
 
   }
 

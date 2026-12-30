@@ -20,6 +20,9 @@ The history says who changed what. This entry says who may read it, and how.
   so it is left out.
 - `what` is an enum in the OpenAPI file, so a generated user interface can name every value. The
   file says that later versions may add one.
+- `at` is exact to the microsecond. A user interface keeps the order of the answer and does not sort
+  again: a date in JavaScript holds milliseconds, so its own sorting would mix entries which are in
+  the right order already.
 - The update stream has no event for a new entry. It reports the change the entry is about, and a page
   which reloads the record then loads the history with it.
 - The history is deleted with its record and not before. The old text of a note stays readable for

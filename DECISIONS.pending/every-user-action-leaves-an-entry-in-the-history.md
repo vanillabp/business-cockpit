@@ -18,8 +18,12 @@ did what before, and the old text of a note was gone.
 - The history starts with the update to this version. Nothing is filled in for what exists already.
 - The history stays until its user task or case is deleted. The cockpit deletes neither today.
   Whoever adds that calls `HistoryService.deleteFor`. There is no time limit and no key for one.
-- Both indexes end with `_id`, because a page of the history is sorted by `at` and then by `_id`. Two
-  entries can have the same `at`, and a page must not show one of them twice.
+- The history is sorted by `atMicros`, the time in microseconds since 1970, whatever kind of entry it
+  is. MongoDB keeps a date in milliseconds, and several entries fit into one. `at` is the same time as
+  a date, for somebody who reads the collection by hand. Nothing sorts by it.
+- Both indexes end with `atMicros` and `_id`. The id only decides between two entries of the same
+  microsecond. It keeps them in one order, so no page shows an entry twice. An id of MongoDB and one
+  of a workflow module are of different types, so it says nothing about which entry came first.
 
 #### One transaction, and how
 

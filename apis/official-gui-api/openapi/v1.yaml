@@ -1519,6 +1519,7 @@ components:
           $ref: '#/components/schemas/Page'
         entries:
           type: array
+          description: In the order to show them. The next page goes on where this one ends.
           items:
             $ref: '#/components/schemas/HistoryEntry'
     HistoryEntry:
@@ -1545,9 +1546,11 @@ components:
           type: string
           format: date-time
           description: >-
-            When it happened. For a report of a workflow module it is the time the report names, so
-            an entry of a report which had to wait may appear below newer ones.
-          example: 2019-05-21T13:30:26.202Z
+            When it happened, to the microsecond. For a report of a workflow module it is the time the
+            report names, so an entry of a report which had to wait may appear below newer ones. The
+            server has sorted the entries already. Keep the order you got and do not sort again,
+            because a date in JavaScript holds only milliseconds.
+          example: 2019-05-21T13:30:26.202417Z
         by:
           $ref: '#/components/schemas/HistoryActor'
         what:

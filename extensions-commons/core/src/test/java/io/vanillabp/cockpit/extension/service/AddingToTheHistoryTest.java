@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -27,9 +28,12 @@ import io.vanillabp.cockpit.extension.event.UserTaskEvent;
 import io.vanillabp.cockpit.extension.event.WorkflowEvent;
 import io.vanillabp.cockpit.extension.outbox.BusinessCockpitOperations;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitBpmsBridge;
+import io.vanillabp.cockpit.extension.spi.EventTransaction;
 import io.vanillabp.cockpit.extension.spi.UserTaskDetailsPrefill;
+import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowDetailsPrefill;
+import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
 import io.vanillabp.cockpit.extension.transport.BusinessCockpitTransport;
 import io.vanillabp.integration.extension.spi.election.OpenUserTask;
@@ -113,26 +117,27 @@ public class AddingToTheHistoryTest {
 
   }
 
+  /** The cockpit sorts by the time alone, so a report and an entry must never share one. */
   @Test
-  @DisplayName("Entries sort in the order of the calls, by their time and by their id")
-  public void entriesKeepTheOrderOfTheCalls() {
+  @DisplayName("Reports of a change and entries get times which grow in the order of the calls")
+  public void everyCallGetsALaterTime() {
 
     half.workflows = List.of("workflow-1");
 
     for (var call = 0; call < 200; call++) {
-      service().addToWorkflowHistory(AGGREGATE_ID, Map.of("en", "Step "
-          + call));
+      service().addToWorkflowHistory(AGGREGATE_ID, CHECK_DONE);
+      service().aggregateChanged(AGGREGATE_ID);
+      service().addToUserTaskHistory(AGGREGATE_ID, CHECK_DONE, "11");
+      service().aggregateChanged(AGGREGATE_ID, "11");
     }
 
-    for (var call = 1; call < 200; call++) {
-      final var earlier = extension.planned.get(call - 1);
-      final var later = extension.planned.get(call);
-      assertTrue(earlier.timestamp().isBefore(later.timestamp()), earlier
-          + " and "
-          + later);
-      assertTrue(earlier.eventId().compareTo(later.eventId()) < 0, earlier
-          + " and "
-          + later);
+    assertEquals(800, extension.times.size());
+    for (var call = 1; call < extension.times.size(); call++) {
+      assertTrue(
+          extension.times.get(call - 1).isBefore(extension.times.get(call)),
+          extension.times.get(call - 1)
+              + " and "
+              + extension.times.get(call));
     }
 
   }
@@ -441,6 +446,9 @@ public class AddingToTheHistoryTest {
 
     private final List<HistoryEntryEvent> planned = new ArrayList<>();
 
+    /** The times of everything which was planned, in the order of the calls. */
+    private final List<OffsetDateTime> times = new ArrayList<>();
+
     private boolean reports = true;
 
     private boolean runsATransaction = true;
@@ -527,7 +535,34 @@ public class AddingToTheHistoryTest {
         final Class<?> workflowAggregateClass) {
 
       planned.add(entry);
+      times.add(entry.timestamp());
       return true;
+
+    }
+
+    @Override
+    public boolean publishWorkflowEvent(
+        final WorkflowReference workflow,
+        final WorkflowEventKind kind,
+        final String bpmsEventId,
+        final OffsetDateTime timestamp,
+        final EventTransaction transaction,
+        final Class<?> workflowAggregateClass) {
+
+      return times.add(timestamp);
+
+    }
+
+    @Override
+    public boolean publishUserTaskEvent(
+        final UserTaskReference userTask,
+        final UserTaskEventKind kind,
+        final String bpmsEventId,
+        final OffsetDateTime timestamp,
+        final EventTransaction transaction,
+        final Class<?> workflowAggregateClass) {
+
+      return times.add(timestamp);
 
     }
 
@@ -641,7 +676,14 @@ public class AddingToTheHistoryTest {
         final String bpmnProcessId,
         final String workflowAggregateId,
         final List<String> userTaskIds) {
-      return List.of();
+
+      return userTaskIds
+          .stream()
+          .map(
+              userTaskId -> new UserTaskReference(
+                  "c8", workflowModuleId, bpmnProcessId, "1", workflowAggregateId, "workflow-1", userTaskId, null, null))
+          .toList();
+
     }
 
     @Override

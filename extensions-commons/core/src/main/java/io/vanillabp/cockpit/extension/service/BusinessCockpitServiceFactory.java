@@ -1,12 +1,12 @@
 package io.vanillabp.cockpit.extension.service;
 
-import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,7 +87,7 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
                 context.getWorkflowModuleId(),
                 context.getBpmnProcessId(),
                 context.getWorkflowAggregateId(workflowAggregate));
-        final var timestamp = OffsetDateTime.now();
+        final var timestamp = extension.nextMoment();
         final var found = bridgeOfWorkflow(start);
         if (found.isEmpty()) {
           // several adapters, and nothing VanillaBP wrote down names the one of this aggregate.
@@ -162,7 +162,7 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
                 context.getWorkflowAggregateId(workflowAggregate));
         final var openUserTasks = new OpenUserTasks(workflowAggregate);
         final var found = bridgeOfUserTasks(start, openUserTasks, List.of());
-        final var timestamp = OffsetDateTime.now();
+        final var timestamp = extension.nextMoment();
         if (found.isEmpty()) {
           // several adapters, and nothing VanillaBP wrote down names the one of this aggregate.
           // The entries are written without an adapter for the reason given at
@@ -268,7 +268,8 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
                   .formatted(context.getBpmnProcessId(), context.getWorkflowModuleId()));
         }
 
-        final var place = OrderOfHistoryEntries.next();
+        final var timestamp = extension.nextMoment();
+        final var eventId = UUID.randomUUID().toString();
         final var start = context
             .getElection()
             .workflowStartOf(
@@ -284,8 +285,7 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
             .orElse(null);
         final var workflowIds = workflowIdsOf(workflowAggregate, userTaskId, start, bridge, openUserTasks);
         final var entry = new HistoryEntryEvent(
-            place.eventId(), context.getWorkflowModuleId(), null, userTaskId, place
-                .timestamp(), written, userId, extension.source());
+            eventId, context.getWorkflowModuleId(), null, userTaskId, timestamp, written, userId, extension.source());
         if (workflowIds.isEmpty()) {
           extension
               .addHistoryEntry(
@@ -300,8 +300,8 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
                         adapterId, context.getBpmnProcessId(), aggregateIdOf(workflowAggregate), entry
                             .forWorkflow(
                                 workflowIds.size() == 1
-                                    ? place.eventId()
-                                    : "%s-%s".formatted(place.eventId(), workflowId),
+                                    ? eventId
+                                    : "%s-%s".formatted(eventId, workflowId),
                                 workflowId),
                         context.getWorkflowAggregateClass()));
 

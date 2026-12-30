@@ -1,6 +1,9 @@
 package io.vanillabp.cockpit.history.model;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -39,7 +42,11 @@ public class HistoryEntry {
 
   private String workflowId;
 
+  /** Rounded down to milliseconds by MongoDB, for somebody who reads the collection by hand. */
   private OffsetDateTime at;
+
+  /** The same time in microseconds since 1970. The history is sorted by it. */
+  private long atMicros;
 
   private OffsetDateTime recordedAt;
 
@@ -71,8 +78,10 @@ public class HistoryEntry {
     this.workflowId = workflowId;
     this.by = by;
     this.what = what;
-    this.at = at;
     this.recordedAt = OffsetDateTime.now();
+    // a report without a time cannot say where it belongs, so it goes where it was recorded
+    this.at = at == null ? recordedAt : at;
+    this.atMicros = ChronoUnit.MICROS.between(Instant.EPOCH, this.at.toInstant());
     this.changes = (changes == null) || changes.isEmpty() ? null : List.copyOf(changes);
 
   }
@@ -193,12 +202,17 @@ public class HistoryEntry {
   }
 
   /**
-   * When it happened. For a report of a workflow module that is the time the report names.
+   * When it happened, exact to the microsecond. For a report of a workflow module that is the time
+   * the report names.
+   * <p>
+   * MongoDB keeps a date in milliseconds, and a method which reports a change and adds an entry does
+   * both in less than one. So the exact time is stored as a number of its own, and the entries of
+   * every kind are sorted by it.
    *
-   * @return The moment
+   * @return The moment in UTC
    */
   public OffsetDateTime getAt() {
-    return at;
+    return Instant.EPOCH.plus(atMicros, ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
   }
 
   /**

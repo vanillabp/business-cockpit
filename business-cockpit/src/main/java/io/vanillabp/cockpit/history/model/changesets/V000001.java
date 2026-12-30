@@ -18,9 +18,9 @@ import io.vanillabp.cockpit.history.model.HistoryEntry;
 @DbChangesetConfiguration(author = "stephanpelikan")
 public class V000001 {
 
-  private static final String INDEX_OF_THE_ENTITY = "_entityAndEntityIdAndAt";
+  private static final String INDEX_OF_THE_ENTITY = "_entityAndEntityIdAndAtMicros";
 
-  private static final String INDEX_OF_THE_WORKFLOW = "_workflowIdAndAt";
+  private static final String INDEX_OF_THE_WORKFLOW = "_workflowIdAndAtMicros";
 
   /** Creates the changeset. The changeset runner finds it as a Spring bean. */
   public V000001() {
@@ -29,7 +29,8 @@ public class V000001 {
   /**
    * Creates the collection and one index for each way it is read: the entries of a user task or a
    * case, and the entries of a case together with those of its user tasks. Both end with the id,
-   * because a page of the history is sorted by the time and then by the id.
+   * because a page of the history is sorted by the time and then by the id. The time is the one in
+   * microseconds, see {@code HistoryEntry.getAt()}.
    *
    * @param mongo The template to change the database with
    * @return The command which undoes the changeset
@@ -44,12 +45,12 @@ public class V000001 {
     indexes.createIndex(new Index()
         .on("entity", Direction.ASC)
         .on("entityId", Direction.ASC)
-        .on("at", Direction.ASC)
+        .on("atMicros", Direction.ASC)
         .on("_id", Direction.ASC)
         .named(INDEX_OF_THE_ENTITY));
     indexes.createIndex(new Index()
         .on("workflowId", Direction.ASC)
-        .on("at", Direction.ASC)
+        .on("atMicros", Direction.ASC)
         .on("_id", Direction.ASC)
         .named(INDEX_OF_THE_WORKFLOW));
 
