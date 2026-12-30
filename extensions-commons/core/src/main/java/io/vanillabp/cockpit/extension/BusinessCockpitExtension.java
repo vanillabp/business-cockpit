@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -1355,7 +1356,8 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * is given back to the outbox and comes again a little later ({@link #tryTheChangeAgainLater}).
    * An exception of the half travels on to the outbox, which repeats the entry with its own
    * backoff, and a <code>PhaseTwoRetryLater</code> of the half is an answer the outbox
-   * understands.
+   * understands. A half which knows that the BPMS removed the workflow says so, and then the entry
+   * ends without a report ({@link #endsBecauseItIsGone}).
    * <p>
    * Several workflows of one aggregate are sent one by one. If a later one fails, the entry
    * comes again and sends the earlier ones a second time, with the same event ids. The outbox
@@ -1395,7 +1397,15 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
           return built;
         });
     if (reports.isEmpty()) {
-      tryTheChangeAgainLater(call, timestamp, previouslyAttempted);
+      final var waitingFor = WaitingFor.workflow(call);
+      final var waited = waitedSince(timestamp);
+      if (!endsBecauseItIsGone(
+          waitingFor, waited, theWindowIsOver -> bridge
+              .whyTheWorkflowIsGone(
+                  call.workflowModuleId(), call.bpmnProcessId(), call.workflowAggregateId(),
+                  theWindowIsOver))) {
+        tryTheChangeAgainLater(waited, previouslyAttempted, waitingFor);
+      }
       return;
     }
     reports.forEach(transport::publishWorkflowEvent);
@@ -1416,7 +1426,9 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * entry is given back to the outbox and comes again a little later. An empty answer of the
    * search for every task is taken as it is: an aggregate without an open task is nothing
    * unusual, and nothing is sent. An exception of the half travels on to the outbox, and a
-   * <code>PhaseTwoRetryLater</code> of the half is an answer the outbox understands.
+   * <code>PhaseTwoRetryLater</code> of the half is an answer the outbox understands. A half which
+   * knows that the BPMS removed the task says so, and then the entry ends without a report
+   * ({@link #endsBecauseItIsGone}).
    */
   private void dispatchUserTaskChange(
       final PhaseTwoCall entry,
@@ -1451,7 +1463,12 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
           return Optional.<List<UserTaskEvent>>of(built);
         });
     if (reports.isEmpty()) {
-      tryTheChangeAgainLater(call, timestamp, previouslyAttempted, WaitingFor.userTask(named));
+      final var waitingFor = WaitingFor.userTask(named);
+      final var waited = waitedSince(timestamp);
+      if (!endsBecauseItIsGone(
+          waitingFor, waited, theWindowIsOver -> bridge.whyTheUserTaskIsGone(named))) {
+        tryTheChangeAgainLater(waited, previouslyAttempted, waitingFor);
+      }
       return;
     }
     if (reports.get().isEmpty()) {
@@ -1666,6 +1683,57 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
   }
 
   /**
+   * Asks the BPMS half whether what a change is about is gone from its BPMS for good. Then nobody
+   * will ever answer, and an operator could do nothing about a blocked entry. So the entry ends, and
+   * a line at WARN says what was dropped and why. It is no ERROR, because nothing is broken. It is
+   * visible in normal work, because the cockpit keeps showing the data of the report before.
+   * <p>
+   * A change which is younger than the shortest distance between two attempts does not ask. Most of the
+   * time the BPMS is only a moment behind, and the next attempt finds the record. The age decides this
+   * and not the outbox: an entry which came back with a <code>PhaseTwoRetryLater</code> does not count
+   * as attempted there.
+   *
+   * @param waitingFor What the change waits for, in the words of the log
+   * @param waited How long the change has waited
+   * @param half Asks the half. It is told whether the window is over
+   * @return Whether the entry ends
+   */
+  private static boolean endsBecauseItIsGone(
+      final WaitingFor waitingFor,
+      final Duration waited,
+      final Function<Boolean, Optional<String>> half) {
+
+    if (waited.compareTo(FIRST_DISTANCE_OF_A_CHANGE) < 0) {
+      return false;
+    }
+    final var gone = half.apply(isOver(waited));
+    gone
+        .ifPresent(
+            reason -> logger
+                .warn(
+                    "Dropping {}, so the Business Cockpit keeps what it showed before. {} says that it is gone: {}. Nothing has to be done.",
+                    waitingFor.change(),
+                    waitingFor.askerAtTheStartOfASentence(),
+                    reason));
+    return gone.isPresent();
+
+  }
+
+  private static Duration waitedSince(
+      final OffsetDateTime timestamp) {
+
+    return Duration.between(timestamp, OffsetDateTime.now());
+
+  }
+
+  private static boolean isOver(
+      final Duration waited) {
+
+    return waited.compareTo(CHANGE_RESOLUTION_WINDOW) >= 0;
+
+  }
+
+  /**
    * Gives a change back to the outbox while its BPMS has not written the workflow yet, or blocks
    * its entry once it waited for {@link #CHANGE_RESOLUTION_WINDOW}.
    * <p>
@@ -1720,8 +1788,16 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final boolean previouslyAttempted,
       final WaitingFor waitingFor) {
 
-    final var waited = Duration.between(timestamp, OffsetDateTime.now());
-    if (waited.compareTo(CHANGE_RESOLUTION_WINDOW) >= 0) {
+    tryTheChangeAgainLater(waitedSince(timestamp), previouslyAttempted, waitingFor);
+
+  }
+
+  private static void tryTheChangeAgainLater(
+      final Duration waited,
+      final boolean previouslyAttempted,
+      final WaitingFor waitingFor) {
+
+    if (isOver(waited)) {
       logger
           .error(
               "Not reporting {} to the Business Cockpit: {} has named {} for {}. Either {}, or the BPMS has not written it for that long. The outbox entry is now blocked, and the outbox names it in a line of its own. Check {} and that its BPMS writes what its engine does (on Camunda 8, that the exporter runs). The outbox keeps the blocked entry and does not dispatch it again by itself. The entry keeps the reason in the column LAST_FAILURE, on MongoDB in the field lastFailure. How to find the entry and open it again or delete it: {}",

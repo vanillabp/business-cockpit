@@ -15,8 +15,9 @@ import java.util.Optional;
  * The neutral half owns the event model, the details providers, the templating and the
  * transports, and it knows no engine. This interface is everything it asks an engine for, and
  * it is kept small: five questions, each about one workflow or one user task named by
- * identifiers, and two more with a default, {@link #workflowsOfAggregateRightAway} and
- * {@link #reportsAChangedUserTaskRightAway}.
+ * identifiers, and four more with a default, {@link #workflowsOfAggregateRightAway},
+ * {@link #reportsAChangedUserTaskRightAway}, {@link #whyTheWorkflowIsGone} and
+ * {@link #whyTheUserTaskIsGone}.
  * <p>
  * <b>When these methods run.</b> The two <code>prefilled…</code> methods are called at the
  * moment of the event, inside the transaction it arrived in, while the report is being put
@@ -67,6 +68,11 @@ import java.util.Optional;
  * tries again for a while. See decision 26 in the repository's DECISIONS.md for where a report
  * is built. <code>aggregateChanged(aggregate, userTaskIds)</code> works the same way for user
  * tasks, see {@link #reportsAChangedUserTaskRightAway}.
+ * <p>
+ * <b>A record which is gone for good.</b> A BPMS may remove the history of an ended workflow after
+ * a while. Then an empty answer never changes, and the entry would block for nothing. A half which
+ * can tell this from "not yet" says so with {@link #whyTheWorkflowIsGone} and
+ * {@link #whyTheUserTaskIsGone}.
  * <p>
  * <b>What an empty answer of the three <code>…OfAggregate</code> methods means.</b> That this
  * BPMS says nothing about the task or the workflow which was asked about. It is silence and not
@@ -257,5 +263,53 @@ public interface BusinessCockpitBpmsBridge {
       String bpmnProcessId,
       String workflowAggregateId,
       String userTaskId);
+
+  /**
+   * Whether the workflow of an aggregate is gone from this BPMS for good, for example because the
+   * BPMS removed the history of ended workflows.
+   * <p>
+   * The extension asks this while it resolves a changed aggregate and the half answered nothing
+   * about its workflow, once the change is two seconds old. If the answer is present, the entry ends without a
+   * report, and the log says why. If it is empty, everything stays as it is: the extension tries
+   * again for a while, and then the entry is blocked.
+   * <p>
+   * A half answers only if it is sure that the workflow existed. A changed aggregate which never had
+   * a workflow has to block, because somebody has to look at it.
+   * <p>
+   * The default cannot tell.
+   *
+   * @param workflowModuleId The workflow module
+   * @param bpmnProcessId The primary BPMN process of the aggregate
+   * @param workflowAggregateId The aggregate's id, serialized
+   * @param theWaitIsOver Whether this is the last question before the entry is blocked. The BPMS has
+   *          answered nothing for ten minutes then
+   * @return Why the workflow is gone, as a sentence for the log without a full stop. Empty where the
+   *         half cannot tell
+   */
+  default Optional<String> whyTheWorkflowIsGone(
+      final String workflowModuleId,
+      final String bpmnProcessId,
+      final String workflowAggregateId,
+      final boolean theWaitIsOver) {
+
+    return Optional.empty();
+
+  }
+
+  /**
+   * Whether a user task is gone from this BPMS for good. It is the counterpart of
+   * {@link #whyTheWorkflowIsGone} for a changed user task, and the default cannot tell either.
+   *
+   * @param userTask The task as the entry names it. Only the adapter, the workflow module, the BPMN
+   *          process, the aggregate and the id of the task are always there
+   * @return Why the task is gone, as a sentence for the log without a full stop. Empty where the half
+   *         cannot tell
+   */
+  default Optional<String> whyTheUserTaskIsGone(
+      final UserTaskReference userTask) {
+
+    return Optional.empty();
+
+  }
 
 }
