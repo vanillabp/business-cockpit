@@ -83,6 +83,20 @@ public final class ReportPayload {
   }
 
   /**
+   * Turns an entry of the history into the payload of an outbox entry.
+   *
+   * @param event The entry of the history
+   * @return The bytes the outbox entry carries
+   * @throws IllegalStateException If a value of the entry cannot be written (guiding message)
+   */
+  public static byte[] of(
+      final HistoryEntryEvent event) {
+
+    return bytesOf(event, "the history of %s".formatted(event.describedSubject()));
+
+  }
+
+  /**
    * Reads the report of a user task back from the payload of an outbox entry.
    *
    * @param payload The bytes of the entry being dispatched
@@ -109,6 +123,21 @@ public final class ReportPayload {
       final byte[] payload) {
 
     return reportFrom(payload, WorkflowEvent.class);
+
+  }
+
+  /**
+   * Reads an entry of the history back from the payload of an outbox entry.
+   *
+   * @param payload The bytes of the entry being dispatched
+   * @return The entry of the history as the application added it
+   * @throws PhaseTwoPermanentFailure If the bytes cannot be read, which repeating the entry
+   *           does not heal
+   */
+  public static HistoryEntryEvent historyEntryEvent(
+      final byte[] payload) {
+
+    return reportFrom(payload, HistoryEntryEvent.class);
 
   }
 

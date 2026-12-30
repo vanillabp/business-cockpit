@@ -20,6 +20,7 @@ import org.springframework.util.StringUtils;
 
 import io.vanillabp.cockpit.bpms.BpmsApiProperties;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.BcEvent;
+import io.vanillabp.cockpit.history.HistoryService;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.workflowlist.WorkflowlistService;
 import io.vanillabp.cockpit.workflowmodules.WorkflowModuleService;
@@ -134,30 +135,34 @@ public class KafkaConfiguration {
    * The listener for reports about user tasks.
    *
    * @param userTaskService Stores the reports
+   * @param historyService Stores the entries a workflow module adds to the history
    * @param protobufUserTaskMapper Maps the reports onto user tasks
    * @return The listener
    */
   @Bean
   public KafkaUserTaskController kafkaUserTaskController(
       UserTaskService userTaskService,
+      HistoryService historyService,
       ProtobufUserTaskMapper protobufUserTaskMapper) {
 
-    return new KafkaUserTaskController(userTaskService, protobufUserTaskMapper);
+    return new KafkaUserTaskController(userTaskService, historyService, protobufUserTaskMapper);
   }
 
   /**
    * The listener for reports about workflows.
    *
    * @param workflowlistService Stores the reports
+   * @param historyService Stores the entries a workflow module adds to the history
    * @param workflowMapper Maps the reports onto workflows
    * @return The listener
    */
   @Bean
   public KafkaWorkflowController kafkaWorkflowController(
       WorkflowlistService workflowlistService,
+      HistoryService historyService,
       ProtobufWorkflowMapper workflowMapper) {
 
-    return new KafkaWorkflowController(workflowlistService, workflowMapper);
+    return new KafkaWorkflowController(workflowlistService, historyService, workflowMapper);
   }
 
   /**

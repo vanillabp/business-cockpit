@@ -122,6 +122,41 @@ public class HistoryEntry {
   }
 
   /**
+   * An entry a workflow module added itself.
+   * <p>
+   * Its id is made of the one the module gave it, so the same entry sent twice has the same id and
+   * is stored once. The id of the module is part of it, because two modules may count their entries
+   * the same way.
+   *
+   * @param idWithinTheModule The id the workflow module gave the entry
+   * @param userTaskId The user task it is about, or {@code null} for one about the case
+   * @param workflowId The id of the case
+   * @param by The workflow module, and the user it names
+   * @param at When it happened
+   * @param texts What happened, as a text per language
+   * @return The entry, not stored yet
+   */
+  public static HistoryEntry addedByAWorkflowModule(
+      final String idWithinTheModule,
+      final String userTaskId,
+      final String workflowId,
+      final HistoryActor by,
+      final OffsetDateTime at,
+      final Map<String, String> texts) {
+
+    final var what = WhatHappened.ADDED_BY_THE_WORKFLOW_MODULE;
+    final var entry = userTaskId == null
+        ? ofWorkflow(workflowId, by, what, at, List.of())
+        : ofUserTask(userTaskId, workflowId, by, what, at, List.of());
+    entry.id = by.id()
+        + "/"
+        + idWithinTheModule;
+    entry.texts = Map.copyOf(texts);
+    return entry;
+
+  }
+
+  /**
    * The id of the entry. MongoDB gives it. Only an entry of a workflow module brings its own.
    *
    * @return The id, or {@code null} for an entry not stored yet

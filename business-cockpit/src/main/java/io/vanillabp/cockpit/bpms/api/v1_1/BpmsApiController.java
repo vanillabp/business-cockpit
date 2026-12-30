@@ -9,6 +9,9 @@ import org.springframework.web.bind.annotation.RestController;
 import io.vanillabp.cockpit.bpms.AnswerToAReport;
 import io.vanillabp.cockpit.bpms.BpmsApiAuthority;
 import io.vanillabp.cockpit.bpms.PathAndBody;
+import io.vanillabp.cockpit.exceptions.BcInvalidRequestException;
+import io.vanillabp.cockpit.history.HistoryService;
+import io.vanillabp.cockpit.history.model.HistoryActor;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTaskEndReason;
 import io.vanillabp.cockpit.workflowlist.WorkflowlistService;
@@ -30,6 +33,9 @@ public class BpmsApiController implements BpmsApi {
    * The path all endpoints of version 1.1 of the BPMS API start with.
    */
   public static final String BPMS_API_URL_PREFIX = "/bpms/api/v1_1";
+
+  @Autowired
+  private HistoryService historyService;
 
   @Autowired
   private UserTaskMapper userTaskMapper;
@@ -291,6 +297,53 @@ public class BpmsApiController implements BpmsApi {
             GroupHierarchy::getTargets));
 
     return ResponseEntity.ok().build();
+
+  }
+
+  /**
+   * A workflow module adds an entry of its own to the history of a user task. It changes nothing
+   * else, and the cockpit need not know the task yet.
+   */
+  @Override
+  public ResponseEntity<Void> userTaskHistoryEntryAddedEvent(
+      final String userTaskId,
+      final @Valid HistoryEntryAddedEvent historyEntryAddedEvent) {
+
+    if (!PathAndBody.nameTheSameRecord("user task", userTaskId, historyEntryAddedEvent.getUserTaskId())) {
+      return AnswerToAReport.refused();
+    }
+    return historyEntryAdded(historyEntryAddedEvent);
+
+  }
+
+  /** @see #userTaskHistoryEntryAddedEvent(String, HistoryEntryAddedEvent) */
+  @Override
+  public ResponseEntity<Void> workflowHistoryEntryAddedEvent(
+      final String workflowId,
+      final @Valid HistoryEntryAddedEvent historyEntryAddedEvent) {
+
+    if (!PathAndBody.nameTheSameRecord("workflow", workflowId, historyEntryAddedEvent.getWorkflowId())) {
+      return AnswerToAReport.refused();
+    }
+    if (historyEntryAddedEvent.getUserTaskId() != null) {
+      throw new BcInvalidRequestException(
+          "'userTaskId' is set, and an entry about a user task has a path of its own");
+    }
+    return historyEntryAdded(historyEntryAddedEvent);
+
+  }
+
+  private ResponseEntity<Void> historyEntryAdded(
+      final HistoryEntryAddedEvent event) {
+
+    return AnswerToAReport.afterStoring(
+        historyService.add(
+            event.getId(),
+            event.getUserTaskId(),
+            event.getWorkflowId(),
+            HistoryActor.workflowModule(event.getWorkflowModuleId(), event.getInitiator()),
+            event.getTimestamp(),
+            event.getTexts()));
 
   }
 

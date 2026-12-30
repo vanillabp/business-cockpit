@@ -117,6 +117,28 @@ public class KafkaTransportTest {
   }
 
   @Test
+  @DisplayName("An entry of the history lands beside the reports about its user task or its workflow")
+  public void anEntryOfTheHistoryIsSent() throws Exception {
+
+    transport.addHistoryEntry(EventFixture.historyEntry("task-1"));
+
+    final var ofTheTask = theEnvelope("user-task", "task-1").getHistoryEntryAdded();
+    assertEquals("entry-1", ofTheTask.getId());
+    assertEquals("test-module", ofTheTask.getWorkflowModuleId());
+    assertEquals("workflow-1", ofTheTask.getWorkflowId());
+    assertEquals("task-1", ofTheTask.getUserTaskId());
+    assertEquals("Credit check done", ofTheTask.getTextsMap().get("en"));
+    assertEquals("anna", ofTheTask.getInitiator());
+    assertTrue(ofTheTask.getTimestamp().getSeconds() > 0);
+    producer.clear();
+
+    transport.addHistoryEntry(EventFixture.historyEntry(null));
+
+    assertFalse(theEnvelope("workflow", "workflow-1").getHistoryEntryAdded().hasUserTaskId());
+
+  }
+
+  @Test
   @DisplayName("Each kind of user-task event uses its own slot of the envelope")
   public void everyKindHasItsSlot() throws Exception {
 

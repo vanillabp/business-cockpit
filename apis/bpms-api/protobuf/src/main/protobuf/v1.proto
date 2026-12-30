@@ -54,6 +54,7 @@ message BcEvent {
     WorkflowCreatedOrUpdatedEvent workflowCancelledV1_1 = 17;
     WorkflowSuspendedEvent workflowSuspended = 18;
     WorkflowActivatedEvent workflowActivated = 19;
+    HistoryEntryAddedEvent historyEntryAdded = 20;
   }
 }
 
@@ -247,6 +248,28 @@ message WorkflowActivatedEvent {
   optional string initiator = 5;
   optional string source = 6;
   optional string comment = 7;
+}
+
+// a workflow module adds an entry of its own to the history of a user task or a workflow. It
+// changes nothing else. Send it to the topic of the user tasks, with the id of the user task as the
+// key, or to the topic of the workflows, with the id of the workflow as the key. The cockpit takes
+// it since version 1.1. An older one logs an error for it and goes on with the next record
+message HistoryEntryAddedEvent {
+  // the id of the entry within the workflow module. The cockpit ignores an id it has already, so a
+  // message which arrives twice adds one entry. Entries of the same millisecond are shown in the
+  // order of their ids
+  string id = 1;
+  string api_version = 2;
+  string workflow_module_id = 3;
+  // also where the entry is about a user task: the workflow the user task belongs to
+  string workflow_id = 4;
+  optional string user_task_id = 5;
+  google.protobuf.Timestamp timestamp = 6;
+  // what happened, as a text per language. At least one text has to be there
+  map<string, string> texts = 7;
+  // the user who caused it
+  optional string initiator = 8;
+  optional string source = 9;
 }
 
 message RegisterWorkflowModuleEvent {

@@ -1,19 +1,24 @@
 package io.vanillabp.cockpit.extension.service;
 
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.vanillabp.cockpit.extension.BusinessCockpitExtension;
+import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitBpmsBridge;
 import io.vanillabp.cockpit.extension.spi.EventTransaction;
 import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
+import io.vanillabp.cockpit.extension.spi.WorkflowReference;
 import io.vanillabp.integration.extension.spi.election.OpenUserTask;
 import io.vanillabp.integration.extension.spi.election.WorkflowLocation;
 import io.vanillabp.integration.extension.spi.election.WorkflowStart;
@@ -193,6 +198,197 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
                 userTask -> extension
                     .publishUserTaskChangeResolvedWhenDispatched(
                         userTask, timestamp, context.getWorkflowAggregateClass()));
+
+      }
+
+      @Override
+      public void addToWorkflowHistory(
+          final Object workflowAggregate,
+          final Map<String, String> texts,
+          final String userId) {
+
+        addToHistory(workflowAggregate, texts, null, userId);
+
+      }
+
+      @Override
+      public void addToUserTaskHistory(
+          final Object workflowAggregate,
+          final Map<String, String> texts,
+          final String userTaskId,
+          final String userId) {
+
+        if ((userTaskId == null) || userTaskId.isBlank()) {
+          throw new IllegalArgumentException(
+              """
+                  An entry of the history of a user task needs the id of the user task. A method \
+                  annotated with '@WorkflowTask' gets it as a parameter annotated with '@TaskId'. For \
+                  an entry about the whole case call 'addToWorkflowHistory' (BPMN process '%s' of \
+                  workflow module '%s')."""
+                  .formatted(context.getBpmnProcessId(), context.getWorkflowModuleId()));
+        }
+        addToHistory(workflowAggregate, texts, userTaskId, userId);
+
+      }
+
+      /**
+       * Writes one entry of the history into the outbox, for each workflow of the aggregate.
+       * <p>
+       * Nothing here waits for a BPMS, for the reason given at aggregateChanged(aggregate). What names
+       * the workflow is asked in this order: the open user task VanillaBP wrote down, the BPMS half
+       * where it can answer right away, and the note of the start. If none of them does, the entry is
+       * written without a workflow, and its dispatch finds it.
+       * <p>
+       * An entry for an aggregate which a <code>&#64;WorkflowStartedByBpms</code> method builds right
+       * now is written the same way, once the aggregate has an id. A report of a change is left out
+       * there, because the creation says the same. No other report says what an entry says.
+       */
+      private void addToHistory(
+          final Object workflowAggregate,
+          final Map<String, String> texts,
+          final String userTaskId,
+          final String userId) {
+
+        final var written = textsOf(texts);
+        final var subject = userTaskId == null
+            ? "the history of workflow aggregate '%s'".formatted(aggregateIdOf(workflowAggregate))
+            : "the history of user task '%s'".formatted(userTaskId);
+        final var isReported = userTaskId == null ? extension.reportsWorkflows() : extension.reportsUserTasks();
+        requireATransactionToReport(isReported, "an entry of "
+            + subject);
+        if (!isReported || !extension.reportsAnythingOf(context.getWorkflowModuleId())) {
+          return;
+        }
+        if (context.getWorkflowAggregateId(workflowAggregate) == null) {
+          throw new IllegalStateException(
+              """
+                  An entry was added to the history of a workflow aggregate which has no id yet, so \
+                  nobody could tell which case it belongs to. Give the aggregate its id or save it \
+                  before you add the entry (BPMN process '%s' of workflow module '%s')."""
+                  .formatted(context.getBpmnProcessId(), context.getWorkflowModuleId()));
+        }
+
+        final var place = OrderOfHistoryEntries.next();
+        final var start = context
+            .getElection()
+            .workflowStartOf(
+                context.getWorkflowModuleId(),
+                context.getBpmnProcessId(),
+                context.getWorkflowAggregateId(workflowAggregate));
+        final var openUserTasks = new OpenUserTasks(workflowAggregate);
+        final var bridge = userTaskId == null
+            ? bridgeOfWorkflow(start)
+            : bridgeOfUserTasks(start, openUserTasks, List.of(userTaskId));
+        final var adapterId = bridge
+            .map(BusinessCockpitBpmsBridge::adapterId)
+            .orElse(null);
+        final var workflowIds = workflowIdsOf(workflowAggregate, userTaskId, start, bridge, openUserTasks);
+        final var entry = new HistoryEntryEvent(
+            place.eventId(), context.getWorkflowModuleId(), null, userTaskId, place
+                .timestamp(), written, userId, extension.source());
+        if (workflowIds.isEmpty()) {
+          extension
+              .addHistoryEntry(
+                  adapterId, context.getBpmnProcessId(), aggregateIdOf(workflowAggregate), entry,
+                  context.getWorkflowAggregateClass());
+          return;
+        }
+        workflowIds
+            .forEach(
+                workflowId -> extension
+                    .addHistoryEntry(
+                        adapterId, context.getBpmnProcessId(), aggregateIdOf(workflowAggregate), entry
+                            .forWorkflow(
+                                workflowIds.size() == 1
+                                    ? place.eventId()
+                                    : "%s-%s".formatted(place.eventId(), workflowId),
+                                workflowId),
+                        context.getWorkflowAggregateClass()));
+
+      }
+
+      /**
+       * The workflows an entry belongs to, as far as they can be named without waiting for a BPMS.
+       *
+       * @return The ids, never more than one for an entry about a user task. Empty where only the
+       *         dispatch can tell
+       */
+      private List<String> workflowIdsOf(
+          final Object workflowAggregate,
+          final String userTaskId,
+          final Optional<WorkflowStart> start,
+          final Optional<BusinessCockpitBpmsBridge> bridge,
+          final OpenUserTasks openUserTasks) {
+
+        if (userTaskId != null) {
+          final var ofTheTask = openUserTasks
+              .get()
+              .stream()
+              .filter(open -> userTaskId.equals(open.userTaskId()))
+              .map(OpenUserTask::workflowId)
+              .filter(Objects::nonNull)
+              .findFirst();
+          if (ofTheTask.isPresent()) {
+            return List.of(ofTheTask.get());
+          }
+        }
+        final var rightAway = bridge
+            .flatMap(
+                half -> half
+                    .workflowsOfAggregateRightAway(
+                        context.getWorkflowModuleId(),
+                        context.getBpmnProcessId(),
+                        aggregateIdOf(workflowAggregate)))
+            .stream()
+            .flatMap(List::stream)
+            .map(WorkflowReference::workflowId)
+            .distinct()
+            .toList();
+        if ((rightAway.size() == 1) || ((rightAway.size() > 1) && (userTaskId == null))) {
+          return rightAway;
+        }
+        if (rightAway.size() > 1) {
+          // the workflow of the task is one of several, and the dispatch asks the BPMS half which
+          return List.of();
+        }
+        return start
+            .filter(written -> bridge.isEmpty() || writtenFor(bridge.get(), written))
+            .map(WorkflowStart::workflowId)
+            .map(List::of)
+            .orElse(List.of());
+
+      }
+
+      /**
+       * The texts with something in them.
+       *
+       * @throws IllegalArgumentException If there is none
+       */
+      private Map<String, String> textsOf(
+          final Map<String, String> texts) {
+
+        final var written = new LinkedHashMap<String, String>();
+        if (texts != null) {
+          texts
+              .forEach(
+                  (
+                      language,
+                      text) -> {
+                    if ((language != null) && !language.isBlank() && (text != null) && !text.isBlank()) {
+                      written.put(language, text);
+                    }
+                  });
+        }
+        if (written.isEmpty()) {
+          throw new IllegalArgumentException(
+              """
+                  An entry of the history needs a text in at least one language, and none was given. \
+                  Pass a map with the language as the key, for example \
+                  Map.of("en", "Credit check done, result: good") (BPMN process '%s' of workflow \
+                  module '%s')."""
+                  .formatted(context.getBpmnProcessId(), context.getWorkflowModuleId()));
+        }
+        return written;
 
       }
 

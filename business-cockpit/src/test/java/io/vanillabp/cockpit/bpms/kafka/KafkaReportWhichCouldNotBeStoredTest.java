@@ -169,6 +169,7 @@ class KafkaReportWhichCouldNotBeStoredTest {
         .withUserConfiguration(WhatTheIngestionNeeds.class)
         .withInitializer(context -> {
           final var beanFactory = context.getBeanFactory();
+          beanFactory.registerSingleton("historyService", HistoryForTests.whichKeepsNothing());
           beanFactory.registerSingleton("userTaskService", userTaskService);
           beanFactory.registerSingleton("workflowlistService", workflowlistService);
           beanFactory.registerSingleton("workflowModuleService", mock(WorkflowModuleService.class));

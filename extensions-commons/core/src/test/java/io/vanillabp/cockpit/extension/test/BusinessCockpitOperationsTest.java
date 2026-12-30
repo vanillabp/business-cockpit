@@ -1,6 +1,7 @@
 package io.vanillabp.cockpit.extension.test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,6 +106,58 @@ public class BusinessCockpitOperationsTest {
     assertEquals(
         "%s|test-module".formatted(BusinessCockpitOperations.REGISTER_WORKFLOW_MODULE),
         first.idempotencyKey().orElseThrow());
+
+  }
+
+  /**
+   * Two reports of a change share a key, so the younger takes the place of the older. Two entries of
+   * the history never do.
+   */
+  @Test
+  @DisplayName("Two entries of the history of one workflow never share a key")
+  public void everyEntryOfTheHistoryHasItsOwnKey() {
+
+    final var first = anEntryOfTheHistory("entry-1");
+    final var second = anEntryOfTheHistory("entry-2");
+
+    assertNotEquals(first.idempotencyKey(), second.idempotencyKey());
+    assertFalse(first.replacesWhatIsStillWaiting());
+    assertEquals(
+        "%s|entry-1".formatted(BusinessCockpitOperations.ADD_HISTORY_ENTRY),
+        first.idempotencyKey().orElseThrow());
+
+  }
+
+  private static PhaseTwoCall anEntryOfTheHistory(
+      final String id) {
+
+    return PhaseTwoCall
+        .of(
+            BusinessCockpitOperations.addHistoryEntry(), "test-module", "TestProcess", "4711", "c7",
+            Map
+                .of(
+                    BusinessCockpitOperations.ARG_WORKFLOW_ID, "workflow-1",
+                    BusinessCockpitOperations.ARG_EVENT_ID, id));
+
+  }
+
+  @Test
+  @DisplayName("An entry of the history says whose history it is for")
+  public void anEntryOfTheHistoryDescribesItself() {
+
+    final var operation = BusinessCockpitOperations.addHistoryEntry();
+
+    assertTrue(
+        operation.describe(Map.of(BusinessCockpitOperations.ARG_WORKFLOW_ID, "workflow-1")).contains("workflow-1"));
+    assertTrue(
+        operation
+            .describe(
+                Map
+                    .of(
+                        BusinessCockpitOperations.ARG_WORKFLOW_ID, "workflow-1",
+                        BusinessCockpitOperations.ARG_USER_TASK_ID, "task-1"))
+            .contains("user task 'task-1'"));
+    assertTrue(operation.describe(Map.of()).contains("workflow aggregate"));
 
   }
 

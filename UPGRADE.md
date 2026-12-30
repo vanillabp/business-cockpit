@@ -1381,3 +1381,19 @@ creates it. What exists already gets no entries about the time before.
   `GET /workflow/{workflowId}/history` without a change, with the visibility they have. Your user
   interface can show the history from there.
 
+### A workflow module can add entries of its own to the history
+
+No start tells you this, and nothing has to change.
+
+`BusinessCockpitService` has two new methods, `addToWorkflowHistory` and `addToUserTaskHistory`. They
+write a sentence like "Credit check done" into the history of a case or a task, in each of your
+languages.
+
+- Update the cockpit before the workflow modules which call them. A cockpit of version 1.0 does not
+  know these entries. Over REST the module drops each one with a warning. Over Kafka the cockpit logs an
+  error for each one and reads on, and the module does not notice.
+- If your application brings a `BusinessCockpitTransport` of its own, implement `addHistoryEntry` in it.
+  Without it, such an entry is dropped with a warning.
+- If you have an implementation of `BusinessCockpitService`, for a test for example, it needs the two new
+  methods which take the id of a user.
+

@@ -4,16 +4,19 @@ import java.net.http.HttpHeaders;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.vanillabp.cockpit.bpms.api.v1_1.ApiClient;
 import io.vanillabp.cockpit.bpms.api.v1_1.ApiException;
+import io.vanillabp.cockpit.bpms.api.v1_1.ApiResponse;
 import io.vanillabp.cockpit.bpms.api.v1_1.BpmsApi;
 import io.vanillabp.cockpit.bpms.api.v1_1.BpmsApiPath;
 import io.vanillabp.cockpit.extension.config.ConfigurationKeys;
 import io.vanillabp.cockpit.extension.config.RestTransportConfiguration;
+import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
 import io.vanillabp.cockpit.extension.event.RegisterWorkflowModuleEvent;
 import io.vanillabp.cockpit.extension.event.UserTaskEvent;
 import io.vanillabp.cockpit.extension.event.WorkflowEvent;
@@ -72,6 +75,12 @@ public class RestTransport implements BusinessCockpitTransport {
   private static final int NOT_IMPLEMENTED = 501;
 
   private static final int SERVICE_UNAVAILABLE = 503;
+
+  /**
+   * What a server answers for a path it does not know: 404, or 405 where it knows the path for
+   * another method only, or 501.
+   */
+  private static final Set<Integer> THE_PATH_IS_UNKNOWN = Set.of(404, 405, NOT_IMPLEMENTED);
 
   private final BpmsApi api;
 
@@ -194,6 +203,68 @@ public class RestTransport implements BusinessCockpitTransport {
                     event.getWorkflowId(), WorkflowRestMapper.mapActivated(event));
           }
         });
+
+  }
+
+  /**
+   * A cockpit of version 1.0 does not know the path of this report. It answers with one of the
+   * statuses of {@link #THE_PATH_IS_UNKNOWN}. If it is configured with the shell of a user interface,
+   * it answers every unknown path with 200 and that page, so a page is taken for the same answer. It
+   * will do so until somebody updates it. The entry is dropped then with one warning, and its outbox
+   * entry is done. Waiting does not help, and a blocked outbox entry for every sentence of a history
+   * would hide the ones which matter.
+   */
+  @Override
+  public void addHistoryEntry(
+      final HistoryEntryEvent event) {
+
+    final var what = "an entry of the history of %s".formatted(event.describedSubject());
+    try {
+      final var message = HistoryEntryRestMapper.map(event);
+      final var answer = event.userTaskId() != null
+          ? api.userTaskHistoryEntryAddedEventWithHttpInfo(event.userTaskId(), message)
+          : api.workflowHistoryEntryAddedEventWithHttpInfo(event.workflowId(), message);
+      if (isAPage(answer)) {
+        droppedByAnOlderServer(what, event, "a page of its user interface");
+      } else {
+        logger.debug("Reported {} to {}", what, describe());
+      }
+    } catch (final ApiException e) {
+      if (!THE_PATH_IS_UNKNOWN.contains(e.getCode())) {
+        throw failureOf(what, e);
+      }
+      droppedByAnOlderServer(what, event, String.valueOf(e.getCode()));
+    }
+
+  }
+
+  /** The cockpit answers a report it took without a body, so a page comes from something else. */
+  private static boolean isAPage(
+      final ApiResponse<Void> answer) {
+
+    return answer
+        .getHeaders()
+        .entrySet()
+        .stream()
+        .filter(header -> "Content-Type".equalsIgnoreCase(header.getKey()))
+        .flatMap(header -> header.getValue().stream())
+        .anyMatch(type -> type.startsWith("text/html"));
+
+  }
+
+  private void droppedByAnOlderServer(
+      final String what,
+      final HistoryEntryEvent event,
+      final String answer) {
+
+    logger
+        .warn(
+            """
+                Dropping {} which workflow module '{}' added: {} answered with {}, so it does not \
+                know this report. The history needs a Business Cockpit of version 1.1 or newer. \
+                Update the server, or stop calling 'addToWorkflowHistory' and \
+                'addToUserTaskHistory' until then. Everything else is reported as before.""",
+            what, event.workflowModuleId(), describe(), answer);
 
   }
 

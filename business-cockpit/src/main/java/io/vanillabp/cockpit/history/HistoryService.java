@@ -1,10 +1,14 @@
 package io.vanillabp.cockpit.history;
 
+import java.time.OffsetDateTime;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -14,9 +18,12 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+import io.vanillabp.cockpit.bpms.OutcomeOfStoring;
 import io.vanillabp.cockpit.config.CockpitMongoTemplate;
 import io.vanillabp.cockpit.exceptions.BcInvalidRequestException;
+import io.vanillabp.cockpit.history.model.HistoryActor;
 import io.vanillabp.cockpit.history.model.HistoryEntry;
 import io.vanillabp.cockpit.mongo.CockpitTransactions;
 import io.vanillabp.cockpit.mongo.MongoDbProperties;
@@ -131,6 +138,77 @@ public class HistoryService {
       mongoTemplate.insert(entries.iterator().next());
     } else if (!entries.isEmpty()) {
       mongoTemplate.insert(entries, HistoryEntry.class);
+    }
+
+  }
+
+  /**
+   * Stores an entry a workflow module added itself. Whether the cockpit knows the user task or the
+   * case already does not matter. Its creation may still be on the way, and until it is there nobody
+   * can read the entry.
+   *
+   * @param idWithinTheModule The id the workflow module gave the entry. An entry of the same module
+   *        and id which is there already stays as it is.
+   * @param userTaskId The user task it is about, or {@code null} for one about the case
+   * @param workflowId The id of the case
+   * @param by The workflow module, and the user it names
+   * @param at When it happened
+   * @param texts What happened, as a text per language. A blank text is left out.
+   * @return Whether the cockpit has the entry now, and if not, whether the same report can go through
+   *         when it comes again
+   * @throws BcInvalidRequestException if there is no text in any language, or if one of the ids is
+   *         missing
+   */
+  public OutcomeOfStoring add(
+      final String idWithinTheModule,
+      final String userTaskId,
+      final String workflowId,
+      final HistoryActor by,
+      final OffsetDateTime at,
+      final Map<String, String> texts) {
+
+    // without the two ids, two entries would share one id here, and the second would be lost
+    refuseWithout("id", idWithinTheModule);
+    refuseWithout("workflowModuleId", by.id());
+    refuseWithout("workflowId", workflowId);
+    final var written = new LinkedHashMap<String, String>();
+    if (texts != null) {
+      texts.forEach((
+          language,
+          text) -> {
+        if (StringUtils.hasText(text)) {
+          written.put(language, text);
+        }
+      });
+    }
+    if (written.isEmpty()) {
+      throw new BcInvalidRequestException("'texts' holds no text");
+    }
+
+    final var entry = HistoryEntry.addedByAWorkflowModule(
+        idWithinTheModule, userTaskId, workflowId, by, at, written);
+    try {
+      mongoTemplate.insert(entry);
+      return OutcomeOfStoring.upToDate();
+    } catch (DuplicateKeyException e) {
+      log.debug("Entry '{}' of the history is there already", entry.getId());
+      return OutcomeOfStoring.upToDate();
+    } catch (Exception e) {
+      return OutcomeOfStoring.saveFailed("entry '"
+          + entry.getId()
+          + "' of the history", e);
+    }
+
+  }
+
+  private static void refuseWithout(
+      final String field,
+      final String value) {
+
+    if (!StringUtils.hasText(value)) {
+      throw new BcInvalidRequestException("'"
+          + field
+          + "' is missing");
     }
 
   }

@@ -49,7 +49,8 @@ groups for nobody. The simulator sends no notifications, so it offers no medium,
 notification settings in memory only.
 
 It answers the history of a user task and of a case with entries it makes up, one of nearly every
-kind, in the names of the configured users. It records nothing. `MadeUpHistory` says what is invented
+kind, in the names of the configured users. It records nothing but the entries a workflow module adds
+itself, and it keeps those in memory only. `MadeUpHistory` says what is invented
 and what is taken from the stored record.
 
 It does not answer what only the cockpit's own frame needs, such as

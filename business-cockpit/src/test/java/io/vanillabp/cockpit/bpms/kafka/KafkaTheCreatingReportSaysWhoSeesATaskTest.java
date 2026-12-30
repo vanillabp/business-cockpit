@@ -83,7 +83,7 @@ class KafkaTheCreatingReportSaysWhoSeesATaskTest {
     set(UserTaskService.class, userTaskService, "userTasks", repository);
     set(UserTaskService.class, userTaskService, "mongoTemplate", mock(MongoTemplate.class));
 
-    userTasks = new KafkaUserTaskController(userTaskService, userTaskMapper);
+    userTasks = new KafkaUserTaskController(userTaskService, HistoryForTests.whichKeepsNothing(), userTaskMapper);
 
   }
 

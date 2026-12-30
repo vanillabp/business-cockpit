@@ -94,7 +94,7 @@
     <version.vanillabp>2.0.2-SNAPSHOT</version.vanillabp>
     <!-- the cockpit's SPI for Java, io.vanillabp.businesscockpit:spi-for-java. It lives in
       vanillabp/business-cockpit-spi-for-java and is released before this repository. -->
-    <version.business-cockpit-spi-for-java>1.0.0</version.business-cockpit-spi-for-java>
+    <version.business-cockpit-spi-for-java>1.0.1-SNAPSHOT</version.business-cockpit-spi-for-java>
     <!-- No BOM of a platform manages the versions below. Each one stays here until a BOM does,
          except where its comment says otherwise. -->
     <version.mongodb-changesets>1.0.0</version.mongodb-changesets>

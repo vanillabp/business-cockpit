@@ -1,5 +1,8 @@
 package io.vanillabp.cockpit.extension.transport;
 
+import org.slf4j.LoggerFactory;
+
+import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
 import io.vanillabp.cockpit.extension.event.RegisterWorkflowModuleEvent;
 import io.vanillabp.cockpit.extension.event.UserTaskEvent;
 import io.vanillabp.cockpit.extension.event.WorkflowEvent;
@@ -58,6 +61,30 @@ public interface BusinessCockpitTransport {
    */
   void registerWorkflowModule(
       RegisterWorkflowModuleEvent event);
+
+  /**
+   * Adds one entry to the history of a workflow or of a user task.
+   * <p>
+   * A transport an application wrote for version 1.0 does not have this method. Then the entry is
+   * dropped with a warning, because an entry which nobody can send must not hold up anything. A
+   * transport which wraps the shipped one passes the call on to it.
+   *
+   * @param event The entry
+   */
+  default void addHistoryEntry(
+      final HistoryEntryEvent event) {
+
+    LoggerFactory
+        .getLogger(BusinessCockpitTransport.class)
+        .warn(
+            """
+                Dropping an entry a workflow module added to the history of {}: the transport of \
+                this application, {}, does not send entries of the history. Implement \
+                'addHistoryEntry' in it. Where it wraps the shipped transport, pass the call on.""",
+            event.describedSubject(),
+            getClass().getName());
+
+  }
 
   /**
    * Releases whatever the transport holds - a connection pool, a Kafka producer. Called when

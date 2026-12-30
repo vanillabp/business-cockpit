@@ -3,6 +3,7 @@ package io.vanillabp.cockpit.devshell.simulator.businesscockpit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -13,11 +14,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 
+import io.vanillabp.cockpit.bpms.api.v1_1.HistoryEntryAddedEvent;
 import io.vanillabp.cockpit.devshell.simulator.businesscockpit.model.UserTask;
 import io.vanillabp.cockpit.devshell.simulator.businesscockpit.model.UserTaskRepository;
 import io.vanillabp.cockpit.devshell.simulator.businesscockpit.model.Workflow;
 import io.vanillabp.cockpit.devshell.simulator.businesscockpit.model.WorkflowRepository;
 import io.vanillabp.cockpit.gui.api.v1.EndReason;
+import io.vanillabp.cockpit.gui.api.v1.History;
 import io.vanillabp.cockpit.gui.api.v1.HistoryActorKind;
 import io.vanillabp.cockpit.gui.api.v1.HistoryEntity;
 import io.vanillabp.cockpit.gui.api.v1.HistoryEntry;
@@ -35,6 +38,9 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 class TheSimulatorAnswersAHistoryTest {
 
   private static final OffsetDateTime STARTED_AT = OffsetDateTime.parse("2026-12-01T08:00:00Z");
+
+  @Autowired
+  private BpmsApiV1_1Controller bpmsApi;
 
   @Autowired
   private OfficialApiTaskController tasks;
@@ -142,6 +148,51 @@ class TheSimulatorAnswersAHistoryTest {
     assertThat(tasks.getUserTaskHistory("task-2", 0, 0).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(workflows.getWorkflowHistory("ride-1", true, -1, 10).getStatusCode()).isEqualTo(
         HttpStatus.BAD_REQUEST);
+
+  }
+
+  /** What a developer's own application wrote is there as it is, among the made-up entries. */
+  @Test
+  void whatAWorkflowModuleAddedIsShownOnce() {
+
+    final var ofTheTask = anEntry("entry-1").userTaskId("task-2");
+    bpmsApi.userTaskHistoryEntryAddedEvent("task-2", ofTheTask);
+    bpmsApi.userTaskHistoryEntryAddedEvent("task-2", ofTheTask);
+    bpmsApi.workflowHistoryEntryAddedEvent("ride-1", anEntry("entry-2"));
+
+    assertThat(addedEntries(tasks.getUserTaskHistory("task-2", 0, 100).getBody()))
+        .extracting(entry -> entry.getTexts().get("en"))
+        .containsExactly("Credit check done");
+    assertThat(addedEntries(tasks.getUserTaskHistory("task-1", 0, 100).getBody())).isEmpty();
+    assertThat(addedEntries(workflows.getWorkflowHistory("ride-1", true, 0, 100).getBody()))
+        .extracting(HistoryEntry::getEntityId)
+        .containsExactlyInAnyOrder("ride-1", "task-2");
+    assertThat(addedEntries(workflows.getWorkflowHistory("ride-1", false, 0, 100).getBody()))
+        .extracting(HistoryEntry::getEntityId)
+        .containsExactly("ride-1");
+
+  }
+
+  private static HistoryEntryAddedEvent anEntry(
+      final String id) {
+
+    return new HistoryEntryAddedEvent()
+        .id(id)
+        .workflowModuleId("taxi-ride")
+        .workflowId("ride-1")
+        .timestamp(STARTED_AT.plusHours(1))
+        .texts(Map.of("en", "Credit check done"));
+
+  }
+
+  private static List<HistoryEntry> addedEntries(
+      final History history) {
+
+    return history
+        .getEntries()
+        .stream()
+        .filter(entry -> entry.getWhat() == HistoryEvent.ADDED_BY_THE_WORKFLOW_MODULE)
+        .toList();
 
   }
 

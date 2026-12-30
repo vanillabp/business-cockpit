@@ -114,8 +114,8 @@ class KafkaOrderOfReportsTest {
     set(WorkflowlistService.class, workflowlistService, "workflowRepository", workflowRepository);
     set(WorkflowlistService.class, workflowlistService, "mongoTemplate", mock(MongoTemplate.class));
 
-    userTasks = new KafkaUserTaskController(userTaskService, userTaskMapper);
-    workflows = new KafkaWorkflowController(workflowlistService, workflowMapper);
+    userTasks = new KafkaUserTaskController(userTaskService, HistoryForTests.whichKeepsNothing(), userTaskMapper);
+    workflows = new KafkaWorkflowController(workflowlistService, HistoryForTests.whichKeepsNothing(), workflowMapper);
 
   }
 

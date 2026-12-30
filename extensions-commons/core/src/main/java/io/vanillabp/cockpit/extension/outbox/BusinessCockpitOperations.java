@@ -6,7 +6,7 @@ import io.vanillabp.integration.spi.PhaseOperation;
 import io.vanillabp.integration.spi.PhaseTwoCall;
 
 /**
- * The three operations the Business Cockpit extension contributes to VanillaBP's outbox, and
+ * The four operations the Business Cockpit extension contributes to VanillaBP's outbox, and
  * the names of the values they carry.
  * <p>
  * <b>Everything here is a persisted contract.</b> An entry written by yesterday's version of an
@@ -42,6 +42,11 @@ public final class BusinessCockpitOperations {
   public static final String REGISTER_WORKFLOW_MODULE = NAMESPACE
       + PhaseOperation.NAMESPACE_SEPARATOR
       + "REGISTER_WORKFLOW_MODULE";
+
+  /** Adds an entry to the history of a workflow or of a user task. */
+  public static final String ADD_HISTORY_ENTRY = NAMESPACE
+      + PhaseOperation.NAMESPACE_SEPARATOR
+      + "ADD_HISTORY_ENTRY";
 
   /**
    * What stands where an entry names a BPMN process but is about none: the registration of a
@@ -171,6 +176,38 @@ public final class BusinessCockpitOperations {
             """
                 The Business Cockpit adapter is not part of this application any more, so the \
                 workflow module cannot be registered.""")
+        .build();
+
+  }
+
+  /**
+   * The outbox operation which adds an entry to the history the cockpit server keeps.
+   * <p>
+   * Its key holds the id of the entry, so no two of them share one. Waiting reports of a change
+   * collapse into the youngest, because it says everything the older ones said. Every entry of the
+   * history says something of its own, so every one has to arrive.
+   *
+   * @return The operation adding an entry to the history
+   */
+  public static PhaseOperation addHistoryEntry() {
+
+    return PhaseOperation
+        .extensionOperation(ADD_HISTORY_ENTRY)
+        .idempotencyKey(
+            call -> Optional
+                .of("%s|%s".formatted(ADD_HISTORY_ENTRY, call.args().get(ARG_EVENT_ID))))
+        .describedAs(
+            args -> args.containsKey(ARG_USER_TASK_ID)
+                ? "adding an entry to the history of user task '%s' at the Business Cockpit"
+                    .formatted(args.get(ARG_USER_TASK_ID))
+                : args.containsKey(ARG_WORKFLOW_ID)
+                    ? "adding an entry to the history of workflow '%s' at the Business Cockpit"
+                        .formatted(args.get(ARG_WORKFLOW_ID))
+                    : "adding an entry to the history of a workflow aggregate at the Business Cockpit")
+        .hintingWhenUnknown(
+            """
+                The Business Cockpit adapter is not part of this application any more, so nobody \
+                can add the entry. It stays until the adapter is back or somebody removes it.""")
         .build();
 
   }

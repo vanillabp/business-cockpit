@@ -17,15 +17,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.sun.net.httpserver.HttpServer;
 
 import io.vanillabp.cockpit.extension.config.RestTransportConfiguration;
+import io.vanillabp.cockpit.extension.event.RegisterWorkflowModuleEvent;
+import io.vanillabp.cockpit.extension.event.UserTaskEvent;
+import io.vanillabp.cockpit.extension.event.WorkflowEvent;
 import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
+import io.vanillabp.cockpit.extension.transport.BusinessCockpitTransport;
 import io.vanillabp.cockpit.extension.transport.RestTransport;
 import io.vanillabp.integration.spi.PhaseTwoPermanentFailure;
 import io.vanillabp.integration.spi.PhaseTwoRetryLater;
+import io.vanillabp.integration.test.utils.CapturedOutput;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -57,6 +64,8 @@ public class RestTransportTest {
 
   private String responseBody;
 
+  private String contentType;
+
   @BeforeEach
   public void startTheCockpitServer() throws IOException {
 
@@ -73,6 +82,9 @@ public class RestTransportTest {
                           exchange.getRequestMethod(), exchange.getRequestURI().getPath(), body));
               if (retryAfter != null) {
                 exchange.getResponseHeaders().add("Retry-After", retryAfter);
+              }
+              if (contentType != null) {
+                exchange.getResponseHeaders().add("Content-Type", contentType);
               }
               if (responseBody == null) {
                 exchange.sendResponseHeaders(status, -1);
@@ -317,6 +329,119 @@ public class RestTransportTest {
         (waiting.getSeconds() > 0) && (waiting.getSeconds() <= 7),
         "the report waits %s, which is not the seven seconds the server asked for"
             .formatted(waiting));
+
+  }
+
+  @Test
+  @DisplayName("An entry of the history is posted to its user task or to its workflow")
+  public void anEntryOfTheHistoryIsPosted() {
+
+    transport.addHistoryEntry(EventFixture.historyEntry("task-1"));
+    transport.addHistoryEntry(EventFixture.historyEntry(null));
+
+    assertEquals("/bpms/api/v1_1/usertask/task-1/history", received.get(0).path());
+    assertTrue(received.get(0).body().contains("\"id\":\"entry-1\""), received.get(0).body());
+    assertTrue(received.get(0).body().contains("\"userTaskId\":\"task-1\""), received.get(0).body());
+    assertTrue(received.get(0).body().contains("\"workflowId\":\"workflow-1\""), received.get(0).body());
+    assertTrue(received.get(0).body().contains("\"en\":\"Credit check done\""), received.get(0).body());
+    assertTrue(received.get(0).body().contains("\"initiator\":\"anna\""), received.get(0).body());
+    assertEquals("/bpms/api/v1_1/workflow/workflow-1/history", received.get(1).path());
+    assertTrue(received.get(1).body().contains("\"userTaskId\":null"), received.get(1).body());
+
+  }
+
+  /** A cockpit of version 1.0 has no such path. Nothing is thrown, so the outbox entry is done. */
+  @ParameterizedTest
+  @ValueSource(ints = {
+      404, 405, 501
+  })
+  @DisplayName("A cockpit server which does not know the history has the entry dropped with one warning")
+  public void anOlderServerHasTheEntryDropped(
+      final int answer,
+      final CapturedOutput output) {
+
+    status = answer;
+
+    transport.addHistoryEntry(EventFixture.historyEntry("task-1"));
+
+    final var warnings = output.getAllOfThisTest().lines().filter(line -> line.contains("WARN")).toList();
+    assertEquals(1, warnings.size(), warnings.toString());
+    assertTrue(warnings.getFirst().contains("Dropping an entry of the history of user task 'task-1'"));
+    assertTrue(warnings.getFirst().contains("version 1.1"), warnings.getFirst());
+    assertFalse(output.getAll().contains("Credit check"), "the text of an entry went into the log");
+
+  }
+
+  /**
+   * A cockpit of version 1.0 which knows the shell of a user interface answers an unknown path with
+   * that page and 200, whatever the method of the request is.
+   */
+  @Test
+  @DisplayName("An older cockpit server which answers with its user interface has the entry dropped as well")
+  public void anOlderServerWhichAnswersWithAPage(
+      final CapturedOutput output) {
+
+    contentType = "text/html;charset=UTF-8";
+    responseBody = "<html></html>";
+
+    transport.addHistoryEntry(EventFixture.historyEntry(null));
+
+    final var warnings = output.getAllOfThisTest().lines().filter(line -> line.contains("WARN")).toList();
+    assertEquals(1, warnings.size(), warnings.toString());
+    assertTrue(warnings.getFirst().contains("a page of its user interface"), warnings.getFirst());
+
+  }
+
+  @Test
+  @DisplayName("An entry of the history a server cannot take right now is sent again, and a refused one is given up")
+  public void anEntryOfTheHistoryFailsLikeEveryOtherReport() {
+
+    status = 503;
+    final var unavailable = assertThrows(
+        RuntimeException.class, () -> transport.addHistoryEntry(EventFixture.historyEntry(null)));
+    assertFalse(PhaseTwoPermanentFailure.isPermanent(unavailable));
+
+    status = 400;
+    final var refused = assertThrows(
+        RuntimeException.class, () -> transport.addHistoryEntry(EventFixture.historyEntry(null)));
+    assertTrue(PhaseTwoPermanentFailure.isPermanent(refused));
+    assertFalse(refused.getMessage().contains("Credit check"), refused.getMessage());
+
+  }
+
+  /** A transport an application wrote for version 1.0. It must keep compiling and keep running. */
+  @Test
+  @DisplayName("A transport which cannot send an entry of the history drops it with a warning")
+  public void aTransportOfVersionOneDropsTheEntry(
+      final CapturedOutput output) {
+
+    new BusinessCockpitTransport() {
+
+      @Override
+      public String describe() {
+        return "a transport of the application";
+      }
+
+      @Override
+      public void publishUserTaskEvent(
+          final UserTaskEvent event) {
+      }
+
+      @Override
+      public void publishWorkflowEvent(
+          final WorkflowEvent event) {
+      }
+
+      @Override
+      public void registerWorkflowModule(
+          final RegisterWorkflowModuleEvent event) {
+      }
+
+    }.addHistoryEntry(EventFixture.historyEntry("task-1"));
+
+    assertTrue(output.getAllOfThisTest().contains("Dropping an entry"), output.getAllOfThisTest());
+    assertTrue(output.getAllOfThisTest().contains("addHistoryEntry"), output.getAllOfThisTest());
+    assertFalse(output.getAll().contains("Credit check"));
 
   }
 

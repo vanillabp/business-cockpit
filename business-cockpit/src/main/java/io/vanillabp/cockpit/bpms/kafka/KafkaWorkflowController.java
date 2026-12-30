@@ -14,6 +14,7 @@ import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowCancelledEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowCompletedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowCreatedOrUpdatedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowSuspendedEvent;
+import io.vanillabp.cockpit.history.HistoryService;
 import io.vanillabp.cockpit.util.protobuf.ProtobufHelper;
 import io.vanillabp.cockpit.workflowlist.WorkflowlistService;
 import io.vanillabp.cockpit.workflowlist.model.WorkflowEndReason;
@@ -29,18 +30,23 @@ public class KafkaWorkflowController {
 
   private final WorkflowlistService workflowlistService;
 
+  private final HistoryService historyService;
+
   private static final String CLIENT_ID = "workflow-client";
 
   /**
    * Creates the listener.
    *
    * @param workflowlistService Stores the reports
+   * @param historyService Stores the entries a workflow module adds to the history
    * @param workflowMapper Maps the reports onto workflows
    */
   public KafkaWorkflowController(
       WorkflowlistService workflowlistService,
+      HistoryService historyService,
       ProtobufWorkflowMapper workflowMapper) {
     this.workflowlistService = workflowlistService;
+    this.historyService = historyService;
     this.workflowMapper = workflowMapper;
   }
 
@@ -109,6 +115,10 @@ public class KafkaWorkflowController {
       } else if (event.hasWorkflowActivated()) {
 
         this.handleWorkflowActivatedEvent(event.getWorkflowActivated());
+
+      } else if (event.hasHistoryEntryAdded()) {
+
+        AddedHistoryEntry.storeIn(historyService, event.getHistoryEntryAdded());
 
       } else {
         throw new RuntimeException(

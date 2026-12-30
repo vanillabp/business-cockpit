@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.vanillabp.cockpit.bpms.api.v1_1.BpmsApi;
+import io.vanillabp.cockpit.bpms.api.v1_1.HistoryEntryAddedEvent;
 import io.vanillabp.cockpit.bpms.api.v1_1.RegisterWorkflowModuleEvent;
 import io.vanillabp.cockpit.bpms.api.v1_1.UserTaskActivatedEvent;
 import io.vanillabp.cockpit.bpms.api.v1_1.UserTaskCancelledEvent;
@@ -44,6 +45,9 @@ public class BpmsApiV1_1Controller implements BpmsApi {
 
   @Autowired
   private OfficialApiMapper mapper;
+
+  @Autowired
+  private MadeUpHistory history;
 
   /**
    * Creates the controller. Spring creates it, nobody else does.
@@ -335,6 +339,43 @@ public class BpmsApiV1_1Controller implements BpmsApi {
 
     log.info("Received WorkflowActivatedEvent v1.1: {}", event);
     workflowService.changeSuspension(workflowId, null, event.getInitiator());
+    return ResponseEntity.ok().build();
+
+  }
+
+  /**
+   * Keeps an entry a workflow module adds to the history of a user task. The log names the entry and
+   * not its texts, because the cockpit does not log them either.
+   *
+   * @param userTaskId (required)
+   * @param event (required)
+   * @return Returns the fitting response code.
+   */
+  @Override
+  public ResponseEntity<Void> userTaskHistoryEntryAddedEvent(
+      final String userTaskId,
+      final HistoryEntryAddedEvent event) {
+
+    log.info("Received an entry for the history of user task {} v1.1: {}", userTaskId, event.getId());
+    history.add(event);
+    return ResponseEntity.ok().build();
+
+  }
+
+  /**
+   * Keeps an entry a workflow module adds to the history of a workflow.
+   *
+   * @param workflowId (required)
+   * @param event (required)
+   * @return Returns the fitting response code.
+   */
+  @Override
+  public ResponseEntity<Void> workflowHistoryEntryAddedEvent(
+      final String workflowId,
+      final HistoryEntryAddedEvent event) {
+
+    log.info("Received an entry for the history of workflow {} v1.1: {}", workflowId, event.getId());
+    history.add(event);
     return ResponseEntity.ok().build();
 
   }

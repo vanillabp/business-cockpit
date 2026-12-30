@@ -160,6 +160,13 @@ task and VanillaBP knows of no open one, the dispatch asks `userTasksOfAggregate
 task, and an empty answer of that search sends nothing. An empty answer about a task waits and
 blocks the same way as a workflow, and the log names the task.
 
+`addToWorkflowHistory` and `addToUserTaskHistory` need the half for one thing only: the id of the
+workflow. The half is asked `workflowsOfAggregateRightAway`, and where it says nothing, the note of
+the start is read. If nobody can name the workflow yet, the dispatch asks `workflowsOfAggregate` and
+waits the same way as a change. Neither a `prefilled…` question nor a details provider runs. Each
+entry has an outbox key of its own, so entries never collapse into one. A half needs no change for
+it.
+
 An empty answer is silence. It never means that a task ended, because no BPMS can promise that.
 Some engines publish what they hold through a storage of their own, and that storage is written
 after the engine. There a task created a moment ago is missing from the answer, just like a task
