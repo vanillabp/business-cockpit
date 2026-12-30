@@ -48,6 +48,10 @@ modules he sees: a module which registered groups is listed for their members, a
 groups for nobody. The simulator sends no notifications, so it offers no medium, and it keeps the
 notification settings in memory only.
 
+It answers the history of a user task and of a case with entries it makes up, one of nearly every
+kind, in the names of the configured users. It records nothing. `MadeUpHistory` says what is invented
+and what is taken from the stored record.
+
 It does not answer what only the cockpit's own frame needs, such as
 `/gui/api/v1/app/current-user/group-hierarchy`, which tells the menu of the cockpit where the rights
 of the user come from. No component of a workflow module asks for it.

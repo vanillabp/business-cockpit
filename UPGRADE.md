@@ -1362,3 +1362,22 @@ counts, as before.
 If you wrote `headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)` into your chain for
 this, you can take it out, as long as every such module sends the header itself.
 
+### The cockpit keeps a history of every user task and case
+
+No start tells you this, and nothing has to change.
+
+The cockpit now writes down who changed what and when, into a new collection `history`. The first start
+creates it. What exists already gets no entries about the time before.
+
+- MongoDB stores about twice as many documents as before, one more for each report and each change of a
+  user. In a measurement 1,000 entries took about 230 KB on disk, indexes included. The history of an
+  entry is kept as long as the entry, and nothing cleans it up.
+- The old text of a note stays in the history after a user changed or removed it. If you have to delete
+  personal data of somebody, look there as well.
+- If your application deletes user tasks or cases from the database itself, call
+  `HistoryService.deleteFor` as well.
+- If you granted the database user of the cockpit single rights only, it needs them for `history`, too.
+- Your list controllers answer `GET /usertask/{userTaskId}/history` and
+  `GET /workflow/{workflowId}/history` without a change, with the visibility they have. Your user
+  interface can show the history from there.
+

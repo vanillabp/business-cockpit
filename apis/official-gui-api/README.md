@@ -1,7 +1,7 @@
 # Official GUI API
 
-What a user interface reads from the cockpit: the two lists, one user task, one business case, and
-the workflow modules it may load components from. The interface of the user task forms as well.
+What a user interface reads from the cockpit: the two lists, one user task, one business case, the
+history of both, and the workflow modules it may load components from. The interface of the user task forms as well.
 
 The file also holds the user signed in, `GET /app/current-user`, because a workflow module asks
 the cockpit for it with the user's cookie, for example to tell whether another user claimed a

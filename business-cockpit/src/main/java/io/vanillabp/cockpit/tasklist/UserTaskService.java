@@ -1414,6 +1414,28 @@ public class UserTaskService {
   }
 
   /**
+   * The ids of the user tasks of one workflow the given visibility lets through, ended or not.
+   *
+   * @param visibility Which tasks the caller may reach
+   * @param workflowId The id of the workflow
+   * @return The ids
+   */
+  public List<String> getIdsOfUserTasksOfWorkflow(
+      final UserTaskVisibility visibility,
+      final String workflowId) {
+
+    final var query = new Query(buildUserTasksCriteria(
+        visibility, null, RetrieveItemsMode.All, List.of(Criteria.where("workflowId").is(workflowId))));
+    query.fields().include("_id");
+    return mongoTemplate
+        .find(query, UserTask.class)
+        .stream()
+        .map(UserTask::getId)
+        .toList();
+
+  }
+
+  /**
    * The first tasks of the list again, for a browser which already shows some of them. The
    * query reads only the ids. The tasks the browser does not know yet are then loaded
    * completely.

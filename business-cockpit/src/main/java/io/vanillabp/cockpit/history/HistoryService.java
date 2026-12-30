@@ -5,12 +5,18 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Sort.Direction;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.stereotype.Service;
 
 import io.vanillabp.cockpit.config.CockpitMongoTemplate;
+import io.vanillabp.cockpit.exceptions.BcInvalidRequestException;
 import io.vanillabp.cockpit.history.model.HistoryEntry;
 import io.vanillabp.cockpit.mongo.CockpitTransactions;
 import io.vanillabp.cockpit.mongo.MongoDbProperties;
@@ -32,6 +38,9 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @Slf4j
 public class HistoryService {
+
+  /** The most entries one page holds. The history has no other limit. */
+  private static final int LARGEST_PAGE = 1_000;
 
   private final MongoTemplate mongoTemplate;
 
@@ -123,6 +132,82 @@ public class HistoryService {
     } else if (!entries.isEmpty()) {
       mongoTemplate.insert(entries, HistoryEntry.class);
     }
+
+  }
+
+  /**
+   * One page of the history of a user task, the newest entry first. Nobody is asked here whether
+   * the caller may see the task. That is the caller's to do before.
+   *
+   * @param userTaskId The id of the user task
+   * @param pageNumber The number of the page, starting at 0
+   * @param pageSize How many entries a page holds
+   * @return The page
+   * @throws BcInvalidRequestException if the number of the page is negative, or if the page holds
+   *         none or more than 1000 entries
+   */
+  public Page<HistoryEntry> historyOfUserTask(
+      final String userTaskId,
+      final int pageNumber,
+      final int pageSize) {
+
+    return pageOf(
+        Criteria.where("entity").is(HistoryEntry.USER_TASK).and("entityId").is(userTaskId), pageNumber, pageSize);
+
+  }
+
+  /**
+   * One page of the history of a case, the newest entry first. Nobody is asked here whether the
+   * caller may see the case or its user tasks. That is the caller's to do before.
+   *
+   * @param workflowId The id of the case
+   * @param userTaskIds The user tasks of the case whose entries are wanted as well
+   * @param pageNumber The number of the page, starting at 0
+   * @param pageSize How many entries a page holds
+   * @return The page
+   * @throws BcInvalidRequestException if the number of the page is negative, or if the page holds
+   *         none or more than 1000 entries
+   */
+  public Page<HistoryEntry> historyOfWorkflow(
+      final String workflowId,
+      final Collection<String> userTaskIds,
+      final int pageNumber,
+      final int pageSize) {
+
+    final var itsOwn = Criteria.where("entity").is(HistoryEntry.WORKFLOW);
+    return pageOf(
+        userTaskIds.isEmpty()
+            ? itsOwn.and("entityId").is(workflowId)
+            : Criteria.where("workflowId").is(workflowId).orOperator(
+                itsOwn, Criteria.where("entity").is(HistoryEntry.USER_TASK).and("entityId").in(userTaskIds)),
+        pageNumber,
+        pageSize);
+
+  }
+
+  /**
+   * Sorted by the id as well, so two entries of the same moment stay on their pages.
+   * <p>
+   * The two numbers come from the query of a request. They are checked here and not by a constraint
+   * in the OpenAPI file. The generated interface would throw a {@code ConstraintViolationException}
+   * for it, which is answered with 500, see decision 39 in the repository's DECISIONS.md.
+   */
+  private Page<HistoryEntry> pageOf(
+      final Criteria criteria,
+      final int pageNumber,
+      final int pageSize) {
+
+    if (pageNumber < 0) {
+      throw new BcInvalidRequestException("'pageNumber' is negative");
+    }
+    if ((pageSize < 1) || (pageSize > LARGEST_PAGE)) {
+      throw new BcInvalidRequestException("'pageSize' is not between 1 and "
+          + LARGEST_PAGE);
+    }
+    final var page = PageRequest.of(pageNumber, pageSize, Sort.by(Direction.DESC, "at", "_id"));
+    final var entries = mongoTemplate.find(new Query(criteria).with(page), HistoryEntry.class);
+    return PageableExecutionUtils.getPage(
+        entries, page, () -> mongoTemplate.count(new Query(criteria), HistoryEntry.class));
 
   }
 

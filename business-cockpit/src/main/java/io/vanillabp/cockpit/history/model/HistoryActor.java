@@ -48,14 +48,19 @@ public record HistoryActor(
    * A workflow module which sent a report.
    *
    * @param workflowModuleId The id of the workflow module
-   * @param initiator The user who caused it, or {@code null} where the report names nobody
+   * @param initiator The user who caused it. {@code null} or
+   *        {@code UpdateInformationAware.SYSTEM_USER} where no user did
    * @return The workflow module
    */
   public static HistoryActor workflowModule(
       final String workflowModuleId,
       final String initiator) {
 
-    return new HistoryActor(Kind.WORKFLOW_MODULE, workflowModuleId, initiator);
+    // a workflow module names 'system' where no user caused something. That is no id of a user
+    return new HistoryActor(
+        Kind.WORKFLOW_MODULE, workflowModuleId, UpdateInformationAware.SYSTEM_USER.equals(initiator)
+            ? null
+            : initiator);
 
   }
 

@@ -18,6 +18,7 @@ import io.vanillabp.cockpit.gui.api.v1.LoginApiController;
 import io.vanillabp.cockpit.gui.api.v1.UpdateStreams;
 import io.vanillabp.cockpit.gui.api.v1.UserRightsApiController;
 import io.vanillabp.cockpit.gui.api.v1.UserSettingsApiController;
+import io.vanillabp.cockpit.history.api.v1.HistoryGuiApiMapperImpl;
 import io.vanillabp.cockpit.notification.api.v1.NotificationConfigGuiApiController;
 import io.vanillabp.cockpit.support.security.usercontext.UserContextConfiguration;
 import io.vanillabp.cockpit.support.usertask.BcUserTaskExceptionHandler;
@@ -46,7 +47,7 @@ import io.vanillabp.cockpit.workflowmodules.api.v1.WorkflowModulesGuiApiMapperIm
 @AutoConfiguration
 @ConditionalOnWebApplication(type = Type.SERVLET)
 @Import({
-    AModuleDecidesAboutItsFrames.class, BcUserTaskExceptionHandler.class, CloseUpdateStreamsAtLogout.class, CurrentUserApiController.class, GuiApiContentSecurityPolicy.class, GuiApiRequestBodyLimit.class, JsonConfiguration.class, LoginApiController.class, MicroserviceProxyConfiguration.class, MicroserviceProxyConfiguration.EncodedSlashesInTomcat.class, NotificationConfigGuiApiController.class, RestfulExceptionHandler.class, SpaNoHandlerFoundExceptionHandler.class, TasklistGuiApiMapperImpl.class, UpdateStreams.class, UserContextConfiguration.class, UserDocumentsWithATypeHintKey.class, UserSettings.class, UserSettingsApiController.class, UserRightsApiController.class, UserTaskStreamAudience.class, WorkflowListGuiApiMapperImpl.class, WorkflowStreamAudience.class, WorkflowModulesGuiApiMapperImpl.class
+    AModuleDecidesAboutItsFrames.class, BcUserTaskExceptionHandler.class, CloseUpdateStreamsAtLogout.class, CurrentUserApiController.class, GuiApiContentSecurityPolicy.class, GuiApiRequestBodyLimit.class, HistoryGuiApiMapperImpl.class, JsonConfiguration.class, LoginApiController.class, MicroserviceProxyConfiguration.class, MicroserviceProxyConfiguration.EncodedSlashesInTomcat.class, NotificationConfigGuiApiController.class, RestfulExceptionHandler.class, SpaNoHandlerFoundExceptionHandler.class, TasklistGuiApiMapperImpl.class, UpdateStreams.class, UserContextConfiguration.class, UserDocumentsWithATypeHintKey.class, UserSettings.class, UserSettingsApiController.class, UserRightsApiController.class, UserTaskStreamAudience.class, WorkflowListGuiApiMapperImpl.class, WorkflowStreamAudience.class, WorkflowModulesGuiApiMapperImpl.class
 })
 public class BusinessCockpitGuiApiAutoConfiguration {
 

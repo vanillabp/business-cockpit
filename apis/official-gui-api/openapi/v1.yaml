@@ -294,6 +294,52 @@ paths:
           description: >-
             The user task has ended and its note is not changed. The note of an ended user task can
             still be read.
+  /usertask/{userTaskId}/history:
+    get:
+      tags:
+        - officialTasklist
+      summary: Who did what with a user task and when, the newest entry first
+      description: >-
+        Everybody who sees the user task sees its history. The history starts with version 1.1 of the
+        cockpit, so a user task which is older has no entry about the time before. Reading a user
+        task leaves no entry. The update stream has no event for a new entry, but it reports the
+        change the entry is about.
+      operationId: getUserTaskHistory
+      parameters:
+        - in: path
+          name: userTaskId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: pageNumber
+          required: false
+          description: >-
+            The page to answer, counted from 0. Without it the server answers the first page, and a
+            negative number is answered with 400.
+          schema:
+            type: integer
+            format: int32
+            default: 0
+        - in: query
+          name: pageSize
+          required: false
+          description: The number of entries per page, from 1 to 1000. Any other number is answered with 400.
+          schema:
+            type: integer
+            format: int32
+            default: 100
+      responses:
+        200:
+          description: One page of the history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        400:
+          description: A value of the paging breaks its rule
+        404:
+          description: The user task is unknown, or the user may not see it
   /usertask/count:
     post:
       tags:
@@ -667,6 +713,58 @@ paths:
           description: >-
             The case has ended and its note is not changed. The note of an ended case can
             still be read.
+  /workflow/{workflowId}/history:
+    get:
+      tags:
+        - officialWorkflowlist
+      summary: Who did what with a workflow and its user tasks and when, the newest entry first
+      description: >-
+        Everybody who sees the workflow sees its history. Of its user tasks, only the entries of those
+        are answered which 'POST /workflow/{workflowId}/usertasks' with 'llatcup=true' shows to the
+        user. For everything else see 'GET /usertask/{userTaskId}/history'.
+      operationId: getWorkflowHistory
+      parameters:
+        - in: path
+          name: workflowId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: includeUserTasks
+          required: false
+          description: Whether the entries of the user tasks of the workflow are answered as well.
+          schema:
+            type: boolean
+            default: true
+        - in: query
+          name: pageNumber
+          required: false
+          description: >-
+            The page to answer, counted from 0. Without it the server answers the first page, and a
+            negative number is answered with 400.
+          schema:
+            type: integer
+            format: int32
+            default: 0
+        - in: query
+          name: pageSize
+          required: false
+          description: The number of entries per page, from 1 to 1000. Any other number is answered with 400.
+          schema:
+            type: integer
+            format: int32
+            default: 100
+      responses:
+        200:
+          description: One page of the history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        400:
+          description: A value of the paging breaks its rule
+        404:
+          description: The workflow is unknown, or the user may not see it
   /workflow/count:
     post:
       tags:
@@ -1406,6 +1504,175 @@ components:
         detailsFulltextSearch:
           type: string
           description: List of words for fulltext searching details
+    History:
+      type: object
+      description: One page of the history of a user task or a workflow, the newest entry first.
+      required:
+        - serverTimestamp
+        - page
+        - entries
+      properties:
+        serverTimestamp:
+          type: string
+          format: date-time
+        page:
+          $ref: '#/components/schemas/Page'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryEntry'
+    HistoryEntry:
+      type: object
+      description: One thing somebody did with a user task or a workflow. An entry never changes.
+      required:
+        - id
+        - entity
+        - entityId
+        - at
+        - by
+        - what
+        - changes
+      properties:
+        id:
+          type: string
+          description: The id of the entry. It tells one entry from another and means nothing else.
+        entity:
+          $ref: '#/components/schemas/HistoryEntity'
+        entityId:
+          type: string
+          description: The id of the user task or the workflow the entry is about
+        at:
+          type: string
+          format: date-time
+          description: >-
+            When it happened. For a report of a workflow module it is the time the report names, so
+            an entry of a report which had to wait may appear below newer ones.
+          example: 2019-05-21T13:30:26.202Z
+        by:
+          $ref: '#/components/schemas/HistoryActor'
+        what:
+          $ref: '#/components/schemas/HistoryEvent'
+        changes:
+          type: array
+          description: What changed, field by field. Empty where the entry says it all.
+          items:
+            $ref: '#/components/schemas/HistoryChange'
+        texts:
+          type: object
+          description: >-
+            What the workflow module says about its own entry, as a text per language. It is there for
+            'ADDED_BY_THE_WORKFLOW_MODULE' only.
+          additionalProperties:
+            type: string
+          example:
+            en: "Credit check done, result: good"
+            de: "Bonitätsprüfung erledigt, Ergebnis: gut"
+    HistoryEntity:
+      type: string
+      description: What an entry of the history is about
+      enum:
+        - UserTask
+        - Workflow
+    HistoryEvent:
+      type: string
+      description: |
+        What happened. Show it as a sentence of your own in the language of the user.
+
+        A user did these in the cockpit, and 'by' is a 'USER':
+
+        - 'CLAIMED': 'assignee' says who has the user task now
+        - 'UNCLAIMED': the user task was given back
+        - 'ASSIGNED' and 'UNASSIGNED': 'candidateUsers' says who was added or removed
+        - 'FOLLOW_UP_DATE_SET': 'followUpDate' was set, changed or cleared
+        - 'NOTE_SET': 'note' was written, changed or cleared
+
+        A workflow module reported these, and 'by' is a 'WORKFLOW_MODULE':
+
+        - 'CREATED': the entry holds what the first report said
+        - 'CHANGED': one or more fields changed
+        - 'ENDED': 'endReason' says how
+        - 'SUSPENDED' and 'ACTIVATED': the process instance was suspended or activated again
+        - 'ADDED_BY_THE_WORKFLOW_MODULE': the workflow module says itself in 'texts' what happened
+
+        A later version may add a value. Show an entry with a value you do not know by its fields.
+      enum:
+        - CLAIMED
+        - UNCLAIMED
+        - ASSIGNED
+        - UNASSIGNED
+        - FOLLOW_UP_DATE_SET
+        - NOTE_SET
+        - CREATED
+        - CHANGED
+        - ENDED
+        - SUSPENDED
+        - ACTIVATED
+        - ADDED_BY_THE_WORKFLOW_MODULE
+    HistoryActor:
+      type: object
+      description: Who did it
+      required:
+        - kind
+      properties:
+        kind:
+          $ref: '#/components/schemas/HistoryActorKind'
+        id:
+          type: string
+          description: >-
+            The id of the user or of the workflow module. Missing for 'SYSTEM', and for a workflow
+            module whose report did not name it.
+        initiator:
+          type: string
+          description: >-
+            The id of the user who caused what a workflow module reports, as the module named them.
+            Missing where the module named nobody, and for every other kind.
+    HistoryActorKind:
+      type: string
+      description: |
+        - 'USER': a user of the cockpit
+        - 'WORKFLOW_MODULE': a workflow module, by a report
+        - 'SYSTEM': the cockpit itself
+      enum:
+        - USER
+        - WORKFLOW_MODULE
+        - SYSTEM
+    HistoryChange:
+      type: object
+      description: >-
+        What changed in one field. A field with one value has 'before' and 'after', a missing one
+        means there was or is no value. A field with a list has 'added' and 'removed'. The business
+        data has only 'changed'.
+      required:
+        - field
+      properties:
+        field:
+          type: string
+          description: >-
+            The name of the field, as in the schemas UserTask and Workflow. A field with a text per
+            language has one change per language, and the language follows a dot, like 'title.en'.
+          example: title.en
+        before:
+          type: string
+          description: >-
+            The value before. A person or a group is its id, and a date is an ISO-8601 moment in UTC.
+        after:
+          type: string
+          description: The value after, written like 'before'
+        added:
+          type: array
+          description: The ids which were added to a field with a list
+          items:
+            type: string
+        removed:
+          type: array
+          description: The ids which were removed from a field with a list
+          items:
+            type: string
+        changed:
+          type: boolean
+          description: >-
+            True for 'details'. The cockpit records only that the business data changed, not what it
+            was.
     Page:
       type: object
       required:
