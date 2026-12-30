@@ -188,7 +188,8 @@ and hides the defect. So the transports classify what they get back.
 Over REST a status the server blames the client for ends the entry for good. That is anything from
 400 up to 499, except the two which mean "later". 503 and 429 mean "not now". They give the entry
 back with the time the server named in `Retry-After`, so the dispatching thread is free while the
-entry waits. Everything else is repeated with the store's own backoff.
+entry waits. Everything else is repeated with the store's own backoff. An entry a workflow module adds
+to the history is dropped with a warning instead, if the server does not know this report.
 
 Over Kafka the client's own classification is used. It marks as retriable a broker which is busy,
 gone for a moment, or leading another partition now. Everything else is about the record itself: a
@@ -1774,7 +1775,7 @@ A sender which used to repeat a report answered with 501 now gives it up. It was
 either. If a server answered 501 only for a moment and would take the report later, that report
 would be lost. No cockpit server does that.
 
-### 43. A change the BPMS half cannot name right away is built when its entry is dispatched
+### 43. A change the BPMS half cannot name right away is built when its entry is dispatched - narrowed by decision 144, which ends a change of what is gone
 
 This entry narrows decision 26 for the two ways an application reports a change itself:
 `BusinessCockpitService.aggregateChanged(aggregate)` for the case, and
@@ -6808,3 +6809,35 @@ repository what its main has since its last release, dependency updates, test ch
 changes to workflows and scripts included. It is never a finding.
 
 Where it shows: `bin/check-the-chain.sh`, questions 1 and 5.
+
+### 144. A BPMS half may say that a workflow is gone, and then a change of it ends without a report
+
+This entry narrows decision 43. That one reads every empty answer of a BPMS half at the dispatch as
+"not written yet": the entry comes back for ten minutes and is blocked then. A BPMS may also have
+removed the history of an ended workflow. The answer never changes in that case, and an operator had to
+release an entry nobody could do anything about.
+
+#### What is decided
+
+- `BusinessCockpitBpmsBridge` has two more questions, `whyTheWorkflowIsGone` and `whyTheUserTaskIsGone`.
+  The answer is the reason, as text for the log. The default is empty and means "I cannot tell", so a
+  half which does not override them works as before. Decision 29 left room for such a question.
+- The extension asks them after an empty answer, once the change is two seconds old. Before that it does
+  not ask, because most of the time the BPMS is only a moment behind. It goes by the age and not by the
+  outbox, which does not count an entry as attempted if it came back with `PhaseTwoRetryLater`.
+- If the half gives a reason, the entry ends without a report. It is not blocked.
+- One line at WARN says what was dropped and why. It is no ERROR, because nothing is broken and nobody
+  has to act. It is not DEBUG either, because the cockpit keeps showing the data of the report before,
+  and somebody who wonders about that has to find the reason.
+- The half is told when the ten minutes are over. It may then answer with something it would not rely on
+  earlier.
+- A half answers only if it is sure that the workflow existed. A changed aggregate which never had a
+  workflow is blocked as before.
+
+#### Where it applies
+
+- `BusinessCockpitBpmsBridge` and `BusinessCockpitExtension#endsBecauseItIsGone` in
+  `extensions-commons/core`
+- `AChangeOfWhatIsGoneEndsItsEntryTest`
+- `Camunda8CockpitBridge` in `business-cockpit-camunda8-adapter`, the only half which answers today
+
