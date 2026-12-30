@@ -306,8 +306,10 @@ class AWriteWhichTakesTheSightAwayIsMarkedTest {
 
     assertThat(withTheMark)
         .isEqualTo(withoutTheMark)
-        // a report reads the task once and writes it once
-        .startsWith("find", "insert", "find", "update");
+        // a report reads the task once and writes it once, together with its entry in the history
+        .startsWith(
+            "find", "insert", "insert", "commitTransaction",
+            "find", "update", "insert", "commitTransaction");
 
   }
 

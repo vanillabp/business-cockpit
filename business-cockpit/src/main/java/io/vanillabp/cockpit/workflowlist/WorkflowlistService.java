@@ -44,12 +44,15 @@ import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
 import io.vanillabp.cockpit.config.startup.MapKeyDotReplacement;
 import io.vanillabp.cockpit.config.startup.SortIndexLimit;
 import io.vanillabp.cockpit.history.HistoryService;
+import io.vanillabp.cockpit.history.RecordedFields;
 import io.vanillabp.cockpit.history.model.HistoryActor;
 import io.vanillabp.cockpit.history.model.HistoryEntry;
 import io.vanillabp.cockpit.history.model.WhatHappened;
+import io.vanillabp.cockpit.mongo.WriteConflictException;
 import io.vanillabp.cockpit.mongo.changestreams.ChangeStreamUtils;
 import io.vanillabp.cockpit.mongo.changestreams.LatestChange;
 import io.vanillabp.cockpit.mongo.updateinfo.UpdateInformationAware;
+import io.vanillabp.cockpit.users.model.Person;
 import io.vanillabp.cockpit.util.ListPaths;
 import io.vanillabp.cockpit.util.NotesOfTheCockpit;
 import io.vanillabp.cockpit.util.SearchCriteriaHelper;
@@ -201,17 +204,29 @@ public class WorkflowlistService {
       final OffsetDateTime eventTimestamp,
       final Supplier<Workflow> asReported) {
 
+    return againOnAWriteConflict(
+        workflowId, () -> takeCreatedWorkflow(workflowId, eventTimestamp, asReported));
+
+  }
+
+  private OutcomeOfStoring takeCreatedWorkflow(
+      final String workflowId,
+      final OffsetDateTime eventTimestamp,
+      final Supplier<Workflow> asReported) {
+
     final var stored = getWorkflow(workflowId);
     if (stored == null) {
-      return storeReportedWorkflow(asReported.get(), eventTimestamp);
+      return storeReportedWorkflow(asReported.get(), WhatHappened.CREATED, eventTimestamp);
     }
+    final var before = RecordedFields.of(stored);
 
     if (!stored.isKnownFromItsEndAlone()) {
       // a creation's timestamp is the moment the case began. A change which arrived first
       // and created the case gave it the time of that change as its start instead
       if (OrderOfReports.isEarlierThanTheStoredStart(eventTimestamp, stored.getCreatedAt())) {
         stored.setCreatedAt(eventTimestamp);
-        return save(stored);
+        return save(stored, entryOfAReport(
+            stored, idOf(asReported.get().getInitiator()), WhatHappened.CREATED, eventTimestamp, before));
       }
       reportChangesNothing(workflowId, "creation", eventTimestamp, stored);
       return OutcomeOfStoring.upToDate();
@@ -220,6 +235,7 @@ public class WorkflowlistService {
     // the creation's own start replaces the start the end gave the case. If the end
     // reported a start, both are the same. If not, the end used its own time
     final var workflow = asReported.get();
+    final var initiatorOfTheCreation = idOf(workflow.getInitiator());
     // the end is the younger report of the two and stays untouched, as does everything the
     // cockpit itself has recorded about the case since the end arrived
     workflow.setVersion(stored.getVersion());
@@ -238,7 +254,8 @@ public class WorkflowlistService {
         WhatAnEndReports.whatToStore(stored.getDetailsFulltextSearch(), workflow.getDetailsFulltextSearch()));
     // the cockpit reported this case when the end arrived, so its own clock reading stands
     workflow.setReportedAt(stored.getReportedAt());
-    return save(workflow);
+    return save(workflow, entryOfAReport(
+        workflow, initiatorOfTheCreation, WhatHappened.CREATED, eventTimestamp, before));
 
   }
 
@@ -258,11 +275,22 @@ public class WorkflowlistService {
       final Supplier<Workflow> asReported,
       final Consumer<Workflow> ontoStored) {
 
+    return againOnAWriteConflict(
+        workflowId, () -> takeChangedWorkflow(workflowId, eventTimestamp, asReported, ontoStored));
+
+  }
+
+  private OutcomeOfStoring takeChangedWorkflow(
+      final String workflowId,
+      final OffsetDateTime eventTimestamp,
+      final Supplier<Workflow> asReported,
+      final Consumer<Workflow> ontoStored) {
+
     final var stored = getWorkflow(workflowId);
     // reporting a change of a case the cockpit never saw creates it, so a cockpit added to a
     // running system does not stay blind to the cases that existed before
     if (stored == null) {
-      return storeReportedWorkflow(asReported.get(), eventTimestamp);
+      return storeReportedWorkflow(asReported.get(), WhatHappened.CHANGED, eventTimestamp);
     }
 
     if (OrderOfReports.isOlderThanWhatIsStored(eventTimestamp, stored.getLatestEventAt())) {
@@ -271,9 +299,11 @@ public class WorkflowlistService {
     }
 
     // a change never reopens a case: an end is mapped onto 'endedAt' by neither mapper
+    final var before = RecordedFields.of(stored);
     ontoStored.accept(stored);
     stored.setLatestEventAt(eventTimestamp);
-    return save(stored);
+    return save(stored, entryOfAReport(
+        stored, idOf(stored.getInitiator()), WhatHappened.CHANGED, eventTimestamp, before));
 
   }
 
@@ -304,6 +334,18 @@ public class WorkflowlistService {
       final OffsetDateTime reportedStart,
       final Consumer<Workflow> ontoStored) {
 
+    return againOnAWriteConflict(
+        workflowId, () -> takeEndedWorkflow(workflowId, eventTimestamp, endReason, reportedStart, ontoStored));
+
+  }
+
+  private OutcomeOfStoring takeEndedWorkflow(
+      final String workflowId,
+      final OffsetDateTime eventTimestamp,
+      final WorkflowEndReason endReason,
+      final OffsetDateTime reportedStart,
+      final Consumer<Workflow> ontoStored) {
+
     final var stored = getWorkflow(workflowId);
     if (stored == null) {
       final var workflow = new Workflow();
@@ -314,7 +356,7 @@ public class WorkflowlistService {
       workflow.setCreatedAt(reportedStart != null ? reportedStart : eventTimestamp);
       workflow.setKnownFromItsEndAlone(true);
       endWorkflow(workflow, eventTimestamp, endReason);
-      return storeReportedWorkflow(workflow, eventTimestamp);
+      return storeReportedWorkflow(workflow, WhatHappened.ENDED, eventTimestamp);
     }
 
     if (stored.getEndedAt() != null) {
@@ -322,12 +364,18 @@ public class WorkflowlistService {
       return OutcomeOfStoring.upToDate();
     }
 
+    final var before = RecordedFields.of(stored);
     if (!OrderOfReports.isOlderThanWhatIsStored(eventTimestamp, stored.getLatestEventAt())) {
       ontoStored.accept(stored);
       stored.setLatestEventAt(eventTimestamp);
     }
     endWorkflow(stored, eventTimestamp, endReason);
-    return save(stored);
+    // an end which names nobody keeps the initiator the case has, so the end itself is asked. That
+    // also names who ended the case where the rest of the end is left out above
+    final var theEndAlone = new Workflow();
+    ontoStored.accept(theEndAlone);
+    return save(stored, entryOfAReport(
+        stored, idOf(theEndAlone.getInitiator()), WhatHappened.ENDED, eventTimestamp, before));
 
   }
 
@@ -351,8 +399,8 @@ public class WorkflowlistService {
       final OffsetDateTime eventTimestamp,
       final String suspendedBy) {
 
-    return reportSuspension(
-        workflowId, "suspension", eventTimestamp, suspendedBy, SuspensionOfARecord::suspend);
+    return againOnAWriteConflict(workflowId, () -> reportSuspension(
+        workflowId, "suspension", WhatHappened.SUSPENDED, eventTimestamp, suspendedBy, SuspensionOfARecord::suspend));
 
   }
 
@@ -371,14 +419,15 @@ public class WorkflowlistService {
       final OffsetDateTime eventTimestamp,
       final String suspendedBy) {
 
-    return reportSuspension(
-        workflowId, "activation", eventTimestamp, suspendedBy, SuspensionOfARecord::activate);
+    return againOnAWriteConflict(workflowId, () -> reportSuspension(
+        workflowId, "activation", WhatHappened.ACTIVATED, eventTimestamp, suspendedBy, SuspensionOfARecord::activate));
 
   }
 
   private OutcomeOfStoring reportSuspension(
       final String workflowId,
       final String kindOfReport,
+      final WhatHappened what,
       final OffsetDateTime eventTimestamp,
       final String suspendedBy,
       final SuspensionRule<Workflow> rule) {
@@ -394,9 +443,10 @@ public class WorkflowlistService {
       return OutcomeOfStoring.upToDate();
     }
 
+    final var before = RecordedFields.of(stored);
     final var outcome = rule.apply(stored, eventTimestamp, suspendedBy);
     if (outcome == SuspensionOfARecord.Outcome.CHANGED) {
-      return save(stored);
+      return save(stored, entryOfAReport(stored, suspendedBy, what, eventTimestamp, before));
     }
     if (outcome != SuspensionOfARecord.Outcome.REPEATED) {
       log.info(
@@ -445,18 +495,78 @@ public class WorkflowlistService {
   /** A case the cockpit stores for the first time. */
   private OutcomeOfStoring storeReportedWorkflow(
       final Workflow workflow,
+      final WhatHappened what,
       final OffsetDateTime eventTimestamp) {
 
     // the cockpit's own clock, see Workflow#getReportedAt
     workflow.setReportedAt(OffsetDateTime.now());
     workflow.setLatestEventAt(eventTimestamp);
 
-    return save(workflow);
+    return save(workflow, entryOfAReport(
+        workflow, idOf(workflow.getInitiator()), what, eventTimestamp, RecordedFields.of((Workflow) null)));
+
+  }
+
+  /**
+   * The entry a report leaves in the history of its case.
+   *
+   * @param before The fields of the case before the report
+   * @return The entry, or none for a change which changed nothing the history records
+   */
+  private static List<HistoryEntry> entryOfAReport(
+      final Workflow workflow,
+      final String initiator,
+      final WhatHappened what,
+      final OffsetDateTime eventTimestamp,
+      final RecordedFields before) {
+
+    final var changes = before.changesUntil(RecordedFields.of(workflow), what);
+    if ((what == WhatHappened.CHANGED) && changes.isEmpty()) {
+      return List.of();
+    }
+    return List.of(HistoryEntry.ofWorkflow(
+        workflow.getId(), HistoryActor
+            .workflowModule(workflow.getWorkflowModuleId(), initiator),
+        what, eventTimestamp, changes));
+
+  }
+
+  private static String idOf(
+      final Person person) {
+
+    return person == null ? null : person.getId();
+
+  }
+
+  /**
+   * Stores a report, and stores it again if its transaction met another writer of the same case.
+   * The report is weighed anew each time, against what is stored by then.
+   */
+  private OutcomeOfStoring againOnAWriteConflict(
+      final String workflowId,
+      final Supplier<OutcomeOfStoring> report) {
+
+    try {
+      return history.againOnAWriteConflict(report);
+    } catch (WriteConflictException e) {
+      return saveFailed(workflowId, e);
+    }
+
+  }
+
+  private static OutcomeOfStoring saveFailed(
+      final String workflowId,
+      final Exception failure) {
+
+    return OutcomeOfStoring.saveFailed("workflow '"
+        + workflowId
+        + "'", failure);
 
   }
 
   private OutcomeOfStoring save(
-      final Workflow workflow) {
+      final Workflow workflow,
+      final List<HistoryEntry> entries) {
 
     // every save of this service stores a report, so the latest change is the one the report
     // names. A note written in the cockpit before is no longer the latest change
@@ -465,14 +575,14 @@ public class WorkflowlistService {
             ? UpdateInformationAware.SYSTEM_USER
             : workflow.getInitiator().getId());
     try {
-      workflowRepository.save(workflow);
+      history.writeWithItsEntries(() -> workflowRepository.save(workflow), saved -> entries);
       return OutcomeOfStoring.upToDate();
+    } catch (WriteConflictException e) {
+      throw e;
     } catch (Exception e) {
       // not logged here: the way the report came in logs it once, with what it knows of the
       // report besides, and says what happens to it next
-      return OutcomeOfStoring.saveFailed("workflow '"
-          + workflow.getId()
-          + "'", e);
+      return saveFailed(workflow.getId(), e);
     }
 
   }
