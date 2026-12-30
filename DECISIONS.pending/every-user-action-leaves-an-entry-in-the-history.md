@@ -21,7 +21,9 @@ did what before, and the old text of a note was gone.
 - The history is sorted by `atMicros`, the time in microseconds since 1970, whatever kind of entry it
   is. MongoDB keeps a date in milliseconds, and several entries fit into one. `at` is the same time as
   a date, for somebody who reads the collection by hand. Nothing sorts by it.
-- Both indexes end with `atMicros` and `_id`. The id only decides between two entries of the same
+- There is one index, on `entity`, `entityId`, `atMicros` and `_id`. Every page is read with it. Nothing
+  is read by the id of the case, so there is no index for that. Whoever adds the deleting of a case adds
+  one. The id at the end only decides between two entries of the same
   microsecond. It keeps them in one order, so no page shows an entry twice. An id of MongoDB and one
   of a workflow module are of different types, so it says nothing about which entry came first.
 

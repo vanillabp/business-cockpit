@@ -1380,7 +1380,7 @@ The cockpit now writes down who changed what and when, into a new collection `hi
 creates it. What exists already gets no entries about the time before.
 
 - MongoDB stores about twice as many documents as before, one more for each report and each change of a
-  user. In a measurement 1,000 entries took about 230 KB on disk, indexes included. The history of an
+  user. In a measurement 1,000 entries took less than 230 KB on disk, indexes included. The history of an
   entry is kept as long as the entry, and nothing cleans it up.
 - The old text of a note stays in the history after a user changed or removed it. If you have to delete
   personal data of somebody, look there as well.

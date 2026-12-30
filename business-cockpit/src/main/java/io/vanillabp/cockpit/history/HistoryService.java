@@ -316,7 +316,8 @@ public class HistoryService {
 
   /**
    * Deletes the history of a user task or a case. The cockpit deletes neither today. Whoever adds
-   * that calls this method as well, or the history of a deleted entry stays for good.
+   * that calls this method as well, or the history of a deleted entry stays for good. It also adds an
+   * index on {@code workflowId}, because the entries of a case are found by it here and nowhere else.
    *
    * @param entity {@link HistoryEntry#USER_TASK} or {@link HistoryEntry#WORKFLOW}
    * @param entityId The id of the user task or the case. For a case the entries of its user tasks go

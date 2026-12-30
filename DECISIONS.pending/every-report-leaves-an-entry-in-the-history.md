@@ -44,6 +44,7 @@ API, 8 callers at once, MongoDB with one node, the median of three rounds.
 - The cockpit takes 8 to 16 percent fewer reports per second. A single report takes up to a
   millisecond longer. The numbers of one way differ by about 15 percent from run to run.
 - 1,000 entries are 500 KB of documents. On disk they are about 100 KB, plus 130 KB of indexes.
+  A second index was there when this was measured. It is gone, so the indexes take less now.
 - Reports about different records never met: no write conflict in any run.
 - 1,000 changes of one single task, 8 at once, met 438 times. The cockpit took 726 of them at the
   first try, and 399 without the transaction, because it now tries again itself.

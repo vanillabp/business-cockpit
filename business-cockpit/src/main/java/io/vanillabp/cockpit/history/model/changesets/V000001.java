@@ -20,17 +20,15 @@ public class V000001 {
 
   private static final String INDEX_OF_THE_ENTITY = "_entityAndEntityIdAndAtMicros";
 
-  private static final String INDEX_OF_THE_WORKFLOW = "_workflowIdAndAtMicros";
-
   /** Creates the changeset. The changeset runner finds it as a Spring bean. */
   public V000001() {
   }
 
   /**
-   * Creates the collection and one index for each way it is read: the entries of a user task or a
-   * case, and the entries of a case together with those of its user tasks. Both end with the id,
-   * because a page of the history is sorted by the time and then by the id. The time is the one in
-   * microseconds, see {@code HistoryEntry.getAt()}.
+   * Creates the collection and the one index every page of the history is read with. The history of
+   * a case together with its user tasks names the ids of those tasks, so it uses this index as well.
+   * It ends with the id, because a page is sorted by the time and then by the id. The time is the one
+   * in microseconds, see {@code HistoryEntry.getAt()}.
    *
    * @param mongo The template to change the database with
    * @return The command which undoes the changeset
@@ -41,18 +39,12 @@ public class V000001 {
 
     mongo.createCollection(HistoryEntry.COLLECTION_NAME);
 
-    final var indexes = mongo.indexOps(HistoryEntry.COLLECTION_NAME);
-    indexes.createIndex(new Index()
+    mongo.indexOps(HistoryEntry.COLLECTION_NAME).createIndex(new Index()
         .on("entity", Direction.ASC)
         .on("entityId", Direction.ASC)
         .on("atMicros", Direction.ASC)
         .on("_id", Direction.ASC)
         .named(INDEX_OF_THE_ENTITY));
-    indexes.createIndex(new Index()
-        .on("workflowId", Direction.ASC)
-        .on("atMicros", Direction.ASC)
-        .on("_id", Direction.ASC)
-        .named(INDEX_OF_THE_WORKFLOW));
 
     return "{ drop: '"
         + HistoryEntry.COLLECTION_NAME
