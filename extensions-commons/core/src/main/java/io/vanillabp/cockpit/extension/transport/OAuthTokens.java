@@ -14,7 +14,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.vanillabp.cockpit.extension.config.RestTransportConfiguration;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
 import io.vanillabp.integration.spi.PhaseTwoRetryLater;
+import io.vanillabp.integration.spi.observability.DebugTrail;
 
 /**
  * The bearer token every report to the cockpit server carries, fetched from an authorization
@@ -127,6 +129,7 @@ public class OAuthTokens {
       request.header("Authorization", RestClientSetup.basic(
           formEncoded(oauth.clientId()), formEncoded(oauth.clientSecret())));
     }
+    DebugTrail.step(CockpitStep.ASKING_FOR_TOKEN, "of client '{}'", oauth.clientId());
     final HttpResponse<byte[]> answer;
     try {
       answer = client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
@@ -137,6 +140,7 @@ public class OAuthTokens {
       throw unreachable(e);
     }
     if (answer.statusCode() != OK) {
+      DebugTrail.step(CockpitStep.TOKEN_NOT_RECEIVED, "status {}", answer.statusCode());
       throw new PhaseTwoRetryLater(
           """
               The authorization server at '%s' answered the token request of client '%s' with \
@@ -151,6 +155,7 @@ public class OAuthTokens {
     }
     final var accessToken = json.path("access_token").asText(null);
     if ((accessToken == null) || accessToken.isBlank()) {
+      DebugTrail.step(CockpitStep.TOKEN_NOT_RECEIVED, "the answer has no 'access_token'");
       throw new PhaseTwoRetryLater(
           """
               The authorization server at '%s' answered the token request of client '%s' \
@@ -158,14 +163,16 @@ public class OAuthTokens {
               .formatted(oauth.tokenUrl(), oauth.clientId()), null);
     }
     final var expiresIn = json.path("expires_in").asLong(0);
-    return new Token(
-        accessToken, expiresIn > 0 ? Duration.ofSeconds(expiresIn) : ASSUMED_LIFETIME);
+    final var livesFor = expiresIn > 0 ? Duration.ofSeconds(expiresIn) : ASSUMED_LIFETIME;
+    DebugTrail.step(CockpitStep.TOKEN_RECEIVED, "it is good for {}", livesFor);
+    return new Token(accessToken, livesFor);
 
   }
 
   private PhaseTwoRetryLater unreachable(
       final Exception cause) {
 
+    DebugTrail.step(CockpitStep.TOKEN_NOT_RECEIVED, "{}", cause.getClass().getName());
     final var unreachable = new PhaseTwoRetryLater(
         """
             The authorization server at '%s' could not be reached for a token of client '%s'. \

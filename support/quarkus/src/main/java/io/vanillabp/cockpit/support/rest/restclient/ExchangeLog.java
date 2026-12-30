@@ -18,7 +18,10 @@ import io.vertx.core.http.HttpClientResponse;
  * client cuts bodies after 100 characters and logs nothing unless its category is switched to
  * DEBUG.
  * <p>
- * The values of the headers which carry a login are not written to the log.
+ * The values of the headers which carry a login are not written to the log. The bodies are, and they
+ * may hold personal data. So only the key {@code log} of a prefix switches this on, and a warning
+ * names each prefix which has it. No log level switches it on. That is why the lines are at INFO:
+ * whoever sets the key asked for them.
  */
 final class ExchangeLog implements ClientLogger {
 

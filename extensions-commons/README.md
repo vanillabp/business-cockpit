@@ -35,13 +35,13 @@ This file is about the module.
 
 ## What is here
 
-|                   Module                   |                Artifact                 |                             What it is                             |
-|--------------------------------------------|-----------------------------------------|--------------------------------------------------------------------|
-| [core](./core)                             | `extensions-commons`                    | Everything below, without Spring and without CDI                   |
-| [test-support](./test-support)             | `extensions-commons-test-support`       | The cockpit server every extension repository tests against        |
-| [spring-boot](./spring-boot)               | `extensions-commons-spring-boot`        | One auto-configuration handing the beans over                      |
-| [quarkus/runtime](./quarkus/runtime)       | `extensions-commons-quarkus`            | The producers doing the same with CDI                              |
-| [quarkus/deployment](./quarkus/deployment) | `extensions-commons-quarkus-deployment` | The build steps of the Quarkus extension, and the tests running it |
+|                   Module                   |                Artifact                 |                                      What it is                                      |
+|--------------------------------------------|-----------------------------------------|--------------------------------------------------------------------------------------|
+| [core](./core)                             | `extensions-commons`                    | Everything below, without Spring and without CDI                                     |
+| [test-support](./test-support)             | `extensions-commons-test-support`       | The cockpit server every extension repository tests against, and a reader of the log |
+| [spring-boot](./spring-boot)               | `extensions-commons-spring-boot`        | One auto-configuration handing the beans over                                        |
+| [quarkus/runtime](./quarkus/runtime)       | `extensions-commons-quarkus`            | The producers doing the same with CDI                                                |
+| [quarkus/deployment](./quarkus/deployment) | `extensions-commons-quarkus-deployment` | The build steps of the Quarkus extension, and the tests running it                   |
 
 The core carries the handler contracts of the details providers, the event model, the REST and
 Kafka transports, the templating, the outbox operations, the `BusinessCockpitService` and the
@@ -236,6 +236,48 @@ application whose engine runs on a data source of its own needs EVERY data sourc
 (`quarkus.datasource.<name>.jdbc.transactions=xa`), the one the outbox store writes into included.
 Without that the entry fails with "Failed to enlist" the moment a BPMS half reports with that value,
 and the report is lost together with the engine's own transaction.
+
+### What the log says about a report
+
+During normal work nothing here is written above DEBUG. What somebody has to act on is a WARN or an
+ERROR. With DEBUG on the logger `io.vanillabp.trail`, a reader follows one report step by step.
+VanillaBP's core writes into the same trail, so the lines read as one story. What the trail is says
+[EXTENSION-AUTHORS.md](https://github.com/vanillabp/adapter-platform-integration/blob/main/migration-adapter/EXTENSION-AUTHORS.md)
+of the platform.
+
+The steps are the enum `CockpitStep` in `io.vanillabp.cockpit.extension.spi.observability`. This is a
+user task on its way:
+
+|               Where                |                                           Steps                                           |          Written by          |
+|------------------------------------|-------------------------------------------------------------------------------------------|------------------------------|
+| the BPMS hands over the event      | `RECEIVED_FROM_BPMS`                                                                      | the BPMS half or its adapter |
+| the report is built                | `ASKING_DETAILS_PROVIDER`, `DETAILS_PROVIDER_ANSWERED`, `REPORT_BUILT`                    | here                         |
+| the entry is in the outbox         | `PLANNED_IN_OUTBOX` or `REPLACED_IN_OUTBOX`                                               | the store of the outbox      |
+| the BPMS goes on                   | `HANDED_BACK_TO_BPMS`                                                                     | the BPMS half or its adapter |
+| the outbox dispatches the entry    | `DISPATCHED_FROM_OUTBOX`                                                                  | VanillaBP                    |
+| the report is sent                 | `SENDING_TO_COCKPIT`                                                                      | here                         |
+| the answer                         | `ACCEPTED_BY_COCKPIT`, `REFUSED_BY_COCKPIT`, `COCKPIT_NOT_READY` or `COCKPIT_NOT_REACHED` | the transport                |
+| what a failure means for the entry | `PLANNED_AGAIN_IN_OUTBOX` or `BLOCKED_IN_OUTBOX`                                          | the store of the outbox      |
+
+A call of `BusinessCockpitService` starts with `CALLED_BY_APPLICATION`. A change which waits for its BPMS
+says `REPORT_LEFT_TO_THE_DISPATCH` in the call and `CHANGE_NOT_RESOLVED_YET` on every attempt. Over Kafka the trail ends with `ACCEPTED_BY_BROKER`,
+because the cockpit answers nothing there. An application which brings its own transport writes the
+line about the answer itself.
+
+A BPMS half writes what only it knows. It opens the logging context with `ReportLogContext.of(reference)`
+around an event. A question to its BPMS goes through the helper of its adapter, which writes
+`CALLING_BPMS` and the answer. A step which VanillaBP, the adapter or the neutral half writes is not written
+twice. So nothing here writes what becomes of an outbox entry.
+
+A line holds ids, names, kinds and status codes. Titles, notes, entries of the history, details and the
+message of an exception are personal data and are in no line. For the same reason an
+exception is named by its class.
+
+The publisher also tells VanillaBP the end of a workflow (`WorkflowElection#reportWorkflowEnd`), whenever a
+half reports a workflow as completed or cancelled. VanillaBP then does not have to ask the BPMS for it. It
+does so also where the application reports no workflows to the cockpit.
+
+A test reads the log with `WhatVanillaBpLogged` of [test-support](./test-support).
 
 ## How the two platforms carry the cockpit's keys
 

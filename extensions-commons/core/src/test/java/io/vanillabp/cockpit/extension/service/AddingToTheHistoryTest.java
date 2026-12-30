@@ -35,6 +35,7 @@ import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowDetailsPrefill;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
+import io.vanillabp.cockpit.extension.test.support.WhatVanillaBpLogged;
 import io.vanillabp.cockpit.extension.transport.BusinessCockpitTransport;
 import io.vanillabp.integration.extension.spi.election.OpenUserTask;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
@@ -337,8 +338,7 @@ public class AddingToTheHistoryTest {
 
   @Test
   @DisplayName("Of several workflows, an entry of a user task goes to the one the task runs in")
-  public void theTaskPicksOneOfSeveralWorkflows(
-      final CapturedOutput output) {
+  public void theTaskPicksOneOfSeveralWorkflows() {
 
     half.workflows = List.of("workflow-1", "workflow-2");
     half.workflowOfTheTask = "workflow-2";
@@ -346,19 +346,16 @@ public class AddingToTheHistoryTest {
     service().addToUserTaskHistory(AGGREGATE_ID, CHECK_DONE, "11");
     extension.dispatch(theOnlyEntry());
     half.workflowOfTheTask = null;
-    extension.dispatch(theOnlyEntry());
+    try (var log = WhatVanillaBpLogged.withLogback()) {
+      extension.dispatch(theOnlyEntry());
+      assertEquals(
+          1, log.trailAbout("does not know the user task any more, so the entry is sent with the first one").size(),
+          "one line says that the workflow is a guess");
+    }
 
     assertEquals(
         List.of("workflow-2", "workflow-1"), transport.sent.stream().map(HistoryEntryEvent::workflowId).toList(),
         "a task the BPMS has forgotten falls back to the first workflow");
-    assertEquals(
-        1,
-        output
-            .getAllOfThisTest()
-            .lines()
-            .filter(line -> line.contains("user task '11' with workflow 'workflow-1'"))
-            .count(),
-        "one line says that the workflow is a guess");
 
   }
 

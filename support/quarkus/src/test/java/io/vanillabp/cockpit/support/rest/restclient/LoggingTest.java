@@ -15,8 +15,9 @@ import mockwebserver3.MockWebServer;
 
 /**
  * {@code log: true} logs each request and its answer with headers and bodies at level INFO. The
- * values of the headers which carry a login are hidden. {@code verify-ssl: false} warns at the
- * start.
+ * values of the headers which carry a login are hidden. A warning names the prefix. A client without
+ * the key logs no body, also with DEBUG for everything of VanillaBP. {@code verify-ssl: false} warns
+ * at the start as well.
  */
 @ExtendWith(SuppressOutputExtension.class)
 public class LoggingTest {
@@ -29,6 +30,8 @@ public class LoggingTest {
       .overrideConfigKey("logged.base-url", Stubs.url(STUB, "/api"))
       .overrideConfigKey("logged.log", "true")
       .overrideConfigKey("logged.verify-ssl", "false")
+      .overrideConfigKey("silent.base-url", Stubs.url(STUB, "/api"))
+      .overrideConfigKey("quarkus.log.category.\"io.vanillabp\".level", "DEBUG")
       .overrideConfigKey("logged.default-header.Authorization", "Basic c2NvdHQ6dGlnZXI=")
       .setLogRecordPredicate(record -> record.getLoggerName().startsWith(RestClients.class.getPackageName()))
       .assertLogRecords(records -> {
@@ -49,6 +52,11 @@ public class LoggingTest {
             .contains("\"id\": \"r-1\""));
         assertThat(messages).anySatisfy(message -> assertThat(message)
             .startsWith("WARN The REST clients at 'logged' trust every server"));
+        assertThat(messages).filteredOn(message -> message.contains("with its whole body")).singleElement()
+            .satisfies(message -> assertThat(message)
+                .startsWith("WARN The REST clients at 'logged' write each request")
+                .contains("'logged.log' is true"));
+        assertThat(messages).noneMatch(message -> message.contains("a-body-nobody-asked-for"));
       });
 
   static final MockWebServer server = new MockWebServer();
@@ -78,6 +86,10 @@ public class LoggingTest {
         {"id": "r-1", "quantity": 3}"""));
 
     TheRestClientsOnQuarkus.fresh().build(InventoryApi.class, "logged").reserveItem("1", new Reservation().quantity(3));
+
+    server.enqueue(Stubs.json(201, """
+        {"id": "a-body-nobody-asked-for", "quantity": 4}"""));
+    TheRestClientsOnQuarkus.fresh().build(InventoryApi.class, "silent").reserveItem("1", new Reservation().quantity(4));
 
   }
 

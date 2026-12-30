@@ -25,6 +25,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import io.vanillabp.cockpit.extension.ElectionInTheBackground.Question;
+import io.vanillabp.integration.spi.observability.DebugTrail;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -60,9 +61,13 @@ public class ElectionInTheBackgroundTest {
 
   private final Logger logger = (Logger) LoggerFactory.getLogger(ElectionInTheBackground.class);
 
+  private final Logger trail = (Logger) LoggerFactory.getLogger(DebugTrail.LOGGER_NAME);
+
   @BeforeEach
   public void readTheLog() {
 
+    trail.setLevel(Level.DEBUG);
+    trail.addAppender(log);
     logger.setLevel(Level.DEBUG);
     log.start();
     logger.addAppender(log);
@@ -75,6 +80,8 @@ public class ElectionInTheBackgroundTest {
     election.stop();
     logger.detachAppender(log);
     logger.setLevel(null);
+    trail.detachAppender(log);
+    trail.setLevel(null);
 
   }
 
@@ -116,9 +123,9 @@ public class ElectionInTheBackgroundTest {
 
     assertTrue(election.answerTo(QUESTION).isEmpty());
 
-    final var messages = log.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    final var messages = refusals();
     assertEquals(1, messages.size(), messages.toString());
-    assertTrue(messages.getFirst().startsWith("The application stops"), messages.getFirst());
+    assertTrue(messages.getFirst().contains("the application stops"), messages.getFirst());
 
   }
 
@@ -132,9 +139,21 @@ public class ElectionInTheBackgroundTest {
           + number));
     }
 
-    final var messages = log.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    final var messages = refusals();
     assertEquals(1, messages.size(), messages.toString());
-    assertTrue(messages.getFirst().startsWith("Too many workflows are looked up already"), messages.getFirst());
+    assertTrue(messages.getFirst().contains("too many workflows are looked up already"), messages.getFirst());
+
+  }
+
+  /** The four questions which were taken write lines of their own, on their threads. */
+  private List<String> refusals() {
+
+    return List
+        .copyOf(log.list)
+        .stream()
+        .map(ILoggingEvent::getFormattedMessage)
+        .filter(message -> message.startsWith("CHANGE_NOT_RESOLVED_YET"))
+        .toList();
 
   }
 

@@ -232,6 +232,13 @@ public class RestClients {
           systems only.""",
           prefix, keys.key("verify-ssl"));
     }
+    if (keys.log) {
+      logger.warn("""
+          The REST clients at '{}' write each request and each answer to the log with its whole body, \
+          because '{}' is true. A body may hold personal data. Use this to look for a mistake, and \
+          remove the key afterwards.""",
+          prefix, keys.key("log"));
+    }
     return new Conventions(keys, tls);
 
   }

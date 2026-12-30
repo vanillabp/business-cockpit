@@ -6,6 +6,8 @@ import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
 import io.vanillabp.cockpit.extension.event.RegisterWorkflowModuleEvent;
 import io.vanillabp.cockpit.extension.event.UserTaskEvent;
 import io.vanillabp.cockpit.extension.event.WorkflowEvent;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
+import io.vanillabp.integration.spi.observability.DebugTrail;
 
 /**
  * How the extension reaches the cockpit server. Two of them ship with the extension, one over
@@ -28,6 +30,12 @@ import io.vanillabp.cockpit.extension.event.WorkflowEvent;
  * ends the entry with <code>io.vanillabp.integration.spi.PhaseTwoPermanentFailure</code>,
  * because sending the same bytes again would be refused again. Everything else is repeated,
  * which is the safe choice when in doubt.
+ * <p>
+ * The extension writes into the trail (the logger <code>io.vanillabp.trail</code>) that a report goes
+ * to the transport, and what a failure means for its outbox entry. Only the transport knows what the
+ * other side answered. So a transport of your own writes
+ * {@link CockpitStep#ACCEPTED_BY_COCKPIT} or one of its neighbours with {@link DebugTrail#step}, as the
+ * two shipped ones do. It names ids and status codes only, never a text of the report.
  */
 public interface BusinessCockpitTransport {
 
@@ -83,6 +91,8 @@ public interface BusinessCockpitTransport {
                 'addHistoryEntry' in it. Where it wraps the shipped transport, pass the call on.""",
             event.describedSubject(),
             getClass().getName());
+    DebugTrail
+        .step(CockpitStep.REPORT_DROPPED, "'{}' does not send entries of the history", getClass().getName());
 
   }
 

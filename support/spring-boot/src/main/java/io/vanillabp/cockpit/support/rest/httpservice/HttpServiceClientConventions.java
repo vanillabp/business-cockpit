@@ -359,6 +359,11 @@ public class HttpServiceClientConventions implements RestClientHttpServiceGroupC
           ClientCredentials.interceptor(name, prefix, keys.getOauth(), requestFactory, proxyLogin));
     }
     if (keys.isLog()) {
+      logger.warn("""
+          The HTTP service group '{}' writes each request and each answer to the log with its whole \
+          body, because '{}.log' is true. A body may hold personal data. Use this to look for a \
+          mistake, and remove the key afterwards.""",
+          name, prefix);
       builder.bufferContent((
           uri,
           method) -> true);

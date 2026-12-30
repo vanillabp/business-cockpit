@@ -22,7 +22,10 @@ import org.springframework.util.StreamUtils;
  * Reading the answer's body here would leave nothing for the message converters, so the group
  * buffers answers ({@code RestClient.Builder.bufferContent}) when logging is switched on.
  * <p>
- * The values of the headers which carry a login are not written to the log.
+ * The values of the headers which carry a login are not written to the log. The bodies are, and they
+ * may hold personal data. So only the key {@code log} of a group switches this on, and a warning at the
+ * start names each group which has it. No log level switches it on. That is why the lines are at INFO:
+ * whoever sets the key asked for them.
  */
 public class LoggingInterceptor implements ClientHttpRequestInterceptor {
 

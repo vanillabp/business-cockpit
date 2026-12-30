@@ -18,7 +18,9 @@ import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
 import io.vanillabp.cockpit.extension.event.RegisterWorkflowModuleEvent;
 import io.vanillabp.cockpit.extension.event.UserTaskEvent;
 import io.vanillabp.cockpit.extension.event.WorkflowEvent;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
 import io.vanillabp.integration.spi.PhaseTwoPermanentFailure;
+import io.vanillabp.integration.spi.observability.DebugTrail;
 
 /**
  * Reports events to the cockpit server over Kafka, as protobuf.
@@ -152,8 +154,12 @@ public class KafkaTransport implements BusinessCockpitTransport {
 
     try {
       producer.send(new ProducerRecord<>(topic, key, value)).get();
+      DebugTrail.step(CockpitStep.ACCEPTED_BY_BROKER, "over Kafka in topic '{}'", topic);
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
+      DebugTrail
+          .step(
+              CockpitStep.COCKPIT_NOT_REACHED, "over Kafka with topic '{}': {}", topic, e.getClass().getName());
       throw new IllegalStateException(
           "Interrupted while sending a Business Cockpit event to the topic '%s' of %s"
               .formatted(topic, describe()), e);
@@ -185,7 +191,12 @@ public class KafkaTransport implements BusinessCockpitTransport {
 
     final var message = "Could not send a Business Cockpit event to the topic '%s' of %s"
         .formatted(topic, describe());
-    return cause instanceof RetriableException
+    final var repeatingHelps = cause instanceof RetriableException;
+    DebugTrail
+        .step(
+            repeatingHelps ? CockpitStep.COCKPIT_NOT_REACHED : CockpitStep.REFUSED_BY_BROKER,
+            "over Kafka with topic '{}': {}", topic, cause.getClass().getName());
+    return repeatingHelps
         ? new IllegalStateException(message, cause)
         : new PhaseTwoPermanentFailure(
             """
