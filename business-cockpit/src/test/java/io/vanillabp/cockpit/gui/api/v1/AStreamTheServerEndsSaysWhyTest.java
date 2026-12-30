@@ -11,15 +11,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
-import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Semaphore;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +27,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
-import org.springframework.mock.web.DelegatingServletOutputStream;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.scheduling.TaskScheduler;
@@ -56,11 +52,6 @@ import io.vanillabp.cockpit.support.security.jwt.JwtUserDetailsProvider;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
 import io.vanillabp.integration.test.utils.CapturedOutput;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
-import jakarta.servlet.Filter;
-import jakarta.servlet.ServletOutputStream;
-import jakarta.servlet.ServletResponse;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpServletResponseWrapper;
 
 /**
  * A browser cannot tell a stream which the server ended from a connection which broke. So the
@@ -109,7 +100,7 @@ class AStreamTheServerEndsSaysWhyTest {
 
   private MockMvc cockpit;
 
-  private final Map<ServletResponse, Semaphore> stalledBrowsers = new ConcurrentHashMap<>();
+  private final ConnectionsWhichCanStall connections = new ConnectionsWhichCanStall();
 
   @BeforeEach
   void noStreamOpenYet() {
@@ -127,7 +118,7 @@ class AStreamTheServerEndsSaysWhyTest {
     cockpit = MockMvcBuilders
         .standaloneSetup(controller)
         .setMessageConverters(new JacksonJsonHttpMessageConverter())
-        .addFilters(connectionWhichCanStall())
+        .addFilters(connections)
         .build();
 
   }
@@ -321,7 +312,7 @@ class AStreamTheServerEndsSaysWhyTest {
       final var petra = openStream();
       controller.user = MARTIN;
       final var stalled = openStream();
-      final var readsAgain = stall(stalled);
+      final var readsAgain = connections.stall(stalled);
       final var ping = Thread.ofPlatform().daemon().start(streams::cleanupUpdateEmitters);
       await().until(readsAgain::hasQueuedThreads);
 
@@ -350,61 +341,6 @@ class AStreamTheServerEndsSaysWhyTest {
     } catch (Exception e) {
       throw new IllegalStateException(e);
     }
-
-  }
-
-  /** From now on every write to this browser waits until the permits are there. */
-  private Semaphore stall(
-      final MockHttpServletResponse browser) {
-
-    final var permits = new Semaphore(0);
-    stalledBrowsers.put(browser, permits);
-    return permits;
-
-  }
-
-  /** Writes like a connection whose other end stopped reading. */
-  private Filter connectionWhichCanStall() {
-
-    return (
-        request,
-        response,
-        chain) -> chain.doFilter(request, new HttpServletResponseWrapper((HttpServletResponse) response) {
-
-          @Override
-          public ServletOutputStream getOutputStream() throws IOException {
-
-            final var connection = super.getOutputStream();
-            return new DelegatingServletOutputStream(new FilterOutputStream(connection) {
-
-              @Override
-              public void write(
-                  final byte[] bytes,
-                  final int from,
-                  final int length) throws IOException {
-                waitWhileStalled();
-                out.write(bytes, from, length);
-              }
-
-              @Override
-              public void write(
-                  final int oneByte) throws IOException {
-                waitWhileStalled();
-                out.write(oneByte);
-              }
-
-              private void waitWhileStalled() {
-                final var permits = stalledBrowsers.get(getResponse());
-                if (permits != null) {
-                  permits.acquireUninterruptibly();
-                }
-              }
-
-            });
-
-          }
-
-        });
 
   }
 

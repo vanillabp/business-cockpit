@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.slf4j.Logger;
@@ -39,6 +40,9 @@ public class UpdateEmitter {
 
   private static final Duration PAUSE_AFTER_TOO_MANY_STREAMS = Duration.ofMinutes(1);
 
+  /** How many events wait at most while a write does not end, see {@link #numberOfEventsIfTooFarBehind()}. */
+  static final int MOST_EVENTS_WAITING_BEHIND_A_WRITE = 1_000;
+
   private static final Logger logger = LoggerFactory.getLogger(UpdateEmitter.class);
 
   private final SseEmitter emitter;
@@ -53,6 +57,9 @@ public class UpdateEmitter {
    * monitor, because a virtual thread which waits for a monitor keeps its platform thread on Java 21.
    */
   private final ReentrantLock writing = new ReentrantLock();
+
+  /** Whether a tick handed something to the browser which is not written yet. */
+  private final AtomicBoolean deliveryIsOnItsWay = new AtomicBoolean();
 
   private long updateInterval;
 
@@ -341,8 +348,8 @@ public class UpdateEmitter {
   private boolean write(
       final SseEmitter.SseEventBuilder event) throws IOException {
 
-    // SseEmitter is not safe for concurrent writes, and both the collecting tick and the ping
-    // tick may want to write at the same moment
+    // SseEmitter is not safe for concurrent writes. A tick writes only if no other tick does, but
+    // the first ping and the end of the stream may come in between
     writing.lock();
     try {
       try {
@@ -445,6 +452,54 @@ public class UpdateEmitter {
 
     synchronized (eventsLock) {
       events.add(event);
+    }
+
+  }
+
+  /**
+   * Asks to write what a tick has for this browser. Only one tick at a time may do that, so the
+   * events keep their order, and a stalled browser keeps one thread and not one per tick.
+   *
+   * @return Whether the caller may write. Then it calls {@link #deliveryEnded()} afterwards. If not,
+   *         an earlier write has not ended, and the events stay in the queue
+   */
+  boolean startDelivery() {
+
+    return deliveryIsOnItsWay.compareAndSet(false, true);
+
+  }
+
+  /** What the last {@link #startDelivery()} allowed is written, or it failed. */
+  void deliveryEnded() {
+
+    deliveryIsOnItsWay.set(false);
+
+  }
+
+  /**
+   * How many events wait, if that is more than a stream may collect while its browser does not read.
+   *
+   * @return The number of events, or zero if the stream may go on
+   */
+  int numberOfEventsIfTooFarBehind() {
+
+    synchronized (eventsLock) {
+      return deliveryIsOnItsWay.get() && (events.size() > MOST_EVENTS_WAITING_BEHIND_A_WRITE)
+          ? events.size()
+          : 0;
+    }
+
+  }
+
+  /**
+   * Whether there is anything to write.
+   *
+   * @return {@code true} if events wait, also if the update interval is not over
+   */
+  boolean hasEventsWaiting() {
+
+    synchronized (eventsLock) {
+      return !events.isEmpty();
     }
 
   }

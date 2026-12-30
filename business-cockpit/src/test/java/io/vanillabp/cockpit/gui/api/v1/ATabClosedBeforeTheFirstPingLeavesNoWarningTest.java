@@ -1,6 +1,7 @@
 package io.vanillabp.cockpit.gui.api.v1;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -44,7 +45,8 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
  * warning, because its browser keeps waiting for the ping.
  *
  * <p>The stream is opened through Spring MVC, the way the cockpit answers the browser. The
- * scheduler is a double, so each test runs the first ping by hand at the moment it wants.
+ * scheduler is a double, so each test runs the first ping by hand at the moment it wants. The
+ * cockpit writes it on a thread of its own.
  */
 @ExtendWith(SuppressOutputExtension.class)
 class ATabClosedBeforeTheFirstPingLeavesNoWarningTest {
@@ -96,9 +98,7 @@ class ATabClosedBeforeTheFirstPingLeavesNoWarningTest {
     connectionLost.set(true);
     firstPing().run();
 
-    assertThat(streams.openStreams())
-        .as("the stream is closed on the server as well")
-        .isEmpty();
+    await("the stream is closed on the server as well").until(() -> streams.openStreams().isEmpty());
     assertThat(warningsAndErrors(output)).isEmpty();
 
   }
@@ -136,7 +136,7 @@ class ATabClosedBeforeTheFirstPingLeavesNoWarningTest {
     streams.openStreams().forEach(UpdateEmitter::complete);
     firstPing().run();
 
-    assertThat(streams.openStreams()).isEmpty();
+    await().until(() -> streams.openStreams().isEmpty());
     assertThat(warningsAndErrors(output)).isEmpty();
 
   }
@@ -153,11 +153,11 @@ class ATabClosedBeforeTheFirstPingLeavesNoWarningTest {
 
     firstPing().run();
 
-    assertThat(warningsAndErrors(output))
+    await().untilAsserted(() -> assertThat(warningsAndErrors(output))
         .singleElement()
         .asString()
         .contains("Could not send the first ping to update stream '")
-        .contains("so its browser may hang");
+        .contains("so its browser may hang"));
 
   }
 
