@@ -47,13 +47,12 @@ server:
 bpms-api:
   realm-name: BPMS-API
 
-application:
+business-cockpit:
   # the shell a deep link is answered with. The library names none, because only the
   # application knows where its user interface is. This jar carries none, so a deep link gets 404
   # until a user interface is put there.
-  spa-default-file: classpath:/static/index.html
-
-business-cockpit:
+  # A deployment which still writes the name of 1.0, application.spa-default-file, keeps its value
+  spa-default-file: ${application.spa-default-file:classpath:/static/index.html}
   # the language of a notification e-mail for a user who has none of their own. The library has
   # no value for it, because the language is the application's choice
   default-locale: en

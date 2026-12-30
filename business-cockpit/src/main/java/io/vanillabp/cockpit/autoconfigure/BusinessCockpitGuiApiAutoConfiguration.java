@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Import;
 
 import io.vanillabp.cockpit.config.MicroserviceProxyConfiguration;
+import io.vanillabp.cockpit.config.web.AModuleDecidesAboutItsFrames;
 import io.vanillabp.cockpit.config.web.GuiApiContentSecurityPolicy;
 import io.vanillabp.cockpit.config.web.GuiApiRequestBodyLimit;
 import io.vanillabp.cockpit.config.web.JsonConfiguration;
@@ -45,7 +46,7 @@ import io.vanillabp.cockpit.workflowmodules.api.v1.WorkflowModulesGuiApiMapperIm
 @AutoConfiguration
 @ConditionalOnWebApplication(type = Type.SERVLET)
 @Import({
-    BcUserTaskExceptionHandler.class, CloseUpdateStreamsAtLogout.class, CurrentUserApiController.class, GuiApiContentSecurityPolicy.class, GuiApiRequestBodyLimit.class, JsonConfiguration.class, LoginApiController.class, MicroserviceProxyConfiguration.class, MicroserviceProxyConfiguration.EncodedSlashesInTomcat.class, NotificationConfigGuiApiController.class, RestfulExceptionHandler.class, SpaNoHandlerFoundExceptionHandler.class, TasklistGuiApiMapperImpl.class, UpdateStreams.class, UserContextConfiguration.class, UserDocumentsWithATypeHintKey.class, UserSettings.class, UserSettingsApiController.class, UserRightsApiController.class, UserTaskStreamAudience.class, WorkflowListGuiApiMapperImpl.class, WorkflowStreamAudience.class, WorkflowModulesGuiApiMapperImpl.class
+    AModuleDecidesAboutItsFrames.class, BcUserTaskExceptionHandler.class, CloseUpdateStreamsAtLogout.class, CurrentUserApiController.class, GuiApiContentSecurityPolicy.class, GuiApiRequestBodyLimit.class, JsonConfiguration.class, LoginApiController.class, MicroserviceProxyConfiguration.class, MicroserviceProxyConfiguration.EncodedSlashesInTomcat.class, NotificationConfigGuiApiController.class, RestfulExceptionHandler.class, SpaNoHandlerFoundExceptionHandler.class, TasklistGuiApiMapperImpl.class, UpdateStreams.class, UserContextConfiguration.class, UserDocumentsWithATypeHintKey.class, UserSettings.class, UserSettingsApiController.class, UserRightsApiController.class, UserTaskStreamAudience.class, WorkflowListGuiApiMapperImpl.class, WorkflowStreamAudience.class, WorkflowModulesGuiApiMapperImpl.class
 })
 public class BusinessCockpitGuiApiAutoConfiguration {
 

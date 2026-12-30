@@ -245,6 +245,22 @@ page
 [Connecting a workflow module](https://github.com/vanillabp/business-cockpit/wiki/Connecting-a-workflow-module#the-headers-a-module-gets-from-the-proxy)
 shows what a module receives with each value, and why.
 
+### A page of a module in a frame needs a line in your chain with 1.0
+
+No start tells you this.
+
+A module may show a page of its own in a frame, a viewer for PDF files for example, and allow it with
+`X-Frame-Options: SAMEORIGIN`. The reactive chain left that header alone. The servlet chain of Spring
+Security replaces it by its own value, `DENY` by default, and the frame stays empty. With the cockpit
+1.0, allow it in your chain:
+
+```java
+.headers(headers -> headers
+        .frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin))
+```
+
+From 1.1 on you need no such line, the value of the module stays.
+
 ### Every key which holds a time takes an ISO-8601 duration
 
 The start tells you, with the value to write.
@@ -714,7 +730,8 @@ it serves no user interface, and a path no API knows gets 404 instead of the sin
 application.
 
 If your application brings a user interface of its own, name its `index.html` with
-`application.spa-default-file`, for example `classpath:/static/index.html`, and unknown paths get it
+`application.spa-default-file` (from 1.1 on `business-cockpit.spa-default-file`), for example
+`classpath:/static/index.html`, and unknown paths get it
 as before. The library has no value for the key any more, see "Two values are the application's" below. Decisions 62 and 63 in [DECISIONS.md](./DECISIONS.md) have the details.
 
 ### `OpenTasks` is gone
@@ -824,8 +841,9 @@ behaves:
 
 The start tells you this.
 
-The library has no value for `application.spa-default-file` and `business-cockpit.default-locale`
-any more. `container` sets both in its `application.yaml`.
+The library has no value for `application.spa-default-file` (from 1.1 on
+`business-cockpit.spa-default-file`) and `business-cockpit.default-locale` any more. `container` sets
+both in its `application.yaml`.
 
 - `application.spa-default-file` was `classpath:/static/index.html`. Without it, every path no API
   knows gets 404, and the log says so on every start. If your application has a user interface,
@@ -1320,3 +1338,27 @@ The build tells you this, if it concerns you.
 The constructors of `UserTaskStreamAudience` and `WorkflowStreamAudience` have a second argument, the
 lists of the application. The cockpit creates both itself, so only code which creates them has to
 change.
+
+### `application.spa-default-file` is `business-cockpit.spa-default-file`
+
+The start tells you this, in one line at INFO.
+
+The key which names the shell of the user interface starts with `business-cockpit` now, like the other
+keys of the application. The old name still works, so you may leave it. If both are written with
+different values, the start ends and names them.
+
+If another server delivers your user interface, write `business-cockpit.spa-default-file: none`. The
+warning about the missing key goes away then. An unknown path gets 404, as without a value.
+
+### A page of a workflow module may be shown in a frame again
+
+No start tells you this.
+
+In 1.0 the security chain replaced the header `X-Frame-Options` of every answer below `/wm/` by its own
+value, `DENY` by default. So a page which a module shows in a frame, a viewer for PDF files for example,
+stayed empty. Now the value of the module stays. Where the module sends none, the one of your chain
+counts, as before.
+
+If you wrote `headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)` into your chain for
+this, you can take it out, as long as every such module sends the header itself.
+

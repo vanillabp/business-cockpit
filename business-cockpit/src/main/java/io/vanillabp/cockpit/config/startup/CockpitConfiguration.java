@@ -164,8 +164,20 @@ public final class CockpitConfiguration {
 
   /**
    * The shell of the single-page application, which an unknown path is answered with.
+   * {@link #NO_SPA} says that this application has none.
    */
-  public static final String SPA_DEFAULT_FILE = "application.spa-default-file";
+  public static final String SPA_DEFAULT_FILE = "business-cockpit.spa-default-file";
+
+  /**
+   * The name of {@link #SPA_DEFAULT_FILE} in cockpit 1.0. It still works, see {@link SpaDefaultFile}.
+   */
+  public static final String SPA_DEFAULT_FILE_OF_1_0 = "application.spa-default-file";
+
+  /**
+   * The value of {@link #SPA_DEFAULT_FILE} for an application without a shell, for example because
+   * another server delivers the user interface.
+   */
+  public static final String NO_SPA = "none";
 
   /**
    * The sender address of the notification emails.

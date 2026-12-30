@@ -411,7 +411,85 @@ class StartupConfigurationCheckTest {
         .contains("404")
         .contains("Example: "
             + CockpitConfiguration.SPA_DEFAULT_FILE
-            + ": classpath:/static/index.html");
+            + ": classpath:/static/index.html")
+        .contains("write 'none'");
+
+  }
+
+  /**
+   * Another server may deliver the user interface, an nginx behind a route of the cockpit for
+   * example. The application says so, and nothing is missing.
+   */
+  @Test
+  void anApplicationWhichSaysThatItHasNoShellIsNotWarned() {
+
+    final var environment = configurationWithout(CockpitConfiguration.SPA_DEFAULT_FILE);
+    environment.setProperty(CockpitConfiguration.SPA_DEFAULT_FILE, CockpitConfiguration.NO_SPA);
+
+    check.checkConfigurationOf(environment);
+
+    assertThat(warnings()).doesNotContain(CockpitConfiguration.SPA_DEFAULT_FILE);
+
+  }
+
+  /**
+   * An application on cockpit 1.0 has the key under its old name. It works, and one line names the
+   * new one.
+   */
+  @Test
+  void theOldNameOfTheKeyOfTheShellWorks() {
+
+    final var environment = configurationWithout(CockpitConfiguration.SPA_DEFAULT_FILE);
+    environment.setProperty(CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0, "classpath:/static/index.html");
+
+    check.checkConfigurationOf(environment);
+
+    assertThat(warnings()).doesNotContain("spa-default-file");
+    assertThat(recordedLog.list)
+        .filteredOn(event -> event.getLevel() == Level.INFO)
+        .extracting(ILoggingEvent::getFormattedMessage)
+        .containsExactly("The key 'application.spa-default-file' is called "
+            + "'business-cockpit.spa-default-file' now. The old name still works.");
+
+  }
+
+  @Test
+  void bothNamesOfTheKeyOfTheShellMayHoldTheSameValue() {
+
+    final var environment = configurationWithout();
+    // a blank at the end is no other value
+    environment.setProperty(CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0, "classpath:/static/index.html ");
+
+    check.checkConfigurationOf(environment);
+
+    assertThat(SpaDefaultFile.configuredIn(environment)).contains("classpath:/static/index.html");
+
+  }
+
+  @Test
+  void twoValuesForTheShellEndTheStart() {
+
+    final var environment = configurationWithout();
+    environment.setProperty(CockpitConfiguration.SPA_DEFAULT_FILE_OF_1_0, "none");
+
+    assertThatThrownBy(() -> check.checkConfigurationOf(environment))
+        .isInstanceOf(SpaDefaultFileContradictsItselfException.class)
+        .hasMessageContaining("business-cockpit.spa-default-file: classpath:/static/index.html")
+        .hasMessageContaining("application.spa-default-file: none")
+        .hasMessageContaining("remove 'application.spa-default-file'");
+
+  }
+
+  @Test
+  void theContradictionIsShownAsAFailureReport() {
+
+    final var failure = new SpaDefaultFileContradictsItselfException(
+        new SpaDefaultFile.Contradiction("none", "classpath:/static/index.html"));
+
+    final var report = new SpaDefaultFileContradictsItselfFailureAnalyzer().analyze(failure);
+
+    assertThat(report.getDescription()).contains("business-cockpit.spa-default-file: none");
+    assertThat(report.getAction()).startsWith("Keep 'business-cockpit.spa-default-file'");
 
   }
 
