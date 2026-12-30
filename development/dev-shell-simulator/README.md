@@ -46,7 +46,8 @@ hierarchies of the registered workflow modules, as the cockpit does it. If nobod
 `/app/current-user` answers 401, as in the cockpit. The groups of the user also decide which workflow
 modules he sees: a module which registered groups is listed for their members, a module without
 groups for nobody. The simulator sends no notifications, so it offers no medium, and it keeps the
-notification settings in memory only.
+notification settings in memory only. It keeps the language a user picks at
+`/app/current-user/language` in memory as well.
 
 It does not answer what only the cockpit's own frame needs, such as
 `/gui/api/v1/app/current-user/group-hierarchy`, which tells the menu of the cockpit where the rights

@@ -1,5 +1,10 @@
 package io.vanillabp.cockpit.devshell.simulator.businesscockpit;
 
+import java.util.IllformedLocaleException;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -9,6 +14,7 @@ import io.vanillabp.cockpit.devshell.simulator.usermanagement.SignedInUser;
 import io.vanillabp.cockpit.gui.api.v1.Group;
 import io.vanillabp.cockpit.gui.api.v1.OfficialCurrentUserApi;
 import io.vanillabp.cockpit.gui.api.v1.User;
+import io.vanillabp.cockpit.gui.api.v1.UserLanguageChoice;
 import io.vanillabp.cockpit.support.security.usercontext.GroupHierarchyResolver;
 import io.vanillabp.cockpit.support.security.usercontext.UserDirectoryService;
 
@@ -27,6 +33,9 @@ public class OfficialApiCurrentUserController implements OfficialCurrentUserApi 
   private final UserDirectoryService userDirectory;
 
   private final WorkflowModuleService workflowModuleService;
+
+  /** The language each user picked, gone when the simulator stops. */
+  private final Map<String, String> languages = new ConcurrentHashMap<>();
 
   /**
    * Creates the controller. Spring creates it, nobody else does.
@@ -79,7 +88,46 @@ public class OfficialApiCurrentUserController implements OfficialCurrentUserApi 
         .email(user.getEmail())
         .display(user.getDisplay())
         .displayShort(user.getDisplayShort())
-        .groups(groups));
+        .groups(groups)
+        .language(languages.get(user.getId())));
+
+  }
+
+  /**
+   * Keeps the language the user signed in picked, with the rule of the cockpit: a language tag, or
+   * {@code null} to take the choice back. The simulator sends no e-mails, so the language is only
+   * returned with the user. {@code UserLanguage} of the cockpit holds the same rule.
+   *
+   * @param userLanguageChoice The language picked
+   * @return 204, 400 if the value is no language tag, or 401 if nobody is signed in
+   */
+  @Override
+  public ResponseEntity<Void> setLanguageOfCurrentUser(
+      final UserLanguageChoice userLanguageChoice) {
+
+    final var user = signedInUser
+        .id()
+        .flatMap(userDirectory::getUser);
+    if (user.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
+    if (userLanguageChoice.getLanguage() == null) {
+      languages.remove(user.get().getId());
+      return ResponseEntity.noContent().build();
+    }
+
+    final Locale language;
+    try {
+      language = new Locale.Builder().setLanguageTag(userLanguageChoice.getLanguage()).build();
+    } catch (IllformedLocaleException e) {
+      return ResponseEntity.badRequest().build();
+    }
+    if ((language.getLanguage().length() != 2) && (language.getLanguage().length() != 3)) {
+      return ResponseEntity.badRequest().build();
+    }
+    languages.put(user.get().getId(), language.toLanguageTag());
+    return ResponseEntity.noContent().build();
 
   }
 

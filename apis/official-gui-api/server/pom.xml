@@ -123,6 +123,9 @@
                 <useJspecify>true</useJspecify>
                 <useSpringController>true</useSpringController>
                 <enablePostProcessFile>true</enablePostProcessFile>
+                <!-- a plain value for a field which may be null, as in the two clients of this API.
+                     Nothing here tells null from a missing field -->
+                <openApiNullable>false</openApiNullable>
               </configOptions>
               <addCompileSourceRoot>true</addCompileSourceRoot>
               <generateApiTests>false</generateApiTests>

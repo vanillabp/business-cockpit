@@ -129,4 +129,43 @@ class TheSimulatorAnswersTheUserSignedInLikeTheCockpitTest {
 
   }
 
+  @Test
+  void theLanguageTheUserPickedComesBackUntilItIsTakenBack() throws Exception {
+
+    final var browser = new Browser(port).signIn("john");
+    assertThat(languageOf(browser)).isNull();
+
+    assertThat(pick(browser, "\"DE-at\"")).isEqualTo(HttpStatus.NO_CONTENT.value());
+    assertThat(languageOf(browser)).isEqualTo("de-AT");
+
+    for (final var noTag : List.of("\"german\"", "\"de_AT\"", "\"\"")) {
+      assertThat(pick(browser, noTag)).as(noTag).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+    assertThat(languageOf(browser)).isEqualTo("de-AT");
+
+    assertThat(pick(browser, "null")).isEqualTo(HttpStatus.NO_CONTENT.value());
+    assertThat(languageOf(browser)).isNull();
+
+    assertThat(pick(new Browser(port), "\"de\"")).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+
+  }
+
+  private int pick(
+      final Browser browser,
+      final String language) throws Exception {
+
+    return browser
+        .send("PUT", CURRENT_USER
+            + "/language", "{ \"language\": %s }".formatted(language))
+        .statusCode();
+
+  }
+
+  private String languageOf(
+      final Browser browser) throws Exception {
+
+    return jsonMapper.readValue(browser.get(CURRENT_USER).body(), User.class).getLanguage();
+
+  }
+
 }
