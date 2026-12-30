@@ -22,7 +22,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskEndReason;
@@ -90,10 +92,12 @@ class OrderOfReportsTest {
         set(WorkflowMapper.class, workflowMapper, "personAndGroupMapper", personAndGroupMapper);
 
         final var userTaskService = new UserTaskService();
+        ReflectionTestUtils.setField(userTaskService, "history", HistoryForTests.whichKeepsNothing());
         set(UserTaskService.class, userTaskService, "userTasks", userTaskRepository());
         set(UserTaskService.class, userTaskService, "mongoTemplate", mock(MongoTemplate.class));
 
         final var workflowlistService = new WorkflowlistService();
+        ReflectionTestUtils.setField(workflowlistService, "history", HistoryForTests.whichKeepsNothing());
         set(WorkflowlistService.class, workflowlistService, "workflowRepository", workflowRepository());
         set(WorkflowlistService.class, workflowlistService, "mongoTemplate", mock(MongoTemplate.class));
 

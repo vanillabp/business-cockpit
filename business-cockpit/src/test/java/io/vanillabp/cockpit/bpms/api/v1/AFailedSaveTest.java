@@ -22,10 +22,12 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import io.vanillabp.cockpit.bpms.LoggedErrors;
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskRepository;
@@ -89,6 +91,7 @@ class AFailedSaveTest {
       return task;
     });
     final var userTaskService = new UserTaskService();
+    ReflectionTestUtils.setField(userTaskService, "history", HistoryForTests.whichKeepsNothing());
     set(UserTaskService.class, userTaskService, "userTasks", userTaskRepository);
     set(UserTaskService.class, userTaskService, "mongoTemplate", mock(MongoTemplate.class));
 
@@ -102,6 +105,7 @@ class AFailedSaveTest {
       return workflow;
     });
     final var workflowlistService = new WorkflowlistService();
+    ReflectionTestUtils.setField(workflowlistService, "history", HistoryForTests.whichKeepsNothing());
     set(WorkflowlistService.class, workflowlistService, "workflowRepository", workflowRepository);
     set(WorkflowlistService.class, workflowlistService, "mongoTemplate", mock(MongoTemplate.class));
 

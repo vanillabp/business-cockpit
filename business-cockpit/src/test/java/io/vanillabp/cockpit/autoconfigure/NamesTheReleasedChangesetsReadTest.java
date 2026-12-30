@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 
 import io.vanillabp.cockpit.config.MongoDbConfiguration;
+import io.vanillabp.cockpit.history.model.HistoryEntry;
 import io.vanillabp.cockpit.notification.model.NotificationOutboxEntry;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
@@ -53,6 +54,7 @@ class NamesTheReleasedChangesetsReadTest {
     assertThat(WorkflowModule.COLLECTION_NAME).isEqualTo("modules");
     assertThat(NotificationOutboxEntry.COLLECTION_NAME).isEqualTo("notification_outbox");
     assertThat(User.COLLECTION_NAME).isEqualTo("users");
+    assertThat(HistoryEntry.COLLECTION_NAME).isEqualTo("history");
 
   }
 

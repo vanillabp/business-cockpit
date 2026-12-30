@@ -22,6 +22,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Order;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.messaging.Message;
 import org.springframework.data.mongodb.core.messaging.Subscription;
@@ -42,6 +43,10 @@ import io.vanillabp.cockpit.bpms.WhatAnEndReports;
 import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
 import io.vanillabp.cockpit.config.startup.MapKeyDotReplacement;
 import io.vanillabp.cockpit.config.startup.SortIndexLimit;
+import io.vanillabp.cockpit.history.HistoryService;
+import io.vanillabp.cockpit.history.model.HistoryActor;
+import io.vanillabp.cockpit.history.model.HistoryEntry;
+import io.vanillabp.cockpit.history.model.WhatHappened;
 import io.vanillabp.cockpit.mongo.changestreams.ChangeStreamUtils;
 import io.vanillabp.cockpit.mongo.changestreams.LatestChange;
 import io.vanillabp.cockpit.mongo.updateinfo.UpdateInformationAware;
@@ -143,6 +148,9 @@ public class WorkflowlistService {
 
   @Autowired
   private Environment environment;
+
+  @Autowired
+  private HistoryService history;
 
   private ListPaths listPaths;
 
@@ -534,14 +542,20 @@ public class WorkflowlistService {
     }
     refuseIfEnded(workflow);
 
-    final var written = mongoTemplate.updateFirst(
-        new Query(Criteria.where("id").is(workflowId)).addCriteria(NotesOfTheCockpit.notEnded()),
-        LatestChange.recordIn(
-            NotesOfTheCockpit.setTo(text, currentUser).set("initiatorOfLatestChange", initiatorFor(currentUser)),
-            initiatorFor(currentUser)),
-        Workflow.class);
+    final var query = new Query(Criteria.where("id").is(workflowId)).addCriteria(NotesOfTheCockpit.notEnded());
+    query.fields().include(NotesOfTheCockpit.FIELD);
+    final var before = history.againOnAWriteConflict(() -> history.writeWithItsEntries(
+        // answers the case as it was before the update, and with it the old note
+        () -> mongoTemplate.findAndModify(
+            query,
+            LatestChange.recordIn(
+                NotesOfTheCockpit.setTo(text, currentUser).set("initiatorOfLatestChange", initiatorFor(currentUser)),
+                initiatorFor(currentUser)),
+            FindAndModifyOptions.options().returnNew(false),
+            Workflow.class),
+        old -> old == null ? List.of() : entriesOfANote(List.of(old), initiatorFor(currentUser), text)));
     // the workflow ended between the read above and this write
-    if (written.getMatchedCount() == 0) {
+    if (before == null) {
       throw new WorkflowAlreadyEndedException(workflowId);
     }
 
@@ -579,13 +593,38 @@ public class WorkflowlistService {
       return;
     }
 
-    mongoTemplate.updateMulti(
-        new Query(Criteria.where("id").in(found.stream().map(Workflow::getId).toList()))
-            .addCriteria(NotesOfTheCockpit.notEnded()),
-        LatestChange.recordIn(
-            NotesOfTheCockpit.setTo(text, currentUser).set("initiatorOfLatestChange", initiatorFor(currentUser)),
-            initiatorFor(currentUser)),
-        Workflow.class);
+    final var ids = found.stream().map(Workflow::getId).toList();
+    history.againOnAWriteConflict(() -> history.writeWithItsEntries(
+        () -> {
+          final var query = new Query(Criteria.where("id").in(ids)).addCriteria(NotesOfTheCockpit.notEnded());
+          query.fields().include(NotesOfTheCockpit.FIELD);
+          final var before = mongoTemplate.find(query, Workflow.class);
+          mongoTemplate.updateMulti(
+              new Query(Criteria.where("id").in(ids)).addCriteria(NotesOfTheCockpit.notEnded()),
+              LatestChange.recordIn(
+                  NotesOfTheCockpit.setTo(text, currentUser).set("initiatorOfLatestChange", initiatorFor(currentUser)),
+                  initiatorFor(currentUser)),
+              Workflow.class);
+          return before;
+        },
+        before -> entriesOfANote(before, initiatorFor(currentUser), text)));
+
+  }
+
+  /** One entry per case whose note changed, so the history of each case is complete on its own. */
+  private static List<HistoryEntry> entriesOfANote(
+      final List<Workflow> before,
+      final String initiator,
+      final String text) {
+
+    return before
+        .stream()
+        .filter(workflow -> NotesOfTheCockpit.changes(workflow.getNote(), text))
+        .map(workflow -> HistoryEntry.ofWorkflow(
+            workflow.getId(), HistoryActor.inTheCockpit(initiator), WhatHappened.NOTE_SET, OffsetDateTime
+                .now(),
+            NotesOfTheCockpit.change(workflow.getNote(), text)))
+        .toList();
 
   }
 

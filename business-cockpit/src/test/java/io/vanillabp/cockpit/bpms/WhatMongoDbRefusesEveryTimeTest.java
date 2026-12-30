@@ -40,6 +40,7 @@ import com.mongodb.client.MongoClients;
 import io.vanillabp.cockpit.config.MongoDbConfiguration;
 import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
 import io.vanillabp.cockpit.config.startup.MapKeyDotReplacement;
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskRepository;
@@ -128,6 +129,7 @@ class WhatMongoDbRefusesEveryTimeTest {
       final MongoTemplate mongoTemplate) {
 
     final var service = new UserTaskService();
+    ReflectionTestUtils.setField(service, "history", HistoryForTests.whichKeepsNothing());
     ReflectionTestUtils.setField(
         service,
         "userTasks",

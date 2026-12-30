@@ -34,6 +34,7 @@ import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import com.mongodb.event.CommandListener;
 import com.mongodb.event.CommandStartedEvent;
 
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.mongo.changestreams.LostSight;
 import io.vanillabp.cockpit.mongo.changestreams.LostSightCallbacks;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
@@ -123,10 +124,12 @@ class AWriteWhichTakesTheSightAwayIsMarkedTest {
     mongoTemplate.setEntityCallbacks(callbacks);
     final var repositories = new MongoRepositoryFactory(mongoTemplate);
     tasks = new UserTaskService();
+    ReflectionTestUtils.setField(tasks, "history", HistoryForTests.of(mongoTemplate));
     ReflectionTestUtils.setField(tasks, "userTasks", repositories.getRepository(UserTaskRepository.class));
     ReflectionTestUtils.setField(tasks, "mongoTemplate", mongoTemplate);
     ReflectionTestUtils.setField(tasks, "currentUserContext", mock(UserContext.class));
     cases = new WorkflowlistService();
+    ReflectionTestUtils.setField(cases, "history", HistoryForTests.of(mongoTemplate));
     ReflectionTestUtils.setField(cases, "workflowRepository", repositories.getRepository(WorkflowRepository.class));
     ReflectionTestUtils.setField(cases, "mongoTemplate", mongoTemplate);
 

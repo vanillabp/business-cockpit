@@ -35,6 +35,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.google.protobuf.Timestamp;
 
@@ -42,6 +43,7 @@ import io.vanillabp.cockpit.bpms.BpmsApiProperties;
 import io.vanillabp.cockpit.bpms.LoggedErrors;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.BcEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.UserTaskCreatedOrUpdatedEvent;
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskRepository;
@@ -154,8 +156,10 @@ class KafkaReportWhichCouldNotBeStoredTest {
     // context as they are. Spring injects nothing into a registered singleton and calls none of
     // its lifecycle methods, which would want MongoDB
     final var userTaskService = new UserTaskService();
+    ReflectionTestUtils.setField(userTaskService, "history", HistoryForTests.whichKeepsNothing());
     set(UserTaskService.class, userTaskService, "userTasks", userTaskRepository);
     final var workflowlistService = new WorkflowlistService();
+    ReflectionTestUtils.setField(workflowlistService, "history", HistoryForTests.whichKeepsNothing());
     set(WorkflowlistService.class, workflowlistService, "workflowRepository", mock(WorkflowRepository.class));
 
     cockpit = new ApplicationContextRunner()

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.google.protobuf.Timestamp;
 
@@ -28,6 +29,7 @@ import io.vanillabp.cockpit.bpms.api.protobuf.v1.UserTaskSuspendedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowActivatedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowCreatedOrUpdatedEvent;
 import io.vanillabp.cockpit.bpms.api.protobuf.v1.WorkflowSuspendedEvent;
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
 import io.vanillabp.cockpit.tasklist.model.UserTaskRepository;
@@ -87,10 +89,12 @@ class KafkaSuspendedAndActivatedTest {
     });
 
     final var userTaskService = new UserTaskService();
+    ReflectionTestUtils.setField(userTaskService, "history", HistoryForTests.whichKeepsNothing());
     set(UserTaskService.class, userTaskService, "userTasks", userTaskRepository);
     set(UserTaskService.class, userTaskService, "mongoTemplate", mock(MongoTemplate.class));
 
     final var workflowlistService = new WorkflowlistService();
+    ReflectionTestUtils.setField(workflowlistService, "history", HistoryForTests.whichKeepsNothing());
     set(WorkflowlistService.class, workflowlistService, "workflowRepository", workflowRepository);
     set(WorkflowlistService.class, workflowlistService, "mongoTemplate", mock(MongoTemplate.class));
 

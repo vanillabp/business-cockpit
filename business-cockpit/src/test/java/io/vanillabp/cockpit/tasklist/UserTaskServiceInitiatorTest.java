@@ -18,7 +18,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.mongo.updateinfo.UpdateInformationAware;
 import io.vanillabp.cockpit.support.security.usercontext.UserContext;
 import io.vanillabp.cockpit.tasklist.model.UserTask;
@@ -49,6 +51,7 @@ class UserTaskServiceInitiatorTest {
   @BeforeEach
   void setUp() throws Exception {
     service = new UserTaskService();
+    ReflectionTestUtils.setField(service, "history", HistoryForTests.whichKeepsNothing());
     userTasks = mock(UserTaskRepository.class);
     currentUserContext = mock(UserContext.class);
     mongoTemplate = mock(MongoTemplate.class);

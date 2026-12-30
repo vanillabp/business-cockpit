@@ -41,6 +41,7 @@ import com.mongodb.client.MongoClients;
 
 import io.vanillabp.cockpit.config.web.JsonConfiguration;
 import io.vanillabp.cockpit.gui.api.v1.UpdateStreamFixtures.Person;
+import io.vanillabp.cockpit.history.HistoryForTests;
 import io.vanillabp.cockpit.mongo.MongoDbProperties;
 import io.vanillabp.cockpit.mongo.changestreams.ChangeStreamUtils;
 import io.vanillabp.cockpit.mongo.updateinfo.UpdateInformationAware;
@@ -145,11 +146,13 @@ class AnUpdateEventNamesItsInitiatorTest {
     when(userContext.getUserLoggedIn()).thenReturn(null);
 
     userTaskService = new UserTaskService();
+    ReflectionTestUtils.setField(userTaskService, "history", HistoryForTests.of(mongoTemplate));
     ReflectionTestUtils.setField(userTaskService, "userTasks", repositories.getRepository(UserTaskRepository.class));
     ReflectionTestUtils.setField(userTaskService, "mongoTemplate", mongoTemplate);
     ReflectionTestUtils.setField(userTaskService, "currentUserContext", userContext);
 
     workflowlistService = new WorkflowlistService();
+    ReflectionTestUtils.setField(workflowlistService, "history", HistoryForTests.of(mongoTemplate));
     ReflectionTestUtils.setField(
         workflowlistService, "workflowRepository", repositories.getRepository(WorkflowRepository.class));
     ReflectionTestUtils.setField(workflowlistService, "mongoTemplate", mongoTemplate);

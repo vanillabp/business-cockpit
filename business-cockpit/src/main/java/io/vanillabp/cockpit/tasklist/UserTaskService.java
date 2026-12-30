@@ -23,6 +23,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Order;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.ArrayOperators;
@@ -49,6 +50,12 @@ import io.vanillabp.cockpit.bpms.WhoSeesAUserTask;
 import io.vanillabp.cockpit.config.startup.CockpitConfiguration;
 import io.vanillabp.cockpit.config.startup.MapKeyDotReplacement;
 import io.vanillabp.cockpit.config.startup.SortIndexLimit;
+import io.vanillabp.cockpit.history.HistoryService;
+import io.vanillabp.cockpit.history.RecordedFields;
+import io.vanillabp.cockpit.history.model.HistoryActor;
+import io.vanillabp.cockpit.history.model.HistoryChange;
+import io.vanillabp.cockpit.history.model.HistoryEntry;
+import io.vanillabp.cockpit.history.model.WhatHappened;
 import io.vanillabp.cockpit.mongo.OptimisticLockingUtils;
 import io.vanillabp.cockpit.mongo.changestreams.ChangeStreamUtils;
 import io.vanillabp.cockpit.mongo.changestreams.LatestChange;
@@ -169,6 +176,9 @@ public class UserTaskService {
   @Autowired
   private Environment environment;
 
+  @Autowired
+  private HistoryService history;
+
   private ListPaths listPaths;
 
   private SortIndexes sortIndexes;
@@ -212,31 +222,66 @@ public class UserTaskService {
    * Runs a change of the GUI API which reads tasks, changes them and saves them whole. A report
    * of a workflow module can be stored between the read and the save. Then the save fails the
    * version check, and the change is run again on what is stored now. Without that, the user
-   * would get an error, although nothing is wrong with the change.
+   * would get an error, although nothing is wrong with the change. The same holds if both are
+   * written at the same moment and the transaction of the change meets the one of the report.
    */
-  private static <R> R againIfAReportCameInBetween(
+  private <R> R againIfAReportCameInBetween(
       final Supplier<R> readChangeAndSave) {
 
-    return OptimisticLockingUtils.doWithRetries(readChangeAndSave);
+    return history.againOnAWriteConflict(
+        () -> OptimisticLockingUtils.doWithRetries(readChangeAndSave));
 
   }
 
-  /** Saves a user task changed by a cockpit action, recording the acting user as initiator. */
-  private UserTask saveInitiatedByCockpit(
-      final UserTask userTask) {
+  /**
+   * Changes a user task the way a cockpit action does, and saves it together with its entry in the
+   * history. The acting user is recorded as initiator.
+   */
+  private UserTask changeInitiatedByCockpit(
+      final UserTask userTask,
+      final WhatHappened what,
+      final Consumer<UserTask> change) {
 
-    userTask.setInitiator(cockpitInitiator());
-    return userTasks.save(userTask);
+    return changeAllInitiatedByCockpit(List.of(userTask), what, change).getFirst();
 
   }
 
-  /** @see #saveInitiatedByCockpit(UserTask) */
-  private List<UserTask> saveAllInitiatedByCockpit(
-      final List<UserTask> changedUserTasks) {
+  /** @see #changeInitiatedByCockpit(UserTask, WhatHappened, Consumer) */
+  private List<UserTask> changeAllInitiatedByCockpit(
+      final List<UserTask> toBeChanged,
+      final WhatHappened what,
+      final Consumer<UserTask> change) {
 
     final var initiator = cockpitInitiator();
-    changedUserTasks.forEach(userTask -> userTask.setInitiator(initiator));
-    return userTasks.saveAll(changedUserTasks);
+    final var entries = new LinkedList<HistoryEntry>();
+    toBeChanged.forEach(userTask -> {
+      final var before = RecordedFields.of(userTask);
+      change.accept(userTask);
+      userTask.setInitiator(initiator);
+      final var changes = before.changesUntil(RecordedFields.of(userTask), what);
+      // an action which left the task as it was is nothing to remember
+      if (!changes.isEmpty()) {
+        entries.add(entryOfAUser(userTask, initiator, what, changes));
+      }
+    });
+    return history.writeWithItsEntries(
+        () -> toBeChanged.size() == 1
+            ? List.of(userTasks.save(toBeChanged.getFirst()))
+            : userTasks.saveAll(toBeChanged),
+        saved -> entries);
+
+  }
+
+  private static HistoryEntry entryOfAUser(
+      final UserTask userTask,
+      final String initiator,
+      final WhatHappened what,
+      final List<HistoryChange> changes) {
+
+    return HistoryEntry.ofUserTask(
+        userTask.getId(), userTask.getWorkflowId(), HistoryActor
+            .inTheCockpit(initiator),
+        what, OffsetDateTime.now(), changes);
 
   }
 
@@ -522,8 +567,8 @@ public class UserTaskService {
       }
       refuseIfEnded(userTask);
       refuseIfSuspended(userTask);
-      userTask.addCandidatePerson(person);
-      return saveInitiatedByCockpit(userTask);
+      return changeInitiatedByCockpit(
+          userTask, WhatHappened.ASSIGNED, task -> task.addCandidatePerson(person));
     });
 
   }
@@ -550,8 +595,8 @@ public class UserTaskService {
       final var found = getUserTasks(visibility, userTaskIds);
       found.forEach(this::refuseIfEnded);
       found.forEach(this::refuseIfSuspended);
-      found.forEach(userTask -> userTask.addCandidatePerson(person));
-      return saveAllInitiatedByCockpit(found);
+      return changeAllInitiatedByCockpit(
+          found, WhatHappened.ASSIGNED, task -> task.addCandidatePerson(person));
     });
 
   }
@@ -579,8 +624,8 @@ public class UserTaskService {
       }
       refuseIfEnded(userTask);
       refuseIfSuspended(userTask);
-      userTask.removeCandidatePerson(personId);
-      return saveInitiatedByCockpit(userTask);
+      return changeInitiatedByCockpit(
+          userTask, WhatHappened.UNASSIGNED, task -> task.removeCandidatePerson(personId));
     });
 
   }
@@ -607,8 +652,8 @@ public class UserTaskService {
       final var found = getUserTasks(visibility, userTaskIds);
       found.forEach(this::refuseIfEnded);
       found.forEach(this::refuseIfSuspended);
-      found.forEach(userTask -> userTask.removeCandidatePerson(personId));
-      return saveAllInitiatedByCockpit(found);
+      return changeAllInitiatedByCockpit(
+          found, WhatHappened.UNASSIGNED, task -> task.removeCandidatePerson(personId));
     });
 
   }
@@ -638,8 +683,8 @@ public class UserTaskService {
         return null;
       }
       refuseIfEnded(userTask);
-      userTask.setFollowUpDate(normalizedFollowUpDate);
-      return saveInitiatedByCockpit(userTask);
+      return changeInitiatedByCockpit(
+          userTask, WhatHappened.FOLLOW_UP_DATE_SET, task -> task.setFollowUpDate(normalizedFollowUpDate));
     });
 
   }
@@ -668,8 +713,8 @@ public class UserTaskService {
       refuseIfEnded(userTask);
       refuseIfSuspended(userTask);
       if ((userTask.getAssignee() == null) || !userTask.getAssignee().getId().equals(person.getId())) {
-        userTask.setAssignee(person);
-        return saveInitiatedByCockpit(userTask);
+        return changeInitiatedByCockpit(
+            userTask, WhatHappened.CLAIMED, task -> task.setAssignee(person));
       }
       return userTask;
     });
@@ -697,8 +742,8 @@ public class UserTaskService {
       final var found = getUserTasks(visibility, userTaskIds);
       found.forEach(this::refuseIfEnded);
       found.forEach(this::refuseIfSuspended);
-      found.forEach(userTask -> userTask.setAssignee(person));
-      return saveAllInitiatedByCockpit(found);
+      return changeAllInitiatedByCockpit(
+          found, WhatHappened.CLAIMED, task -> task.setAssignee(person));
     });
 
   }
@@ -736,13 +781,13 @@ public class UserTaskService {
     refuseIfSuspended(userTask);
     refuseIfClaimedByAnotherUser(userTask, personId);
 
-    final var written = giveBack(
+    final var givenBack = giveBack(
         Criteria.where("id").is(userTaskId), personId, currentUser, false, losesSightByGivingBack(userTask));
 
     final var stored = getUserTask(userTaskId);
     // the task ended, was suspended or somebody else claimed it, between the read above and
     // this write
-    if ((written == 0) && (stored != null)) {
+    if (givenBack.isEmpty() && (stored != null)) {
       refuseIfEnded(stored);
       refuseIfSuspended(stored);
       refuseIfClaimedByAnotherUser(stored, personId);
@@ -825,12 +870,18 @@ public class UserTaskService {
 
     // a note is a change made in the cockpit, so it records who made it, like every other one
     final var initiator = initiatorFor(currentUser);
-    final var written = mongoTemplate.updateFirst(
-        new Query(Criteria.where("id").is(userTaskId)).addCriteria(NotesOfTheCockpit.notEnded()),
-        LatestChange.recordIn(NotesOfTheCockpit.setTo(text, currentUser).set("initiator", initiator), initiator),
-        UserTask.class);
+    final var query = new Query(Criteria.where("id").is(userTaskId)).addCriteria(NotesOfTheCockpit.notEnded());
+    query.fields().include(NotesOfTheCockpit.FIELD, "workflowId");
+    final var before = history.againOnAWriteConflict(() -> history.writeWithItsEntries(
+        // answers the task as it was before the update, and with it the old note
+        () -> mongoTemplate.findAndModify(
+            query,
+            LatestChange.recordIn(NotesOfTheCockpit.setTo(text, currentUser).set("initiator", initiator), initiator),
+            FindAndModifyOptions.options().returnNew(false),
+            UserTask.class),
+        old -> old == null ? List.of() : entriesOfANote(List.of(old), initiator, text)));
     // the task ended between the read above and this write
-    if (written.getMatchedCount() == 0) {
+    if (before == null) {
       throw new UserTaskAlreadyCompletedException(userTaskId);
     }
 
@@ -862,11 +913,34 @@ public class UserTaskService {
     }
 
     final var initiator = initiatorFor(currentUser);
-    mongoTemplate.updateMulti(
-        new Query(Criteria.where("id").in(found.stream().map(UserTask::getId).toList()))
-            .addCriteria(NotesOfTheCockpit.notEnded()),
-        LatestChange.recordIn(NotesOfTheCockpit.setTo(text, currentUser).set("initiator", initiator), initiator),
-        UserTask.class);
+    final var ids = found.stream().map(UserTask::getId).toList();
+    history.againOnAWriteConflict(() -> history.writeWithItsEntries(
+        () -> {
+          final var query = new Query(Criteria.where("id").in(ids)).addCriteria(NotesOfTheCockpit.notEnded());
+          query.fields().include(NotesOfTheCockpit.FIELD, "workflowId");
+          final var before = mongoTemplate.find(query, UserTask.class);
+          mongoTemplate.updateMulti(
+              new Query(Criteria.where("id").in(ids)).addCriteria(NotesOfTheCockpit.notEnded()),
+              LatestChange.recordIn(NotesOfTheCockpit.setTo(text, currentUser).set("initiator", initiator), initiator),
+              UserTask.class);
+          return before;
+        },
+        before -> entriesOfANote(before, initiator, text)));
+
+  }
+
+  /** One entry per task whose note changed, so the history of each task is complete on its own. */
+  private static List<HistoryEntry> entriesOfANote(
+      final List<UserTask> before,
+      final String initiator,
+      final String text) {
+
+    return before
+        .stream()
+        .filter(userTask -> NotesOfTheCockpit.changes(userTask.getNote(), text))
+        .map(userTask -> entryOfAUser(
+            userTask, initiator, WhatHappened.NOTE_SET, NotesOfTheCockpit.change(userTask.getNote(), text)))
+        .toList();
 
   }
 
@@ -940,9 +1014,35 @@ public class UserTaskService {
    *
    * @param takesTheSightAway Whether the person sees one of the tasks only as its assignee, as the
    *        caller read them right before
-   * @return how many tasks were given back
+   * @return the tasks which were given back, with their ids and the ids of their cases
    */
-  private long giveBack(
+  private List<UserTask> giveBack(
+      final Criteria whichTasks,
+      final String personId,
+      final String currentUser,
+      final boolean severalTasks,
+      final boolean takesTheSightAway) {
+
+    return history.againOnAWriteConflict(() -> history.writeWithItsEntries(
+        () -> {
+          // read together with the write, so the history names exactly the tasks which are given back
+          final var query = whatCanBeGivenBack(whichTasks, personId);
+          query.fields().include("workflowId");
+          final var toBeGivenBack = mongoTemplate.find(query, UserTask.class);
+          final var written = giveBackInTwoUpdates(
+              whichTasks, personId, currentUser, severalTasks, takesTheSightAway);
+          return written == 0 ? List.<UserTask>of() : toBeGivenBack;
+        },
+        givenBack -> givenBack
+            .stream()
+            .map(userTask -> entryOfAUser(
+                userTask, initiatorFor(currentUser), WhatHappened.UNCLAIMED, List
+                    .of(HistoryChange.ofValue("assignee", personId, null))))
+            .toList()));
+
+  }
+
+  private long giveBackInTwoUpdates(
       final Criteria whichTasks,
       final String personId,
       final String currentUser,

@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Import;
 import io.vanillabp.cockpit.bpms.BpmsApiProperties;
 import io.vanillabp.cockpit.config.properties.ApplicationProperties;
 import io.vanillabp.cockpit.config.startup.StartupConfigurationCheck;
+import io.vanillabp.cockpit.history.HistoryService;
 import io.vanillabp.cockpit.notification.NotificationProperties;
 import io.vanillabp.cockpit.tasklist.FollowUpScheduler;
 import io.vanillabp.cockpit.tasklist.UserTaskService;
@@ -30,7 +31,7 @@ import io.vanillabp.cockpit.workflowmodules.WorkflowModuleService;
     ApplicationProperties.class, BpmsApiProperties.class, NotificationProperties.class
 })
 @Import({
-    StartupConfigurationCheck.class, KwicService.class, GroupHierarchyService.class, WorkflowModuleService.class, UserTaskService.class, WorkflowlistService.class, FollowUpScheduler.class, io.vanillabp.cockpit.tasklist.api.GuiNotificationService.class, io.vanillabp.cockpit.workflowlist.api.GuiNotificationService.class
+    StartupConfigurationCheck.class, KwicService.class, GroupHierarchyService.class, HistoryService.class, WorkflowModuleService.class, UserTaskService.class, WorkflowlistService.class, FollowUpScheduler.class, io.vanillabp.cockpit.tasklist.api.GuiNotificationService.class, io.vanillabp.cockpit.workflowlist.api.GuiNotificationService.class
 })
 public class BusinessCockpitAutoConfiguration {
 

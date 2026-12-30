@@ -24,6 +24,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.event.ApplicationPreparedEvent;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.transaction.TransactionManager;
 import org.testcontainers.mongodb.MongoDBContainer;
 
 import com.jayway.jsonpath.Configuration;
@@ -185,6 +186,18 @@ class ApplicationWithoutTheBaseClassTest {
    * cockpit. So each of them says on every start what it does, and what to write to decide it
    * differently. A developer who never reads the wiki has to meet them in the log.
    */
+  /**
+   * The cockpit writes a change and its entry in the history in one transaction of MongoDB. Its
+   * transaction manager must stay out of the application: a second one makes the
+   * {@code @Transactional} of an application with a relational database ambiguous.
+   */
+  @Test
+  void theCockpitBringsNoTransactionManager() {
+
+    assertThat(application.getBeansOfType(TransactionManager.class)).isEmpty();
+
+  }
+
   /**
    * The application has both chains, so the startup check has nothing to say about them.
    */
