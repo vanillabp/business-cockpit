@@ -275,7 +275,10 @@ exception is named by its class.
 
 The publisher also tells VanillaBP the end of a workflow (`WorkflowElection#reportWorkflowEnd`), whenever a
 half reports a workflow as completed or cancelled. VanillaBP then does not have to ask the BPMS for it. It
-does so also where the application reports no workflows to the cockpit.
+does so also where the application reports no workflows to the cockpit. It does not where the half
+answers `true` to `aReportedEndMayBeRolledBack`. That is an engine which runs in the application and
+commits on its own, such as Camunda 7 on a data source of its own. If it rolls the end back, the workflow
+runs on, and VanillaBP must not take it for ended.
 
 A test reads the log with `WhatVanillaBpLogged` of [test-support](./test-support).
 

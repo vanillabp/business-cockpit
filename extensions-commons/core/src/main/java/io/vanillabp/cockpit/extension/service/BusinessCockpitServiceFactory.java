@@ -700,7 +700,7 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
                       .orElseGet(() -> bridgeOf(workflowAggregate));
                   LogContext.add(LogContext.ADAPTER, bridge.adapterId());
                   return bridge
-                      .userTaskOfAggregate(
+                      .userTaskTheApplicationAsksFor(
                           context.getWorkflowModuleId(),
                           context.getBpmnProcessId(),
                           aggregateIdOf(workflowAggregate),

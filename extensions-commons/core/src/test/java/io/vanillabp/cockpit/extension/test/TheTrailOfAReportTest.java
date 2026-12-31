@@ -616,6 +616,24 @@ public class TheTrailOfAReportTest {
   }
 
   @Test
+  @DisplayName("VanillaBP is not told an end which the engine may still roll back, and the cockpit still is")
+  public void anEndWhichMayBeRolledBack() {
+
+    when(bridge.aReportedEndMayBeRolledBack()).thenReturn(true);
+    final var extension = reportingThrough(overRest());
+
+    assertTrue(
+        extension
+            .publishWorkflowEvent(
+                WORKFLOW, WorkflowEventKind.COMPLETED, "e-1", OffsetDateTime.now(), EventTransaction.NEW));
+
+    verify(election, never()).reportWorkflowEnd(any(), any(), any(), any(), any());
+    assertEquals("WORKFLOW_END_NOT_TOLD", log.stepsAbout(AGGREGATE).getLast());
+    nothingIsLouderThanDebug();
+
+  }
+
+  @Test
   @DisplayName("An end the BPMS half knows nothing more about is reported without details, and at DEBUG")
   public void anEndWithoutDetails() {
 

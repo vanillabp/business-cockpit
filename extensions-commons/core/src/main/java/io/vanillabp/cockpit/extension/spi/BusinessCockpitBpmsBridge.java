@@ -265,6 +265,54 @@ public interface BusinessCockpitBpmsBridge {
       String userTaskId);
 
   /**
+   * {@link #userTaskOfAggregate} for a question the application itself asks, with
+   * <code>BusinessCockpitService.getUserTask</code>. The extension asks the other method while an entry
+   * of the outbox waits for its BPMS, and then it asks again and again. This one is asked once, and
+   * nobody but the application hears the answer. So a half whose BPMS may be behind can warn here, and
+   * stay at DEBUG there.
+   * <p>
+   * The default makes no difference between the two.
+   *
+   * @param workflowModuleId The workflow module
+   * @param bpmnProcessId The primary BPMN process of the aggregate
+   * @param workflowAggregateId The aggregate's id, serialized
+   * @param userTaskId The task's id
+   * @return The task, or empty where this BPMS says nothing about it
+   */
+  default Optional<UserTaskReference> userTaskTheApplicationAsksFor(
+      final String workflowModuleId,
+      final String bpmnProcessId,
+      final String workflowAggregateId,
+      final String userTaskId) {
+
+    return userTaskOfAggregate(workflowModuleId, bpmnProcessId, workflowAggregateId, userTaskId);
+
+  }
+
+  /**
+   * Whether the BPMS may still roll back the end of a workflow after this half reported it.
+   * <p>
+   * The extension tells VanillaBP each end a half reports, and VanillaBP then never asks the BPMS
+   * whether that workflow still runs. That is only right for an end which stays. An engine which runs
+   * in the application but commits on its own may roll its step back after the report, and then the
+   * workflow runs on. A half of such an engine answers <code>true</code>. VanillaBP is not told the end
+   * then, and asks the BPMS once the row about the start of the workflow gets old.
+   * <p>
+   * {@link EventTransaction#NEW} does not say this. A remote engine uses it as well, and what it reports
+   * has happened for good.
+   * <p>
+   * The default answers <code>false</code>. That is right for a remote engine, and for an engine which
+   * ends the workflow in the transaction the end is written in.
+   *
+   * @return Whether a reported end may still be rolled back
+   */
+  default boolean aReportedEndMayBeRolledBack() {
+
+    return false;
+
+  }
+
+  /**
    * Whether the workflow of an aggregate is gone from this BPMS for good, for example because the
    * BPMS removed the history of ended workflows.
    * <p>

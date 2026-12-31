@@ -75,6 +75,12 @@ public enum CockpitStep implements TrailStep {
    */
   WORKFLOW_END_TOLD,
 
+  /**
+   * VanillaBP was not told that the workflow ended, because the engine may still roll that end back.
+   * It asks the BPMS once the row about the start of the workflow gets old.
+   */
+  WORKFLOW_END_NOT_TOLD,
+
   // while the outbox dispatches the entry
 
   /**

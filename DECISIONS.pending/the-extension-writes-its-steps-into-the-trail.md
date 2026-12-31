@@ -25,6 +25,9 @@ could not follow one report. The lines said that a report was sent, but not why 
 - The extension tells VanillaBP each end of a workflow a BPMS half reports
   (`WorkflowElection#reportWorkflowEnd`). It does so also where the application reports no workflows to the
   cockpit, because the half heard of the end all the same.
+- An end which the engine may still roll back is not told. The BPMS half says so
+  (`BusinessCockpitBpmsBridge#aReportedEndMayBeRolledBack`), because `EventTransaction.NEW` does not: Camunda 8
+  uses it as well, and there the end is final.
 
 #### Whole bodies in the log
 
@@ -39,9 +42,9 @@ The transport of the extension logs no body at all.
 Without DEBUG, an event sets the ten MDC keys of the logging context and builds no line. An ended workflow
 costs one update of VanillaBP's row about its start.
 
-An engine which commits on its own may roll an end back after the extension told it. VanillaBP then
-counts the period of the row from that end, although the workflow still runs. The adapter of such an
-engine has the same gap when it reports an end.
+An engine which runs in the application and commits on its own costs one question per workflow and period,
+because VanillaBP is not told its ends. Telling them was tried first. If the engine then rolls its step
+back, the workflow runs on, but its row counts as ended and is deleted without a question.
 
 #### Where it applies
 

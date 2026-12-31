@@ -699,11 +699,23 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * end all the same. The end is written in the transaction which runs. On an embedded engine that is
    * the one which ends the workflow. Where none runs, VanillaBP opens one, after the entry of the
    * report was committed. An adapter which reports the same end changes nothing with it.
+   * <p>
+   * An end which the engine may still roll back is not told
+   * ({@link BusinessCockpitBpmsBridge#aReportedEndMayBeRolledBack}). Otherwise the row of a workflow
+   * which runs on would be deleted without a question.
    */
   private void tellVanillaBpTheEnd(
       final WorkflowReference workflow,
       final OffsetDateTime timestamp) {
 
+    final var bridge = bridges.get(workflow.adapterId());
+    if ((bridge != null) && bridge.aReportedEndMayBeRolledBack()) {
+      DebugTrail
+          .step(
+              CockpitStep.WORKFLOW_END_NOT_TOLD,
+              "the engine commits on its own and may still roll the end back, so VanillaBP asks it later");
+      return;
+    }
     election
         .get()
         .reportWorkflowEnd(
