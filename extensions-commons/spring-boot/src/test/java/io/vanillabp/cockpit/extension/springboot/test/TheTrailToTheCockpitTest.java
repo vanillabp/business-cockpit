@@ -92,11 +92,27 @@ public class TheTrailToTheCockpitTest {
 
     log.close();
     if (!theCockpitWasAway) {
-      assertEquals(List.of(), log.louderThanDebug());
+      assertEquals(List.of(), louderThanDebug());
     }
     List
         .of(CUSTOMER, "Approve the order", "Credit check")
         .forEach(text -> assertFalse(log.everything().toString().contains(text), log.everything().toString()));
+
+  }
+
+  /**
+   * The log belongs to the JVM. Spring keeps the applications of other test classes alive, and some of
+   * them have a cockpit nobody can reach. They try to register their workflow module again and again,
+   * and the outbox warns each time. This application registered while it started, so none of these
+   * lines is about it.
+   */
+  private List<String> louderThanDebug() {
+
+    return log
+        .louderThanDebug()
+        .stream()
+        .filter(line -> !line.contains("businesscockpit:REGISTER_WORKFLOW_MODULE"))
+        .toList();
 
   }
 
@@ -187,8 +203,8 @@ public class TheTrailToTheCockpitTest {
         stepsOf("ADD_HISTORY_ENTRY"));
     // a dispatch which failed is a warning of the outbox, because somebody may have to look at the
     // cockpit
-    assertEquals(1, log.louderThanDebug().size(), log.louderThanDebug().toString());
-    assertTrue(log.louderThanDebug().getFirst().contains("ADD_HISTORY_ENTRY"), log.louderThanDebug().getFirst());
+    assertEquals(1, louderThanDebug().size(), louderThanDebug().toString());
+    assertTrue(louderThanDebug().getFirst().contains("ADD_HISTORY_ENTRY"), louderThanDebug().getFirst());
     theCockpitWasAway = true;
 
   }
