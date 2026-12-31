@@ -244,10 +244,11 @@ public interface BusinessCockpitBpmsBridge {
       List<String> userTaskIds);
 
   /**
-   * One user task of one workflow aggregate, which is what
-   * <code>BusinessCockpitService.getUserTask(aggregate, userTaskId)</code> reads. The task is
-   * answered only where it really belongs to this aggregate, so that an application cannot
-   * read another case's task by guessing an id.
+   * One user task of one workflow aggregate, asked for while an entry of the outbox is dispatched.
+   * An entry whose BPMS names no task yet comes back, so the same question may come again for up to
+   * ten minutes. A question of the application itself comes through
+   * {@link #userTaskTheApplicationAsksFor}. The task is answered only where it really belongs to this
+   * aggregate, so that an application cannot read another case's task by guessing an id.
    *
    * @param workflowModuleId The workflow module
    * @param bpmnProcessId The primary BPMN process of the aggregate
@@ -255,8 +256,8 @@ public interface BusinessCockpitBpmsBridge {
    * @param userTaskId The task's id
    * @return The task, or empty where this BPMS says nothing about it. That covers a task which
    *         belongs to another case, a task which ended, and a task the BPMS has not published
-   *         yet. A half says all of these readings in the log, because the caller cannot tell
-   *         them apart
+   *         yet. A half says at DEBUG which readings there are, because the caller cannot tell
+   *         them apart. The extension says at ERROR when it stops asking
    */
   Optional<UserTaskReference> userTaskOfAggregate(
       String workflowModuleId,
@@ -268,8 +269,8 @@ public interface BusinessCockpitBpmsBridge {
    * {@link #userTaskOfAggregate} for a question the application itself asks, with
    * <code>BusinessCockpitService.getUserTask</code>. The extension asks the other method while an entry
    * of the outbox waits for its BPMS, and then it asks again and again. This one is asked once, and
-   * nobody but the application hears the answer. So a half whose BPMS may be behind can warn here, and
-   * stay at DEBUG there.
+   * nobody but the application hears the answer. So a half whose BPMS may be behind warns here and names
+   * all readings of an empty answer, and stays at DEBUG there.
    * <p>
    * The default makes no difference between the two.
    *
