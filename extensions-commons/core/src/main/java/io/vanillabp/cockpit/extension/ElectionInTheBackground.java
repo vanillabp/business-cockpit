@@ -18,7 +18,10 @@ import java.util.function.UnaryOperator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
 import io.vanillabp.integration.extension.spi.election.WorkflowElection;
+import io.vanillabp.integration.spi.observability.DebugTrail;
+import io.vanillabp.integration.spi.observability.LogContext;
 
 /**
  * Asks VanillaBP's election which adapter holds a workflow, on threads of its own. The election may
@@ -52,6 +55,9 @@ class ElectionInTheBackground {
   private static final Duration FIRST_PAUSE = Duration.ofSeconds(2);
 
   private static final Duration LONGEST_PAUSE = Duration.ofSeconds(30);
+
+  /** What the logging context calls the question. It runs on a thread which belongs to no entry. */
+  private static final String ACTION = "businesscockpit:ELECT_ADAPTER";
 
   /**
    * Whose workflow is looked up.
@@ -264,9 +270,12 @@ class ElectionInTheBackground {
     } catch (final RejectedExecutionException e) {
       lookups.remove(question, lookup);
       if (threads.isShutdown()) {
-        logger.debug("The application stops, so '{}' is not looked up any more", question);
+        DebugTrail.step(CockpitStep.CHANGE_NOT_RESOLVED_YET, "the application stops, so the election is not asked");
       } else {
-        logger.debug("Too many workflows are looked up already, so '{}' has to wait", question);
+        DebugTrail
+            .step(
+                CockpitStep.CHANGE_NOT_RESOLVED_YET,
+                "too many workflows are looked up already, so the election is asked later");
       }
     }
 
@@ -276,13 +285,21 @@ class ElectionInTheBackground {
       final Question question) {
 
     final var askedAt = Instant.now();
-    try {
-      return new Answer(askedAt, election
-          .get()
-          .adapterIdOfWorkflow(
-              question.workflowModuleId(), question.bpmnProcessId(), question.workflowAggregateId()), null);
-    } catch (final RuntimeException | Error e) {
-      return new Answer(askedAt, null, e);
+    try (var ignored = LogContext
+        .open(ACTION, question.workflowModuleId(), question.bpmnProcessId(), question.workflowAggregateId())) {
+      DebugTrail.step(CockpitStep.ASKING_ELECTION, "which adapter holds the workflow");
+      try {
+        final var adapterId = election
+            .get()
+            .adapterIdOfWorkflow(
+                question.workflowModuleId(), question.bpmnProcessId(), question.workflowAggregateId());
+        LogContext.add(LogContext.ADAPTER, adapterId);
+        DebugTrail.step(CockpitStep.ELECTION_ANSWERED, "it names an adapter");
+        return new Answer(askedAt, adapterId, null);
+      } catch (final RuntimeException | Error e) {
+        DebugTrail.step(CockpitStep.ELECTION_ANSWERED, "it names no adapter: {}", e.getClass().getName());
+        return new Answer(askedAt, null, e);
+      }
     }
 
   }

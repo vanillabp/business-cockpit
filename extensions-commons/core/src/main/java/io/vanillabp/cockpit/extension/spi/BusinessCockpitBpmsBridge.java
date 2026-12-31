@@ -244,10 +244,11 @@ public interface BusinessCockpitBpmsBridge {
       List<String> userTaskIds);
 
   /**
-   * One user task of one workflow aggregate, which is what
-   * <code>BusinessCockpitService.getUserTask(aggregate, userTaskId)</code> reads. The task is
-   * answered only where it really belongs to this aggregate, so that an application cannot
-   * read another case's task by guessing an id.
+   * One user task of one workflow aggregate, asked for while an entry of the outbox is dispatched.
+   * An entry whose BPMS names no task yet comes back, so the same question may come again for up to
+   * ten minutes. A question of the application itself comes through
+   * {@link #userTaskTheApplicationAsksFor}. The task is answered only where it really belongs to this
+   * aggregate, so that an application cannot read another case's task by guessing an id.
    *
    * @param workflowModuleId The workflow module
    * @param bpmnProcessId The primary BPMN process of the aggregate
@@ -255,14 +256,62 @@ public interface BusinessCockpitBpmsBridge {
    * @param userTaskId The task's id
    * @return The task, or empty where this BPMS says nothing about it. That covers a task which
    *         belongs to another case, a task which ended, and a task the BPMS has not published
-   *         yet. A half says all of these readings in the log, because the caller cannot tell
-   *         them apart
+   *         yet. A half says at DEBUG which readings there are, because the caller cannot tell
+   *         them apart. The extension says at ERROR when it stops asking
    */
   Optional<UserTaskReference> userTaskOfAggregate(
       String workflowModuleId,
       String bpmnProcessId,
       String workflowAggregateId,
       String userTaskId);
+
+  /**
+   * {@link #userTaskOfAggregate} for a question the application itself asks, with
+   * <code>BusinessCockpitService.getUserTask</code>. The extension asks the other method while an entry
+   * of the outbox waits for its BPMS, and then it asks again and again. This one is asked once, and
+   * nobody but the application hears the answer. So a half whose BPMS may be behind warns here and names
+   * all readings of an empty answer, and stays at DEBUG there.
+   * <p>
+   * The default makes no difference between the two.
+   *
+   * @param workflowModuleId The workflow module
+   * @param bpmnProcessId The primary BPMN process of the aggregate
+   * @param workflowAggregateId The aggregate's id, serialized
+   * @param userTaskId The task's id
+   * @return The task, or empty where this BPMS says nothing about it
+   */
+  default Optional<UserTaskReference> userTaskTheApplicationAsksFor(
+      final String workflowModuleId,
+      final String bpmnProcessId,
+      final String workflowAggregateId,
+      final String userTaskId) {
+
+    return userTaskOfAggregate(workflowModuleId, bpmnProcessId, workflowAggregateId, userTaskId);
+
+  }
+
+  /**
+   * Whether the BPMS may still roll back the end of a workflow after this half reported it.
+   * <p>
+   * The extension tells VanillaBP each end a half reports, and VanillaBP then never asks the BPMS
+   * whether that workflow still runs. That is only right for an end which stays. An engine which runs
+   * in the application but commits on its own may roll its step back after the report, and then the
+   * workflow runs on. A half of such an engine answers <code>true</code>. VanillaBP is not told the end
+   * then, and asks the BPMS once the row about the start of the workflow gets old.
+   * <p>
+   * {@link EventTransaction#NEW} does not say this. A remote engine uses it as well, and what it reports
+   * has happened for good.
+   * <p>
+   * The default answers <code>false</code>. That is right for a remote engine, and for an engine which
+   * ends the workflow in the transaction the end is written in.
+   *
+   * @return Whether a reported end may still be rolled back
+   */
+  default boolean aReportedEndMayBeRolledBack() {
+
+    return false;
+
+  }
 
   /**
    * Whether the workflow of an aggregate is gone from this BPMS for good, for example because the

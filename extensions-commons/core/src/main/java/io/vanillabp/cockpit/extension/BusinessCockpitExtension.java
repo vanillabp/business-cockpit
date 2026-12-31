@@ -45,6 +45,8 @@ import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowDetailsPrefill;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
+import io.vanillabp.cockpit.extension.spi.observability.ReportLogContext;
 import io.vanillabp.cockpit.extension.templating.EventTitles;
 import io.vanillabp.cockpit.extension.templating.Templating;
 import io.vanillabp.cockpit.extension.transport.BusinessCockpitTransport;
@@ -59,6 +61,8 @@ import io.vanillabp.integration.spi.PhaseTwoOutbox;
 import io.vanillabp.integration.spi.PhaseTwoPermanentFailure;
 import io.vanillabp.integration.spi.PhaseTwoRetryLater;
 import io.vanillabp.integration.spi.TransactionRunner;
+import io.vanillabp.integration.spi.observability.DebugTrail;
+import io.vanillabp.integration.spi.observability.LogContext;
 import io.vanillabp.spi.cockpit.Initiator;
 import io.vanillabp.spi.cockpit.usertask.UserTaskDetails;
 import io.vanillabp.spi.cockpit.usertask.UserTaskDetailsProvider;
@@ -240,25 +244,89 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
             BusinessCockpitOperations.publishUserTaskEvent(),
             (
                 call,
-                previouslyAttempted) -> dispatchUserTaskEvent(call, previouslyAttempted));
+                previouslyAttempted) -> inTheTrail(call, () -> dispatchUserTaskEvent(call)));
     registry
         .register(
             BusinessCockpitOperations.publishWorkflowEvent(),
             (
                 call,
-                previouslyAttempted) -> dispatchWorkflowEvent(call, previouslyAttempted));
+                previouslyAttempted) -> inTheTrail(call, () -> dispatchWorkflowEvent(call)));
     registry
         .register(
             BusinessCockpitOperations.addHistoryEntry(),
             (
                 call,
-                previouslyAttempted) -> dispatchHistoryEntry(call, previouslyAttempted));
+                previouslyAttempted) -> inTheTrail(call, () -> dispatchHistoryEntry(call)));
     registry
         .register(
             BusinessCockpitOperations.registerWorkflowModule(),
             (
                 call,
-                previouslyAttempted) -> dispatchWorkflowModuleRegistration(call));
+                previouslyAttempted) -> inTheTrail(call, () -> dispatchWorkflowModuleRegistration(call)));
+
+  }
+
+  /**
+   * Dispatches one entry. VanillaBP opened the logging context of the entry already. It does not know
+   * the names of the extension's arguments, so the task and the workflow are added here. What a failure
+   * means for the entry is said by the store of the outbox.
+   */
+  private static void inTheTrail(
+      final PhaseTwoCall call,
+      final Runnable dispatch) {
+
+    final var args = call.args();
+    LogContext.add(LogContext.WORKFLOW_ID, args.get(BusinessCockpitOperations.ARG_WORKFLOW_ID));
+    LogContext.add(LogContext.TASK_ID, args.get(BusinessCockpitOperations.ARG_USER_TASK_ID));
+    LogContext.add(LogContext.TASK_DEFINITION, args.get(BusinessCockpitOperations.ARG_TASK_DEFINITION));
+    dispatch.run();
+
+  }
+
+  /**
+   * Hands one report to the transport. The transport writes into the trail what came back.
+   *
+   * @param what What is sent, in the words of the trail
+   * @param eventId The id of the report, which the cockpit gets as well
+   * @param send Sends it
+   */
+  private void send(
+      final Object what,
+      final String eventId,
+      final Runnable send) {
+
+    if (DebugTrail.isOn()) {
+      DebugTrail
+          .step(
+              CockpitStep.SENDING_TO_COCKPIT, "{}, event '{}', through {}", what, eventId, transport.describe());
+    }
+    send.run();
+
+  }
+
+  private void send(
+      final UserTaskEvent event) {
+
+    LogContext.add(LogContext.WORKFLOW_ID, event.getWorkflowId());
+    LogContext.add(LogContext.TASK_ID, event.getUserTaskId());
+    LogContext.add(LogContext.TASK_DEFINITION, event.getTaskDefinition());
+    send(event.getEventKind(), event.getEventId(), () -> transport.publishUserTaskEvent(event));
+
+  }
+
+  private void send(
+      final WorkflowEvent event) {
+
+    LogContext.add(LogContext.WORKFLOW_ID, event.getWorkflowId());
+    send(event.getEventKind(), event.getEventId(), () -> transport.publishWorkflowEvent(event));
+
+  }
+
+  private void send(
+      final HistoryEntryEvent event) {
+
+    LogContext.add(LogContext.WORKFLOW_ID, event.workflowId());
+    send("an entry of the history", event.eventId(), () -> transport.addHistoryEntry(event));
 
   }
 
@@ -503,8 +571,24 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final EventTransaction transaction,
       final Class<?> workflowAggregateClass) {
 
+    try (var ignored = ReportLogContext.of(userTask)) {
+      return planUserTaskEvent(userTask, kind, bpmsEventId, timestamp, suspendedBy, transaction,
+          workflowAggregateClass);
+    }
+
+  }
+
+  private boolean planUserTaskEvent(
+      final UserTaskReference userTask,
+      final UserTaskEventKind kind,
+      final String bpmsEventId,
+      final OffsetDateTime timestamp,
+      final String suspendedBy,
+      final EventTransaction transaction,
+      final Class<?> workflowAggregateClass) {
+
     if (!configuration.isUserTasksEnabled()) {
-      return false;
+      return skippedBecauseUserTasksAreOff();
     }
 
     final var eventId = eventIdOf(bpmsEventId);
@@ -595,8 +679,64 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final EventTransaction transaction,
       final Class<?> workflowAggregateClass) {
 
+    try (var ignored = ReportLogContext.of(workflow)) {
+      final var written = planWorkflowEvent(
+          workflow, kind, bpmsEventId, timestamp, suspendedBy, transaction, workflowAggregateClass);
+      if (ends(kind)) {
+        tellVanillaBpTheEnd(workflow, timestamp);
+      }
+      return written;
+    }
+
+  }
+
+  /**
+   * Tells VanillaBP that a workflow ended, because a BPMS half heard of it. VanillaBP keeps the row
+   * about the start of a workflow for a while after its end. Without this it would have to ask the
+   * BPMS one day whether the workflow still runs.
+   * <p>
+   * This also happens where the application reports no workflows to the cockpit: the half heard of the
+   * end all the same. The end is written in the transaction which runs. On an embedded engine that is
+   * the one which ends the workflow. Where none runs, VanillaBP opens one, after the entry of the
+   * report was committed. An adapter which reports the same end changes nothing with it.
+   * <p>
+   * An end which the engine may still roll back is not told
+   * ({@link BusinessCockpitBpmsBridge#aReportedEndMayBeRolledBack}). Otherwise the row of a workflow
+   * which runs on would be deleted without a question.
+   */
+  private void tellVanillaBpTheEnd(
+      final WorkflowReference workflow,
+      final OffsetDateTime timestamp) {
+
+    final var bridge = bridges.get(workflow.adapterId());
+    if ((bridge != null) && bridge.aReportedEndMayBeRolledBack()) {
+      DebugTrail
+          .step(
+              CockpitStep.WORKFLOW_END_NOT_TOLD,
+              "the engine commits on its own and may still roll the end back, so VanillaBP asks it later");
+      return;
+    }
+    election
+        .get()
+        .reportWorkflowEnd(
+            workflow.workflowModuleId(), workflow.bpmnProcessId(), workflow.workflowAggregateId(), workflow
+                .workflowId(),
+            (timestamp == null ? OffsetDateTime.now() : timestamp).toInstant());
+    DebugTrail.step(CockpitStep.WORKFLOW_END_TOLD, "VanillaBP does not have to ask the BPMS for the end");
+
+  }
+
+  private boolean planWorkflowEvent(
+      final WorkflowReference workflow,
+      final WorkflowEventKind kind,
+      final String bpmsEventId,
+      final OffsetDateTime timestamp,
+      final String suspendedBy,
+      final EventTransaction transaction,
+      final Class<?> workflowAggregateClass) {
+
     if (!configuration.isWorkflowListEnabled()) {
-      return false;
+      return skippedBecauseWorkflowsAreOff();
     }
 
     final var eventId = eventIdOf(bpmsEventId);
@@ -653,29 +793,48 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final OffsetDateTime timestamp,
       final Class<?> workflowAggregateClass) {
 
+    final var workflow = new WorkflowReference(
+        adapterId, workflowModuleId, bpmnProcessId, processVersion, workflowAggregateId, workflowId);
+    try (var ignored = ReportLogContext.of(workflow)) {
+      return planWorkflowChange(workflow, timestamp, workflowAggregateClass);
+    }
+
+  }
+
+  private boolean planWorkflowChange(
+      final WorkflowReference workflow,
+      final OffsetDateTime timestamp,
+      final Class<?> workflowAggregateClass) {
+
     if (!configuration.isWorkflowListEnabled()) {
-      return false;
+      return skippedBecauseWorkflowsAreOff();
     }
 
     final var args = new LinkedHashMap<String, String>();
     put(args, BusinessCockpitOperations.ARG_EVENT_KIND, WorkflowEventKind.UPDATED.name());
-    put(args, BusinessCockpitOperations.ARG_WORKFLOW_ID, workflowId);
-    put(args, BusinessCockpitOperations.ARG_PROCESS_VERSION, processVersion);
+    put(args, BusinessCockpitOperations.ARG_WORKFLOW_ID, workflow.workflowId());
+    put(args, BusinessCockpitOperations.ARG_PROCESS_VERSION, workflow.processVersion());
     put(args, BusinessCockpitOperations.ARG_EVENT_ID, eventIdOf(null));
     put(args, BusinessCockpitOperations.ARG_TIMESTAMP, moments.of(timestamp).toString());
     put(args, BusinessCockpitOperations.ARG_RESOLVED_WHEN_DISPATCHED, Boolean.TRUE.toString());
+    DebugTrail
+        .step(
+            CockpitStep.REPORT_LEFT_TO_THE_DISPATCH, "{}, event '{}'",
+            args.get(BusinessCockpitOperations.ARG_EVENT_KIND),
+            args.get(BusinessCockpitOperations.ARG_EVENT_ID));
 
     return schedule(
         new ReportBeingPlanned(
-            BusinessCockpitOperations.PUBLISH_WORKFLOW_EVENT, workflowModuleId, bpmnProcessId, adapterId, workflowAggregateClass, () -> PhaseTwoCall
-                .of(
-                    BusinessCockpitOperations.publishWorkflowEvent(),
-                    workflowModuleId,
-                    bpmnProcessId,
-                    workflowAggregateId,
-                    adapterId,
-                    args)
-                .replacingWhatIsStillWaiting()),
+            BusinessCockpitOperations.PUBLISH_WORKFLOW_EVENT, workflow.workflowModuleId(), workflow
+                .bpmnProcessId(), workflow.adapterId(), workflowAggregateClass, () -> PhaseTwoCall
+                    .of(
+                        BusinessCockpitOperations.publishWorkflowEvent(),
+                        workflow.workflowModuleId(),
+                        workflow.bpmnProcessId(),
+                        workflow.workflowAggregateId(),
+                        workflow.adapterId(),
+                        args)
+                    .replacingWhatIsStillWaiting()),
         EventTransaction.CURRENT);
 
   }
@@ -705,8 +864,19 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final OffsetDateTime timestamp,
       final Class<?> workflowAggregateClass) {
 
+    try (var ignored = ReportLogContext.of(userTask)) {
+      return planUserTaskChange(userTask, timestamp, workflowAggregateClass);
+    }
+
+  }
+
+  private boolean planUserTaskChange(
+      final UserTaskReference userTask,
+      final OffsetDateTime timestamp,
+      final Class<?> workflowAggregateClass) {
+
     if (!configuration.isUserTasksEnabled()) {
-      return false;
+      return skippedBecauseUserTasksAreOff();
     }
 
     final var args = new LinkedHashMap<String, String>();
@@ -719,6 +889,11 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     put(args, BusinessCockpitOperations.ARG_EVENT_ID, eventIdOf(null));
     put(args, BusinessCockpitOperations.ARG_TIMESTAMP, moments.of(timestamp).toString());
     put(args, BusinessCockpitOperations.ARG_RESOLVED_WHEN_DISPATCHED, Boolean.TRUE.toString());
+    DebugTrail
+        .step(
+            CockpitStep.REPORT_LEFT_TO_THE_DISPATCH, "{}, event '{}'",
+            args.get(BusinessCockpitOperations.ARG_EVENT_KIND),
+            args.get(BusinessCockpitOperations.ARG_EVENT_ID));
 
     return schedule(
         new ReportBeingPlanned(
@@ -760,8 +935,29 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final HistoryEntryEvent entry,
       final Class<?> workflowAggregateClass) {
 
-    if (entry.userTaskId() == null ? !configuration.isWorkflowListEnabled() : !configuration.isUserTasksEnabled()) {
-      return false;
+    try (var ignored = LogContext
+        .open(
+            BusinessCockpitOperations.ADD_HISTORY_ENTRY, entry.workflowModuleId(), bpmnProcessId, workflowAggregateId)
+        .with(LogContext.ADAPTER, adapterId)
+        .with(LogContext.WORKFLOW_ID, entry.workflowId())
+        .with(LogContext.TASK_ID, entry.userTaskId())) {
+      return planHistoryEntry(adapterId, bpmnProcessId, workflowAggregateId, entry, workflowAggregateClass);
+    }
+
+  }
+
+  private boolean planHistoryEntry(
+      final String adapterId,
+      final String bpmnProcessId,
+      final String workflowAggregateId,
+      final HistoryEntryEvent entry,
+      final Class<?> workflowAggregateClass) {
+
+    if ((entry.userTaskId() == null) && !configuration.isWorkflowListEnabled()) {
+      return skippedBecauseWorkflowsAreOff();
+    }
+    if ((entry.userTaskId() != null) && !configuration.isUserTasksEnabled()) {
+      return skippedBecauseUserTasksAreOff();
     }
 
     final var args = new LinkedHashMap<String, String>();
@@ -786,6 +982,26 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
                         args,
                         ReportPayload.of(entry))),
         EventTransaction.CURRENT);
+
+  }
+
+  private static boolean skippedBecauseUserTasksAreOff() {
+
+    DebugTrail
+        .step(
+            CockpitStep.REPORT_SKIPPED, "'{}' is false", ConfigurationKeys
+                .globalKey(ConfigurationKeys.USER_TASKS_ENABLED));
+    return false;
+
+  }
+
+  private static boolean skippedBecauseWorkflowsAreOff() {
+
+    DebugTrail
+        .step(
+            CockpitStep.REPORT_SKIPPED, "'{}' is false", ConfigurationKeys
+                .globalKey(ConfigurationKeys.WORKFLOW_LIST_ENABLED));
+    return false;
 
   }
 
@@ -987,18 +1203,17 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
                       ? "none"
                       : String.join(", ", configuration.getWorkflowModuleIds())));
     }
-    if (!workflowModulesRegistered.get() || !startedWorkflowModules.contains(workflowModuleId)) {
-      logger
-          .debug(
-              "The group hierarchy of workflow module '{}' changed before the module was registered at the Business Cockpit; the registration at startup will carry it",
-              workflowModuleId);
-      return;
+    try (var ignored = contextOfTheRegistration(workflowModuleId)) {
+      DebugTrail.step(CockpitStep.CALLED_BY_APPLICATION, "the group hierarchy of the workflow module changed");
+      if (!workflowModulesRegistered.get() || !startedWorkflowModules.contains(workflowModuleId)) {
+        DebugTrail
+            .step(
+                CockpitStep.REPORT_SKIPPED,
+                "the workflow module is not registered yet, and the registration at startup carries the change");
+        return;
+      }
+      scheduleRegistration(workflowModuleId);
     }
-    logger
-        .info(
-            "The group hierarchy of workflow module '{}' changed, registering the module at the Business Cockpit again",
-            workflowModuleId);
-    scheduleRegistration(workflowModuleId);
 
   }
 
@@ -1021,22 +1236,34 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
   private void scheduleRegistration(
       final String workflowModuleId) {
 
-    requireTransactionFor(null)
-        .requireNew(() -> outbox
-            .ofWorkflowModuleRegistration(
-                workflowModuleId,
-                bpmnProcessesPerWorkflowModule
-                    .getOrDefault(workflowModuleId, Set.of()))
-            .scheduleReplacingWhatIsStillWaiting(
-                PhaseTwoCall
-                    .of(
-                        BusinessCockpitOperations.registerWorkflowModule(),
-                        workflowModuleId,
-                        BusinessCockpitOperations.EVERY_BPMN_PROCESS,
-                        null,
-                        null,
-                        Map.of())
-                    .replacingWhatIsStillWaiting()));
+    try (var ignored = contextOfTheRegistration(workflowModuleId)) {
+      requireTransactionFor(null)
+          .requireNew(() -> outbox
+              .ofWorkflowModuleRegistration(
+                  workflowModuleId,
+                  bpmnProcessesPerWorkflowModule
+                      .getOrDefault(workflowModuleId, Set.of()))
+              .scheduleReplacingWhatIsStillWaiting(
+                  PhaseTwoCall
+                      .of(
+                          BusinessCockpitOperations.registerWorkflowModule(),
+                          workflowModuleId,
+                          BusinessCockpitOperations.EVERY_BPMN_PROCESS,
+                          null,
+                          null,
+                          Map.of())
+                      .replacingWhatIsStillWaiting()));
+    }
+
+  }
+
+  private static LogContext contextOfTheRegistration(
+      final String workflowModuleId) {
+
+    return LogContext
+        .open(
+            BusinessCockpitOperations.REGISTER_WORKFLOW_MODULE, workflowModuleId,
+            BusinessCockpitOperations.EVERY_BPMN_PROCESS, null);
 
   }
 
@@ -1213,6 +1440,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     final var prefill = prefilledUserTaskDetails(userTask);
     if (prefill.isEmpty() && !ends(kind)) {
       reportDropped(described(userTask), kind.name(), userTask.adapterId());
+      DebugTrail.step(CockpitStep.REPORT_DROPPED, "{}: the BPMS half says nothing about the user task", kind);
       return null;
     }
     return PhaseTwoCall
@@ -1246,7 +1474,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
 
     final var event = buildUserTaskEvent(userTask, kind, eventId, timestamp);
     if (prefill.isEmpty()) {
-      reportedWithoutDetails(described(userTask), kind.name(), userTask.adapterId());
+      reportedWithoutDetails(kind, eventId);
       event.setInitiator(Initiator.SYSTEM);
       return event;
     }
@@ -1257,6 +1485,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
         userTask.taskDefinition(), "the event "
             + kind.name());
     fillTitles(event, prefill.get());
+    DebugTrail.step(CockpitStep.REPORT_BUILT, "{}, event '{}'", kind, eventId);
     return event;
 
   }
@@ -1291,6 +1520,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     final var prefill = prefilledWorkflowDetails(workflow);
     if (prefill.isEmpty() && !ends(kind)) {
       reportDropped(described(workflow), kind.name(), workflow.adapterId());
+      DebugTrail.step(CockpitStep.REPORT_DROPPED, "{}: the BPMS half says nothing about the workflow", kind);
       return null;
     }
     return PhaseTwoCall
@@ -1325,7 +1555,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     final var module = configuration.workflowModule(workflow.workflowModuleId());
     final var event = buildWorkflowEvent(workflow, kind, eventId, timestamp);
     if (prefill.isEmpty()) {
-      reportedWithoutDetails(described(workflow), kind.name(), workflow.adapterId());
+      reportedWithoutDetails(kind, eventId);
       event.setInitiator(Initiator.SYSTEM);
       return event;
     }
@@ -1339,22 +1569,22 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     event.setSuspendedBy(prefill.get().suspendedBy());
     // set before the details provider runs, so a comment of the module replaces it
     event.setComment(prefill.get().comment());
-    handlers
-        .invoke(
-            HandlerCall
-                .of(
-                    WorkflowDetailsProvider.class, workflow.workflowModuleId(),
-                    workflow.bpmnProcessId())
-                .processVersion(workflow.processVersion())
-                .workflowAggregateId(workflow.workflowAggregateId())
-                .payload(event)
-                .build())
+    askTheDetailsProvider(
+        HandlerCall
+            .of(
+                WorkflowDetailsProvider.class, workflow.workflowModuleId(),
+                workflow.bpmnProcessId())
+            .processVersion(workflow.processVersion())
+            .workflowAggregateId(workflow.workflowAggregateId())
+            .payload(event)
+            .build())
         .map(WorkflowDetails.class::cast)
         .ifPresent(event::applyReturnedDetails);
     requireAnInitiator(
         event, workflow.workflowModuleId(), workflow.bpmnProcessId(), null, "the event "
             + kind.name());
     EventTitles.fill(event, module, templating, prefill.get().bpmnProcessName());
+    DebugTrail.step(CockpitStep.REPORT_BUILT, "{}, event '{}'", kind, eventId);
     return event;
 
   }
@@ -1399,18 +1629,16 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
   }
 
   private void dispatchUserTaskEvent(
-      final PhaseTwoCall call,
-      final boolean previouslyAttempted) {
+      final PhaseTwoCall call) {
 
     if (call.args().containsKey(BusinessCockpitOperations.ARG_RESOLVED_WHEN_DISPATCHED)) {
-      dispatchUserTaskChange(call, previouslyAttempted);
+      dispatchUserTaskChange(call);
       return;
     }
-    transport
-        .publishUserTaskEvent(
-            call.hasPayload()
-                ? ReportPayload.userTaskEvent(call.payload())
-                : userTaskEventWithoutItsReport(call));
+    send(
+        call.hasPayload()
+            ? ReportPayload.userTaskEvent(call.payload())
+            : userTaskEventWithoutItsReport(call));
 
   }
 
@@ -1427,23 +1655,23 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * warning, as for a change ({@link #endsBecauseItIsGone}).
    */
   private void dispatchHistoryEntry(
-      final PhaseTwoCall entry,
-      final boolean previouslyAttempted) {
+      final PhaseTwoCall entry) {
 
     if (!entry.hasPayload()) {
       logger
           .warn(
               "Dropping an entry of the history of aggregate '{}' of '{}/{}': it has lost its texts. An outbox entry and its payload are written together, so check that this application writes both in one transaction.",
               entry.workflowAggregateId(), entry.workflowModuleId(), entry.bpmnProcessId());
+      DebugTrail.step(CockpitStep.REPORT_DROPPED, "the entry of the history lost its texts");
       return;
     }
     final var event = ReportPayload.historyEntryEvent(entry.payload());
     if (event.workflowId() != null) {
-      transport.addHistoryEntry(event);
+      send(event);
       return;
     }
 
-    final var call = withItsAdapter(entry, event.timestamp(), previouslyAttempted);
+    final var call = withItsAdapter(entry, event.timestamp());
     final var bridge = bridgeOf(call.adapterId());
     final var workflowIds = readInOneTransaction(
         aggregateOf(call.workflowModuleId(), call.bpmnProcessId(), null),
@@ -1456,20 +1684,28 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
               .whyTheWorkflowIsGone(
                   call.workflowModuleId(), call.bpmnProcessId(), call.workflowAggregateId(),
                   theWindowIsOver))) {
-        tryTheChangeAgainLater(waited, previouslyAttempted, waitingFor);
+        tryTheChangeAgainLater(waited, waitingFor);
       }
       return;
     }
+    theHalfNamed(workflowIds.size(), "workflow(s)");
     workflowIds
         .forEach(
-            workflowId -> transport
-                .addHistoryEntry(
-                    event
-                        .forWorkflow(
-                            workflowIds.size() == 1
-                                ? event.eventId()
-                                : "%s-%s".formatted(event.eventId(), workflowId),
-                            workflowId)));
+            workflowId -> send(
+                event
+                    .forWorkflow(
+                        workflowIds.size() == 1
+                            ? event.eventId()
+                            : "%s-%s".formatted(event.eventId(), workflowId),
+                        workflowId)));
+
+  }
+
+  private static void theHalfNamed(
+      final int howMany,
+      final String what) {
+
+    DebugTrail.step(CockpitStep.CHANGE_RESOLVED, "the BPMS half named {} {}", howMany, what);
 
   }
 
@@ -1496,30 +1732,27 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
         .orElseGet(() -> {
           // the report has to name a workflow. The cockpit knows the one of every task it holds, and
           // takes that instead of this one
-          logger
-              .info(
-                  "Adding an entry to the history of user task '{}' with workflow '{}': aggregate '{}' of '{}/{}' has {} workflows, and the BPMS half of adapter '{}' does not name the task any more. A Business Cockpit which knows the task uses the workflow it stored for it.",
-                  event.userTaskId(), workflowIds.getFirst(), call.workflowAggregateId(), call
-                      .workflowModuleId(),
-                  call.bpmnProcessId(), workflowIds.size(), call.adapterId());
+          DebugTrail
+              .step(
+                  CockpitStep.CHANGE_RESOLVED,
+                  "the BPMS half names {} workflows and does not know the user task any more, so the entry is sent with the first one",
+                  workflowIds.size());
           return List.of(workflowIds.getFirst());
         });
 
   }
 
   private void dispatchWorkflowEvent(
-      final PhaseTwoCall call,
-      final boolean previouslyAttempted) {
+      final PhaseTwoCall call) {
 
     if (call.args().containsKey(BusinessCockpitOperations.ARG_RESOLVED_WHEN_DISPATCHED)) {
-      dispatchWorkflowChange(call, previouslyAttempted);
+      dispatchWorkflowChange(call);
       return;
     }
-    transport
-        .publishWorkflowEvent(
-            call.hasPayload()
-                ? ReportPayload.workflowEvent(call.payload())
-                : workflowEventWithoutItsReport(call));
+    send(
+        call.hasPayload()
+            ? ReportPayload.workflowEvent(call.payload())
+            : workflowEventWithoutItsReport(call));
 
   }
 
@@ -1543,13 +1776,12 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * promises at-least-once delivery anyway, so this is fine.
    */
   private void dispatchWorkflowChange(
-      final PhaseTwoCall entry,
-      final boolean previouslyAttempted) {
+      final PhaseTwoCall entry) {
 
     final var args = entry.args();
     final var eventId = args.get(BusinessCockpitOperations.ARG_EVENT_ID);
     final var timestamp = parseTimestamp(args.get(BusinessCockpitOperations.ARG_TIMESTAMP));
-    final var call = withItsAdapter(entry, timestamp, previouslyAttempted);
+    final var call = withItsAdapter(entry, timestamp);
     final var bridge = bridgeOf(call.adapterId());
     final var reports = readInOneTransaction(
         aggregateOf(call.workflowModuleId(), call.bpmnProcessId(), null),
@@ -1560,8 +1792,10 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
           if (workflows.isEmpty()) {
             return List.<WorkflowEvent>of();
           }
+          theHalfNamed(workflows.size(), "workflow(s)");
           final var built = new LinkedList<WorkflowEvent>();
           for (final var workflow : workflows) {
+            LogContext.add(LogContext.WORKFLOW_ID, workflow.workflowId());
             final var prefill = bridge.prefilledWorkflowDetails(workflow);
             if (prefill.isEmpty()) {
               return List.<WorkflowEvent>of();
@@ -1583,11 +1817,11 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
               .whyTheWorkflowIsGone(
                   call.workflowModuleId(), call.bpmnProcessId(), call.workflowAggregateId(),
                   theWindowIsOver))) {
-        tryTheChangeAgainLater(waited, previouslyAttempted, waitingFor);
+        tryTheChangeAgainLater(waited, waitingFor);
       }
       return;
     }
-    reports.forEach(transport::publishWorkflowEvent);
+    reports.forEach(this::send);
 
   }
 
@@ -1610,13 +1844,12 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * ({@link #endsBecauseItIsGone}).
    */
   private void dispatchUserTaskChange(
-      final PhaseTwoCall entry,
-      final boolean previouslyAttempted) {
+      final PhaseTwoCall entry) {
 
     final var args = entry.args();
     final var eventId = args.get(BusinessCockpitOperations.ARG_EVENT_ID);
     final var timestamp = parseTimestamp(args.get(BusinessCockpitOperations.ARG_TIMESTAMP));
-    final var call = withItsAdapter(entry, timestamp, previouslyAttempted);
+    final var call = withItsAdapter(entry, timestamp);
     final var bridge = bridgeOf(call.adapterId());
     final var named = userTaskOf(call);
     final var reports = readInOneTransaction(
@@ -1626,8 +1859,12 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
           if (userTasks.isEmpty()) {
             return Optional.<List<UserTaskEvent>>empty();
           }
+          theHalfNamed(userTasks.get().size(), "user task(s)");
           final var built = new LinkedList<UserTaskEvent>();
           for (final var userTask : userTasks.get()) {
+            LogContext.add(LogContext.WORKFLOW_ID, userTask.workflowId());
+            LogContext.add(LogContext.TASK_ID, userTask.userTaskId());
+            LogContext.add(LogContext.TASK_DEFINITION, userTask.taskDefinition());
             final var prefill = bridge.prefilledUserTaskDetails(userTask);
             if (prefill.isEmpty()) {
               return Optional.<List<UserTaskEvent>>empty();
@@ -1646,19 +1883,15 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final var waited = waitedSince(timestamp);
       if (!endsBecauseItIsGone(
           waitingFor, waited, theWindowIsOver -> bridge.whyTheUserTaskIsGone(named))) {
-        tryTheChangeAgainLater(waited, previouslyAttempted, waitingFor);
+        tryTheChangeAgainLater(waited, waitingFor);
       }
       return;
     }
     if (reports.get().isEmpty()) {
-      logger
-          .debug(
-              "Not reporting the change of the user tasks of aggregate '{}' of '{}/{}' to the Business Cockpit: the BPMS half of adapter '{}' names no open user task of it",
-              call.workflowAggregateId(), call.workflowModuleId(), call.bpmnProcessId(), call
-                  .adapterId());
+      DebugTrail.step(CockpitStep.REPORT_SKIPPED, "the aggregate has no open user task");
       return;
     }
-    reports.get().forEach(transport::publishUserTaskEvent);
+    reports.get().forEach(this::send);
 
   }
 
@@ -1682,7 +1915,6 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    *
    * @param call The entry as the outbox read it
    * @param timestamp When the change happened
-   * @param previouslyAttempted Whether the outbox dispatched the entry before
    * @return The entry, naming its adapter
    * @throws PhaseTwoRetryLater While the election has not answered, or names no adapter and the
    *           window is open
@@ -1690,8 +1922,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    */
   private PhaseTwoCall withItsAdapter(
       final PhaseTwoCall call,
-      final OffsetDateTime timestamp,
-      final boolean previouslyAttempted) {
+      final OffsetDateTime timestamp) {
 
     if (call.adapterId() != null) {
       return call;
@@ -1706,18 +1937,18 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
           .map(WorkflowLocation::adapterId);
     } catch (final IllegalStateException e) {
       // no workflow service serves the process any more, and the election would say the same
-      return noAdapterYet(call, timestamp, previouslyAttempted, e);
+      return noAdapterYet(call, timestamp, e);
     }
     if (recorded.isPresent()) {
       electionInTheBackground.forget(question);
-      return namingItsAdapter(call, recorded.get());
+      return namingItsAdapter(call, recorded.get(), "VanillaBP wrote it down");
     }
 
     final var answer = electionInTheBackground
         .answerTo(question)
         .orElseThrow(() -> comeBackForTheAnswer(call, question));
     if (answer.adapterId() != null) {
-      return namingItsAdapter(call, answer.adapterId());
+      return namingItsAdapter(call, answer.adapterId(), "the election named it");
     }
     if (answer.failure() instanceof final IllegalStateException noAdapter) {
       final var endOfTheWindow = timestamp.toInstant().plus(CHANGE_RESOLUTION_WINDOW);
@@ -1730,7 +1961,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
           throw comeBackForTheAnswer(call, question);
         }
       }
-      return noAdapterYet(call, timestamp, previouslyAttempted, noAdapter);
+      return noAdapterYet(call, timestamp, noAdapter);
     }
     // any other failure is the outbox's to count, as if the election had been asked right here
     electionInTheBackground.forget(question);
@@ -1743,8 +1974,11 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
 
   private static PhaseTwoCall namingItsAdapter(
       final PhaseTwoCall call,
-      final String adapterId) {
+      final String adapterId,
+      final String how) {
 
+    LogContext.add(LogContext.ADAPTER, adapterId);
+    DebugTrail.step(CockpitStep.BPMS_ELECTED, "{}", how);
     return new PhaseTwoCall(
         call.operation(), call.workflowModuleId(), call.bpmnProcessId(), call
             .workflowAggregateId(), adapterId, call.args(), call.idempotencyKey(), call.payload(), call
@@ -1756,14 +1990,9 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
   private static PhaseTwoCall noAdapterYet(
       final PhaseTwoCall call,
       final OffsetDateTime timestamp,
-      final boolean previouslyAttempted,
       final IllegalStateException answer) {
 
-    logger
-        .debug(
-            "The election names no adapter for aggregate '{}' of '{}/{}' yet",
-            call.workflowAggregateId(), call.workflowModuleId(), call.bpmnProcessId(), answer);
-    tryTheChangeAgainLater(call, timestamp, previouslyAttempted, WaitingFor.adapter(call, answer));
+    tryTheChangeAgainLater(waitedSince(timestamp), WaitingFor.adapter(call, answer));
     throw answer;
 
   }
@@ -1888,12 +2117,15 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
     final var gone = half.apply(isOver(waited));
     gone
         .ifPresent(
-            reason -> logger
-                .warn(
-                    "Dropping {}, so the Business Cockpit keeps what it showed before. {} says that it is gone: {}. Nothing has to be done.",
-                    waitingFor.change(),
-                    waitingFor.askerAtTheStartOfASentence(),
-                    reason));
+            reason -> {
+              logger
+                  .warn(
+                      "Dropping {}, so the Business Cockpit keeps what it showed before. {} says that it is gone: {}. Nothing has to be done.",
+                      waitingFor.change(),
+                      waitingFor.askerAtTheStartOfASentence(),
+                      reason);
+              DebugTrail.step(CockpitStep.REPORT_DROPPED, "its BPMS removed what it is about");
+            });
     return gone.isPresent();
 
   }
@@ -1934,46 +2166,13 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * entries, which shows how to find the entry and open it again, and it names the column the
    * entry keeps its reason in.
    *
-   * @param call The entry's call
-   * @param timestamp When the change happened
-   * @param previouslyAttempted Whether the outbox dispatched the entry before
-   * @throws PhaseTwoRetryLater While the window is open
-   * @throws PhaseTwoPermanentFailure Once the change waited the whole window
-   */
-  static void tryTheChangeAgainLater(
-      final PhaseTwoCall call,
-      final OffsetDateTime timestamp,
-      final boolean previouslyAttempted) {
-
-    tryTheChangeAgainLater(call, timestamp, previouslyAttempted, WaitingFor.workflow(call));
-
-  }
-
-  /**
-   * Gives a change back to the outbox while its BPMS has not written what it is about, or blocks
-   * its entry once it waited for {@link #CHANGE_RESOLUTION_WINDOW}. The workflow way and the
-   * user-task way share the window and the distances, and the log names what was waited for.
-   *
-   * @param call The entry's call
-   * @param timestamp When the change happened
-   * @param previouslyAttempted Whether the outbox dispatched the entry before
+   * @param waited How long the change has waited since it happened
    * @param waitingFor What the change waits for, in the words of the log
    * @throws PhaseTwoRetryLater While the window is open
    * @throws PhaseTwoPermanentFailure Once the change waited the whole window
    */
   static void tryTheChangeAgainLater(
-      final PhaseTwoCall call,
-      final OffsetDateTime timestamp,
-      final boolean previouslyAttempted,
-      final WaitingFor waitingFor) {
-
-    tryTheChangeAgainLater(waitedSince(timestamp), previouslyAttempted, waitingFor);
-
-  }
-
-  private static void tryTheChangeAgainLater(
       final Duration waited,
-      final boolean previouslyAttempted,
       final WaitingFor waitingFor) {
 
     if (isOver(waited)) {
@@ -1993,15 +2192,14 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
                   waitingFor.askerAtTheStartOfASentence(), waitingFor.missing(), CHANGE_RESOLUTION_WINDOW,
                   waitingFor.change()), null);
     }
-    if (!previouslyAttempted) {
-      logger
-          .info(
-              "Reporting {} to the Business Cockpit later: {} names {} yet, which is what a BPMS writing a storage behind its engine answers while it is behind. The report is tried again for up to {}.",
-              waitingFor.change(),
-              waitingFor.asker(),
-              waitingFor.missing(),
-              CHANGE_RESOLUTION_WINDOW);
-    }
+    // an outbox does not count an entry which comes back like this, so nothing here knows the first
+    // attempt from a later one. A line above DEBUG would come with each of the 46 attempts
+    DebugTrail
+        .step(
+            CockpitStep.CHANGE_NOT_RESOLVED_YET,
+            "{} names {} yet, as a BPMS does while its storage is behind its engine",
+            waitingFor.asker(),
+            waitingFor.missing());
     throw new PhaseTwoRetryLater(
         "%s names %s yet, which is %s"
             .formatted(waitingFor.askerAtTheStartOfASentence(), waitingFor.missing(), waitingFor
@@ -2186,7 +2384,7 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
             .workflowModuleUri(), RegisterWorkflowModuleEvent.TASK_PROVIDER_API_URI_PATH, RegisterWorkflowModuleEvent.WORKFLOW_PROVIDER_API_URI_PATH, provider == null
                 ? List.of()
                 : provider.getAccessibleToGroups(), configuration.groupHierarchyOf(module.workflowModuleId()));
-    transport.registerWorkflowModule(event);
+    send("the registration of the workflow module", event.eventId(), () -> transport.registerWorkflowModule(event));
 
   }
 
@@ -2295,10 +2493,33 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
           }
         });
     prefill.multiInstances().forEach(call::multiInstance);
-    handlers
-        .invoke(call.build())
+    askTheDetailsProvider(call.build())
         .map(UserTaskDetails.class::cast)
         .ifPresent(event::applyReturnedDetails);
+
+  }
+
+  /**
+   * Calls the details provider of the application, if it has one for this task or workflow. The trail
+   * names neither what it read nor what it returned.
+   */
+  private Optional<?> askTheDetailsProvider(
+      final HandlerCall call) {
+
+    DebugTrail.step(CockpitStep.ASKING_DETAILS_PROVIDER, "if the application has one");
+    final Optional<?> details;
+    try {
+      details = handlers.invoke(call);
+    } catch (final RuntimeException | Error e) {
+      DebugTrail.step(CockpitStep.DETAILS_PROVIDER_THREW, "{}", e.getClass().getName());
+      throw e;
+    }
+    DebugTrail
+        .step(
+            CockpitStep.DETAILS_PROVIDER_ANSWERED, details.isPresent()
+                ? "it returned details"
+                : "nothing came back: the application has no provider for this, or it returned nothing");
+    return details;
 
   }
 
@@ -2461,11 +2682,22 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final ReportBeingPlanned report,
       final EventTransaction transaction) {
 
+    try {
+      return scheduleInItsTransaction(report, transaction);
+    } catch (final RuntimeException | Error e) {
+      DebugTrail.step(CockpitStep.REPORT_FAILED, "{}", e.getClass().getName());
+      throw e;
+    }
+
+  }
+
+  private boolean scheduleInItsTransaction(
+      final ReportBeingPlanned report,
+      final EventTransaction transaction) {
+
     if (!configuration.reportsToTheCockpit(report.workflowModuleId())) {
-      logger
-          .debug(
-              "Not reporting anything of workflow module '{}': it configured none of the Business Cockpit's settings",
-              report.workflowModuleId());
+      DebugTrail
+          .step(CockpitStep.REPORT_SKIPPED, "the workflow module configured none of the Business Cockpit's settings");
       return false;
     }
     final var aggregateClass = aggregateOf(
@@ -2586,16 +2818,13 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
    * case that happened to.
    */
   private static void reportedWithoutDetails(
-      final String what,
-      final String kind,
-      final String adapterId) {
+      final Enum<?> kind,
+      final String eventId) {
 
-    logger
-        .info(
-            "Reporting {} as {} to the Business Cockpit without details: the BPMS half of adapter '{}' says nothing about it",
-            what,
-            kind,
-            adapterId);
+    DebugTrail
+        .step(
+            CockpitStep.REPORT_BUILT, "{} without details, event '{}': the BPMS half says nothing about it", kind,
+            eventId);
 
   }
 
@@ -2709,6 +2938,8 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final String suspendedBy) {
 
     event.setInitiator(suspendedBy);
+    DebugTrail.step(CockpitStep.REPORT_BUILT, "{} with the identifiers alone, event '{}'", event.getEventKind(),
+        event.getEventId());
     return event;
 
   }
@@ -2719,6 +2950,8 @@ public class BusinessCockpitExtension implements BusinessCockpitEventPublisher {
       final String suspendedBy) {
 
     event.setInitiator(suspendedBy);
+    DebugTrail.step(CockpitStep.REPORT_BUILT, "{} with the identifiers alone, event '{}'", event.getEventKind(),
+        event.getEventId());
     return event;
 
   }

@@ -73,7 +73,9 @@ public class ChangeResolvedWhenDispatchedTest {
 
     final var givenBack = assertThrows(
         PhaseTwoRetryLater.class,
-        () -> BusinessCockpitExtension.tryTheChangeAgainLater(unnamedChange(), happened, true));
+        () -> BusinessCockpitExtension
+            .tryTheChangeAgainLater(
+                waitedSince(happened), BusinessCockpitExtension.WaitingFor.workflow(unnamedChange())));
 
     assertTrue(
         givenBack.getRetryAfter().compareTo(Duration.ofSeconds(6)) >= 0,
@@ -93,7 +95,9 @@ public class ChangeResolvedWhenDispatchedTest {
 
     final var blocked = assertThrows(
         PhaseTwoPermanentFailure.class,
-        () -> BusinessCockpitExtension.tryTheChangeAgainLater(unnamedChange(), happened, true));
+        () -> BusinessCockpitExtension
+            .tryTheChangeAgainLater(
+                waitedSince(happened), BusinessCockpitExtension.WaitingFor.workflow(unnamedChange())));
 
     assertTrue(PhaseTwoPermanentFailure.isPermanent(blocked));
     final var logged = output.getAllOfThisTest();
@@ -151,20 +155,12 @@ public class ChangeResolvedWhenDispatchedTest {
         .minusSeconds(1);
     final var userTask = new UserTaskReference(
         "camunda8", "module", "Process", null, "aggregate-1", null, "4711", null, null);
-    final var call = PhaseTwoCall
-        .of(
-            BusinessCockpitOperations.publishUserTaskEvent(), "module", "Process", "aggregate-1", "camunda8",
-            Map
-                .of(
-                    BusinessCockpitOperations.ARG_EVENT_KIND, "UPDATED",
-                    BusinessCockpitOperations.ARG_USER_TASK_ID, "4711",
-                    BusinessCockpitOperations.ARG_RESOLVED_WHEN_DISPATCHED, "true"));
 
     assertThrows(
         PhaseTwoPermanentFailure.class,
         () -> BusinessCockpitExtension
             .tryTheChangeAgainLater(
-                call, happened, true, BusinessCockpitExtension.WaitingFor.userTask(userTask)));
+                waitedSince(happened), BusinessCockpitExtension.WaitingFor.userTask(userTask)));
 
     final var logged = output.getAllOfThisTest();
     assertTrue(
@@ -187,8 +183,7 @@ public class ChangeResolvedWhenDispatchedTest {
         PhaseTwoRetryLater.class,
         () -> BusinessCockpitExtension
             .tryTheChangeAgainLater(
-                unnamedChange(), OffsetDateTime.now().minusMinutes(1), true,
-                BusinessCockpitExtension.WaitingFor.userTask(userTask)));
+                Duration.ofMinutes(1), BusinessCockpitExtension.WaitingFor.userTask(userTask)));
 
     assertTrue(givenBack.getRetryAfter().compareTo(Duration.ofSeconds(6)) >= 0);
 
@@ -224,6 +219,13 @@ public class ChangeResolvedWhenDispatchedTest {
             args)
         .idempotencyKey()
         .orElseThrow();
+
+  }
+
+  private static Duration waitedSince(
+      final OffsetDateTime happened) {
+
+    return Duration.between(happened, OffsetDateTime.now());
 
   }
 

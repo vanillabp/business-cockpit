@@ -114,6 +114,14 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <!-- reads what VanillaBP and the extension log, shared with every other extension
+        repository -->
+      <groupId>${project.groupId}</groupId>
+      <artifactId>extensions-commons-test-support</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <!-- one test sends through a broker in a container, so that the bytes the cockpit
         server reads are the bytes a broker handed on. The version comes from
         parents/shared. -->

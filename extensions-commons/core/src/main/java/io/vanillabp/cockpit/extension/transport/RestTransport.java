@@ -20,8 +20,10 @@ import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
 import io.vanillabp.cockpit.extension.event.RegisterWorkflowModuleEvent;
 import io.vanillabp.cockpit.extension.event.UserTaskEvent;
 import io.vanillabp.cockpit.extension.event.WorkflowEvent;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
 import io.vanillabp.integration.spi.PhaseTwoPermanentFailure;
 import io.vanillabp.integration.spi.PhaseTwoRetryLater;
+import io.vanillabp.integration.spi.observability.DebugTrail;
 
 /**
  * Reports events to the cockpit server over its REST API, version 1.1.
@@ -227,7 +229,7 @@ public class RestTransport implements BusinessCockpitTransport {
       if (isAPage(answer)) {
         droppedByAnOlderServer(what, event, "a page of its user interface");
       } else {
-        logger.debug("Reported {} to {}", what, describe());
+        accepted();
       }
     } catch (final ApiException e) {
       if (!THE_PATH_IS_UNKNOWN.contains(e.getCode())) {
@@ -265,6 +267,7 @@ public class RestTransport implements BusinessCockpitTransport {
                 Update the server, or stop calling 'addToWorkflowHistory' and \
                 'addToUserTaskHistory' until then. Everything else is reported as before.""",
             what, event.workflowModuleId(), describe(), answer);
+    DebugTrail.step(CockpitStep.REPORT_DROPPED, "the cockpit does not know this kind of report: {}", answer);
 
   }
 
@@ -292,10 +295,16 @@ public class RestTransport implements BusinessCockpitTransport {
 
     try {
       call.run();
-      logger.debug("Reported {} to {}", what, describe());
+      accepted();
     } catch (final ApiException e) {
       throw failureOf(what, e);
     }
+
+  }
+
+  private static void accepted() {
+
+    DebugTrail.step(CockpitStep.ACCEPTED_BY_COCKPIT, "over REST");
 
   }
 
@@ -321,12 +330,18 @@ public class RestTransport implements BusinessCockpitTransport {
 
     final var status = failure.getCode();
     if (status == NO_ANSWER) {
+      DebugTrail
+          .step(
+              CockpitStep.COCKPIT_NOT_REACHED, "over REST: {}", (failure.getCause() == null
+                  ? failure
+                  : failure.getCause()).getClass().getName());
       return new IllegalStateException(
           """
               Reporting %s to %s got no answer: %s. The report is sent again."""
               .formatted(what, describe(), failure.getMessage()), failure);
     }
     if ((status == SERVICE_UNAVAILABLE) || (status == TOO_MANY_REQUESTS)) {
+      DebugTrail.step(CockpitStep.COCKPIT_NOT_READY, "over REST with status {}", status);
       return new PhaseTwoRetryLater(
           """
               Reporting %s to %s was answered with %d, so the server is not taking reports right \
@@ -337,6 +352,7 @@ public class RestTransport implements BusinessCockpitTransport {
     // 501 is a status of the server, but it says that the server does not handle this kind of
     // report at all. It answers the same way the next time, so repeating the report cannot help
     if (blamesTheClient || (status == NOT_IMPLEMENTED)) {
+      DebugTrail.step(CockpitStep.REFUSED_BY_COCKPIT, "over REST with status {}", status);
       return new PhaseTwoPermanentFailure(
           """
               Reporting %s to %s was refused with %d, and sending the same report again would be \
@@ -344,6 +360,7 @@ public class RestTransport implements BusinessCockpitTransport {
               %s"""
               .formatted(what, describe(), status, reasonOf(failure), whatToCheckFor(status)), failure);
     }
+    DebugTrail.step(CockpitStep.COCKPIT_NOT_READY, "over REST with status {}", status);
     return new IllegalStateException(
         """
             Reporting %s to %s was answered with %d. The report is sent again. %s"""

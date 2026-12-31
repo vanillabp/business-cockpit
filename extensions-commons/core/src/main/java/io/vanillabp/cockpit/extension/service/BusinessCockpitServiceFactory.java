@@ -7,23 +7,25 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.function.Supplier;
 
 import io.vanillabp.cockpit.extension.BusinessCockpitExtension;
 import io.vanillabp.cockpit.extension.event.HistoryEntryEvent;
+import io.vanillabp.cockpit.extension.outbox.BusinessCockpitOperations;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitBpmsBridge;
 import io.vanillabp.cockpit.extension.spi.EventTransaction;
 import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
 import io.vanillabp.integration.extension.spi.election.OpenUserTask;
 import io.vanillabp.integration.extension.spi.election.WorkflowLocation;
 import io.vanillabp.integration.extension.spi.election.WorkflowStart;
 import io.vanillabp.integration.extension.spi.service.AggregateServiceContext;
 import io.vanillabp.integration.extension.spi.service.AggregateServiceFactory;
+import io.vanillabp.integration.spi.observability.DebugTrail;
+import io.vanillabp.integration.spi.observability.LogContext;
 import io.vanillabp.spi.cockpit.BusinessCockpitService;
 import io.vanillabp.spi.cockpit.usertask.UserTask;
 
@@ -38,7 +40,9 @@ import io.vanillabp.spi.cockpit.usertask.UserTask;
  */
 public class BusinessCockpitServiceFactory implements AggregateServiceFactory<BusinessCockpitService> {
 
-  private static final Logger logger = LoggerFactory.getLogger(BusinessCockpitServiceFactory.class);
+  /** What the logging context calls a read of a user task. No outbox entry has this name. */
+  private static final String ACTION_READ_USER_TASK = BusinessCockpitOperations.NAMESPACE
+      + ":READ_USER_TASK";
 
   private final BusinessCockpitExtension extension;
 
@@ -71,7 +75,41 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
       public void aggregateChanged(
           final Object workflowAggregate) {
 
-        if (isBuiltByTheRunningStart(workflowAggregate, "the change")) {
+        inTheTrail(BusinessCockpitOperations.PUBLISH_WORKFLOW_EVENT, workflowAggregate, () -> {
+          DebugTrail.step(CockpitStep.CALLED_BY_APPLICATION, "the workflow aggregate changed");
+          reportTheWorkflows(workflowAggregate);
+          return null;
+        });
+
+      }
+
+      /**
+       * Opens the logging context of one call of the application and says in the trail if the call
+       * ends with an exception. Where the application calls while a task of the same workflow is
+       * delivered to it, the lines keep what is known about that task.
+       */
+      private <T> T inTheTrail(
+          final String action,
+          final Object workflowAggregate,
+          final Supplier<T> call) {
+
+        try (var ignored = LogContext
+            .openInside(
+                action, context.getWorkflowModuleId(), context.getBpmnProcessId(), aggregateIdOf(workflowAggregate))) {
+          try {
+            return call.get();
+          } catch (final RuntimeException | Error e) {
+            DebugTrail.step(CockpitStep.CALL_FAILED, "{}", e.getClass().getName());
+            throw e;
+          }
+        }
+
+      }
+
+      private void reportTheWorkflows(
+          final Object workflowAggregate) {
+
+        if (isBuiltByTheRunningStart(workflowAggregate)) {
           return;
         }
         requireATransactionToReport(
@@ -106,18 +144,24 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
           return;
         }
         final var bridge = found.get();
+        LogContext.add(LogContext.ADAPTER, bridge.adapterId());
         bridge
             .workflowsOfAggregateRightAway(
                 context.getWorkflowModuleId(),
                 context.getBpmnProcessId(),
                 aggregateIdOf(workflowAggregate))
             .ifPresentOrElse(
-                workflows -> workflows
-                    .forEach(
-                        workflow -> extension
-                            .publishWorkflowEvent(
-                                workflow, WorkflowEventKind.UPDATED, null, timestamp,
-                                EventTransaction.CURRENT, context.getWorkflowAggregateClass())),
+                workflows -> {
+                  if (workflows.isEmpty()) {
+                    DebugTrail.step(CockpitStep.REPORT_SKIPPED, "the BPMS half names no workflow of the aggregate");
+                  }
+                  workflows
+                      .forEach(
+                          workflow -> extension
+                              .publishWorkflowEvent(
+                                  workflow, WorkflowEventKind.UPDATED, null, timestamp,
+                                  EventTransaction.CURRENT, context.getWorkflowAggregateClass()));
+                },
                 () -> extension
                     .publishWorkflowChangeResolvedWhenDispatched(
                         bridge.adapterId(),
@@ -142,15 +186,31 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
           final Object workflowAggregate,
           final String... userTaskIds) {
 
+        final var named = userTaskIds == null ? List.<String>of() : List.of(userTaskIds);
+        inTheTrail(BusinessCockpitOperations.PUBLISH_USER_TASK_EVENT, workflowAggregate, () -> {
+          DebugTrail
+              .step(
+                  CockpitStep.CALLED_BY_APPLICATION, "the user tasks changed: {}", named.isEmpty()
+                      ? "all open ones"
+                      : named);
+          reportTheUserTasks(workflowAggregate, named);
+          return null;
+        });
+
+      }
+
+      private void reportTheUserTasks(
+          final Object workflowAggregate,
+          final List<String> named) {
+
         // a new aggregate has no user task yet, so nothing is lost here either
-        if (isBuiltByTheRunningStart(workflowAggregate, "the change of the user tasks")) {
+        if (isBuiltByTheRunningStart(workflowAggregate)) {
           return;
         }
         requireATransactionToReport(
             extension.reportsUserTasks(),
             "the change of the user tasks of workflow aggregate '%s'"
                 .formatted(aggregateIdOf(workflowAggregate)));
-        final var named = userTaskIds == null ? List.<String>of() : List.of(userTaskIds);
         // nothing here may wait for a BPMS or read a store the BPMS fills after the fact, for
         // the reason given at aggregateChanged(aggregate). The note of the start names the
         // adapter where it can, and the open tasks VanillaBP wrote down name it otherwise
@@ -175,17 +235,23 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
           return;
         }
         final var bridge = found.get();
+        LogContext.add(LogContext.ADAPTER, bridge.adapterId());
         if (bridge.reportsAChangedUserTaskRightAway()) {
           // a task the BPMS does not name is left out of the loop below, so no entry is written
           // for it and the cockpit keeps the data it stored before. That is all an empty answer
           // does here. It does not end the task, and it takes the task off no cockpit list:
           // only the BPMS' own report of an end does that
-          bridge
+          final var userTasks = bridge
               .userTasksOfAggregate(
                   context.getWorkflowModuleId(),
                   context.getBpmnProcessId(),
                   aggregateIdOf(workflowAggregate),
-                  named)
+                  named);
+          DebugTrail
+              .step(
+                  userTasks.isEmpty() ? CockpitStep.REPORT_SKIPPED : CockpitStep.CHANGE_RESOLVED,
+                  "the BPMS half names {} open user task(s) of the aggregate", userTasks.size());
+          userTasks
               .forEach(
                   userTask -> extension
                       .publishUserTaskEvent(
@@ -207,7 +273,11 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
           final Map<String, String> texts,
           final String userId) {
 
-        addToHistory(workflowAggregate, texts, null, userId);
+        inTheTrail(BusinessCockpitOperations.ADD_HISTORY_ENTRY, workflowAggregate, () -> {
+          DebugTrail.step(CockpitStep.CALLED_BY_APPLICATION, "an entry for the history of the workflow");
+          addToHistory(workflowAggregate, texts, null, userId);
+          return null;
+        });
 
       }
 
@@ -227,7 +297,12 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
                   workflow module '%s')."""
                   .formatted(context.getBpmnProcessId(), context.getWorkflowModuleId()));
         }
-        addToHistory(workflowAggregate, texts, userTaskId, userId);
+        inTheTrail(BusinessCockpitOperations.ADD_HISTORY_ENTRY, workflowAggregate, () -> {
+          LogContext.add(LogContext.TASK_ID, userTaskId);
+          DebugTrail.step(CockpitStep.CALLED_BY_APPLICATION, "an entry for the history of the user task");
+          addToHistory(workflowAggregate, texts, userTaskId, userId);
+          return null;
+        });
 
       }
 
@@ -257,6 +332,10 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
         requireATransactionToReport(isReported, "an entry of "
             + subject);
         if (!isReported || !extension.reportsAnythingOf(context.getWorkflowModuleId())) {
+          DebugTrail
+              .step(
+                  CockpitStep.REPORT_SKIPPED, "the application reports no {} of this workflow module",
+                  userTaskId == null ? "workflows" : "user tasks");
           return;
         }
         if (context.getWorkflowAggregateId(workflowAggregate) == null) {
@@ -283,6 +362,7 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
         final var adapterId = bridge
             .map(BusinessCockpitBpmsBridge::adapterId)
             .orElse(null);
+        LogContext.add(LogContext.ADAPTER, adapterId);
         final var workflowIds = workflowIdsOf(workflowAggregate, userTaskId, start, bridge, openUserTasks);
         final var entry = new HistoryEntryEvent(
             eventId, context.getWorkflowModuleId(), null, userTaskId, timestamp, written, userId, extension.source());
@@ -406,23 +486,17 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
        * VanillaBP decides what counts as the aggregate of the running start. An aggregate which
        * exists already, and may have other workflows and open tasks, is not one of them, so its
        * report runs as always.
-       *
-       * @param what The report, in a form fitting "... of workflow aggregate"
        */
       private boolean isBuiltByTheRunningStart(
-          final Object workflowAggregate,
-          final String what) {
+          final Object workflowAggregate) {
 
         if (!context.getElection().isInsideTheStartOf(workflowAggregate)) {
           return false;
         }
-        logger
-            .debug(
-                "Not reporting {} of workflow aggregate '{}' of '{}/{}': a @WorkflowStartedByBpms "
-                    + "method builds it right now, and the Business Cockpit reports the new "
-                    + "workflow as created once the start is done",
-                what, aggregateIdOf(workflowAggregate), context.getWorkflowModuleId(),
-                context.getBpmnProcessId());
+        DebugTrail
+            .step(
+                CockpitStep.REPORT_SKIPPED,
+                "a @WorkflowStartedByBpms method builds the aggregate right now, and the new workflow is reported as created once the start is done");
         return true;
 
       }
@@ -585,6 +659,18 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
           final Object workflowAggregate,
           final String userTaskId) {
 
+        return inTheTrail(ACTION_READ_USER_TASK, workflowAggregate, () -> {
+          LogContext.add(LogContext.TASK_ID, userTaskId);
+          DebugTrail.step(CockpitStep.CALLED_BY_APPLICATION, "reading the user task");
+          return readTheUserTask(workflowAggregate, userTaskId);
+        });
+
+      }
+
+      private Optional<UserTask> readTheUserTask(
+          final Object workflowAggregate,
+          final String userTaskId) {
+
         // one transaction around the whole question, the caller's where the caller has one. The
         // BPMS is asked which task it holds, and the aggregate is read for the details provider.
         // An answer built from two units of work could describe two different moments
@@ -612,8 +698,9 @@ public class BusinessCockpitServiceFactory implements AggregateServiceFactory<Bu
                       new OpenUserTasks(workflowAggregate),
                       userTaskId == null ? List.of() : List.of(userTaskId))
                       .orElseGet(() -> bridgeOf(workflowAggregate));
+                  LogContext.add(LogContext.ADAPTER, bridge.adapterId());
                   return bridge
-                      .userTaskOfAggregate(
+                      .userTaskTheApplicationAsksFor(
                           context.getWorkflowModuleId(),
                           context.getBpmnProcessId(),
                           aggregateIdOf(workflowAggregate),
